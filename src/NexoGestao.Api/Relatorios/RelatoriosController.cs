@@ -159,6 +159,15 @@ public class RelatoriosController : TenantControllerBase
             .Take(5)
             .ToListAsync();
 
+        // Salão: serviços que entraram pelo "Fechar conta".
+        var servicosMaisFeitos = await Context.Vendas
+            .Where(v => v.Data >= dataInicio && v.Data <= dataFim && v.ServicoNome != null)
+            .GroupBy(v => v.ServicoNome!)
+            .Select(g => new { servicoNome = g.Key, quantidade = g.Count(), totalVendido = g.Sum(v => v.ValorServico ?? 0) })
+            .OrderByDescending(g => g.quantidade)
+            .Take(5)
+            .ToListAsync();
+
         var serieDiaria = vendas
             .GroupBy(v => v.Data.Date)
             .Select(g => new { data = g.Key, valor = g.Sum(v => v.Total) })
@@ -173,6 +182,7 @@ public class RelatoriosController : TenantControllerBase
             vendasPagas,
             vendasPendentes,
             produtosMaisVendidos,
+            servicosMaisFeitos,
             serieDiaria,
         });
     }

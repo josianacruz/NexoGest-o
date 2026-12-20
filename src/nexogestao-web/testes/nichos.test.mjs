@@ -17,12 +17,12 @@ const empresaDo = (perfil, extra = []) => ({ modulos: [...PERFIS[perfil], ...ext
 test("salão não abre telas de lanchonete nem de loja", () => {
   const salao = empresaDo("Salao");
   for (const rota of ["/comandas", "/produtos", "/vendas", "/interesses", "/marketing/cardapio", "/afiliados"]) assert.equal(podeAbrirRota(rota, salao), false, rota);
-  for (const rota of ["/agenda", "/avaliacoes", "/servicos", "/clientes", "/cobrancas", "/marketing", "/marketing/tabela-servicos", "/relatorios", "/inicio", "/configuracoes"]) assert.equal(podeAbrirRota(rota, salao), true, rota);
+  for (const rota of ["/agenda", "/contas", "/avaliacoes", "/servicos", "/clientes", "/cobrancas", "/marketing", "/marketing/tabela-servicos", "/relatorios", "/inicio", "/configuracoes"]) assert.equal(podeAbrirRota(rota, salao), true, rota);
 });
 
 test("lanchonete não abre agenda, serviços nem avaliações", () => {
   const lanche = empresaDo("Alimentacao");
-  for (const rota of ["/agenda", "/servicos", "/avaliacoes", "/notificacoes", "/interesses", "/marketing/tabela-servicos", "/marketing/horario-disponivel"]) assert.equal(podeAbrirRota(rota, lanche), false, rota);
+  for (const rota of ["/agenda", "/contas", "/servicos", "/avaliacoes", "/notificacoes", "/interesses", "/marketing/tabela-servicos", "/marketing/horario-disponivel"]) assert.equal(podeAbrirRota(rota, lanche), false, rota);
   for (const rota of ["/comandas", "/produtos", "/vendas", "/marketing/cardapio"]) assert.equal(podeAbrirRota(rota, lanche), true, rota);
 });
 

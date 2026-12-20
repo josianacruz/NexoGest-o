@@ -47,6 +47,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<AvaliacaoServico> AvaliacoesServico => Set<AvaliacaoServico>();
     public DbSet<FotoAvaliacao> FotosAvaliacao => Set<FotoAvaliacao>();
+    public DbSet<ContaAtendimento> ContasAtendimento => Set<ContaAtendimento>();
+    public DbSet<ItemConta> ItensConta => Set<ItemConta>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -55,6 +57,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Cliente>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<Produto>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<Venda>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
+        builder.Entity<ContaAtendimento>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        builder.Entity<ItemConta>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
         builder.Entity<Comanda>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<ContaReceber>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<RegistroVendaSemEstoque>().HasQueryFilter(r => EmpresaAtualId != null && r.EmpresaId == EmpresaAtualId);
@@ -129,5 +133,21 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<FotoAvaliacao>().HasQueryFilter(f => EmpresaAtualId != null && f.EmpresaId == EmpresaAtualId);
         builder.Entity<FotoAvaliacao>().HasOne(f => f.Avaliacao).WithMany(a => a.Fotos).HasForeignKey(f => f.AvaliacaoId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<FotoAvaliacao>().Property(f => f.ContentType).HasMaxLength(30);
+
+        // Conta do salão (Fechar conta): uma por horário, ou avulsa para quem chega sem horário.
+        builder.Entity<ContaAtendimento>().HasIndex(c => c.AgendamentoId).IsUnique();
+        builder.Entity<ContaAtendimento>().HasIndex(c => new { c.EmpresaId, c.DataAbertura });
+        builder.Entity<ContaAtendimento>().Property(c => c.Nome).HasMaxLength(120);
+        builder.Entity<ContaAtendimento>().Property(c => c.Telefone).HasMaxLength(20);
+        builder.Entity<ContaAtendimento>().Property(c => c.FormaPagamento).HasMaxLength(30);
+        builder.Entity<ContaAtendimento>().HasOne(c => c.Agendamento).WithMany().HasForeignKey(c => c.AgendamentoId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<ContaAtendimento>().HasOne(c => c.Cliente).WithMany().HasForeignKey(c => c.ClienteId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<ContaAtendimento>().HasOne(c => c.Venda).WithMany().HasForeignKey(c => c.VendaId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<ItemConta>().HasOne(i => i.Conta).WithMany(c => c.Itens).HasForeignKey(i => i.ContaAtendimentoId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ItemConta>().HasOne(i => i.Produto).WithMany().HasForeignKey(i => i.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ItemConta>().Property(i => i.Nome).HasMaxLength(200);
+        builder.Entity<ItemConta>().Property(i => i.PrecoUnitario).HasPrecision(18, 2);
+        builder.Entity<Venda>().Property(v => v.ServicoNome).HasMaxLength(200);
+        builder.Entity<Venda>().Property(v => v.ValorServico).HasPrecision(18, 2);
     }
 }

@@ -53,7 +53,7 @@ public class PedidoPeloCelularTests
     }
 
     [Fact]
-    public async Task Cliente_com_atendimento_hoje_tem_o_pedido_somado_na_conta()
+    public async Task Cliente_com_atendimento_hoje_tem_o_pedido_na_conta_do_horario()
     {
         var (db, cafe, _, _) = await Salao();
         var cliente = new Cliente { EmpresaId = 1, Nome = "Maria", Telefone = "(11) 91234-5678" };
@@ -65,11 +65,26 @@ public class PedidoPeloCelularTests
         await db.SaveChangesAsync();
 
         Assert.IsType<OkObjectResult>(await Api(db).Pedir(1, Pedido("11912345678", (cafe, 2))));
+        Assert.IsType<OkObjectResult>(await Api(db).Pedir(1, Pedido("11912345678", (cafe, 1))));
 
-        var conta = await db.Agendamentos.IgnoreQueryFilters().SingleAsync();
-        Assert.Equal(90, conta.Valor);
-        Assert.Contains("Cardápio: 2x Café", conta.Observacao);
-        Assert.Equal(conta.Id, (await db.Notificacoes.IgnoreQueryFilters().SingleAsync()).AgendamentoId);
+        var conta = await db.ContasAtendimento.IgnoreQueryFilters().Include(c => c.Itens).SingleAsync();
+        Assert.Equal(ag.Id, conta.AgendamentoId);
+        Assert.Equal(3, Assert.Single(conta.Itens).Quantidade);                     // o mesmo item soma, não repete
+        Assert.Equal(80, (await db.Agendamentos.IgnoreQueryFilters().SingleAsync()).Valor); // o serviço continua com o valor dele
+        Assert.All(await db.Notificacoes.IgnoreQueryFilters().ToListAsync(), n => Assert.Equal(ag.Id, n.AgendamentoId));
+    }
+
+    [Fact]
+    public async Task Quem_pede_sem_horario_ganha_uma_conta_com_o_nome()
+    {
+        var (db, cafe, xbacon, _) = await Salao();
+        Assert.IsType<OkObjectResult>(await Api(db).Pedir(1, Pedido(null, (cafe, 1))));
+        Assert.IsType<OkObjectResult>(await Api(db).Pedir(1, Pedido(null, (xbacon, 1)))); // mesma cliente, mesma conta
+
+        var conta = await db.ContasAtendimento.IgnoreQueryFilters().Include(c => c.Itens).SingleAsync();
+        Assert.Null(conta.AgendamentoId);
+        Assert.Equal("Maria", conta.Nome);
+        Assert.Equal(2, conta.Itens.Count);
     }
 
     [Fact]
