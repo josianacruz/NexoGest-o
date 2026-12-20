@@ -6,6 +6,7 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE } from "../../_suave/tokens";
+import { esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 interface EmpresaAdmin {
   id: number;
@@ -106,6 +107,7 @@ export default function AdminPage() {
     if (!aplicando || salvando) return;
     setSalvando(true);
     try {
+      esquecerMinhasEmpresas(); // módulos da empresa mudam: as telas buscam a lista nova
       const res = await apiFetch(`${API_URL}/api/admin/empresas/${aplicando.empresa.id}/perfil`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },

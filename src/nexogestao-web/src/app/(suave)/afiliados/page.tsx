@@ -9,6 +9,7 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../l
 import WorkerPanel from "./WorkerPanel";
 import RadarPanel from "./RadarPanel";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 interface Conteudo {
   id: number;
@@ -263,9 +264,7 @@ export default function AfiliadosPage() {
     }
 
     try {
-      const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const resEmpresas = await buscarMinhasEmpresas(token);
       if (resEmpresas.status === 401) {
         router.push("/login");
         return;

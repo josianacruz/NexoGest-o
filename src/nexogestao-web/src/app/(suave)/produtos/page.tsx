@@ -15,6 +15,7 @@ import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapid
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 interface Produto {
   id: number;
@@ -88,9 +89,7 @@ export default function ProdutosPage() {
     }
 
     try {
-      const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const resEmpresas = await buscarMinhasEmpresas(token);
       if (resEmpresas.status === 401) {
         router.push("/login");
         return;

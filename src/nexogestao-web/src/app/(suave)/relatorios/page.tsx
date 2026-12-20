@@ -8,6 +8,7 @@ import PageHeader from "../../_components/PageHeader";
 import { inputStyle, labelStyle, botaoSecundario, cardStyle } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 type Periodo = "hoje" | "semana" | "mes" | "personalizado";
 
@@ -117,9 +118,7 @@ export default function RelatoriosPage() {
 
     setCarregando(true);
     try {
-      const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const resEmpresas = await buscarMinhasEmpresas(token);
       if (resEmpresas.status === 401) {
         router.push("/login");
         return;

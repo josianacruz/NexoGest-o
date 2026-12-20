@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { definirEmpresaAtiva, escolherEmpresa } from "../../lib/empresaAtiva";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
+import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
 
 export interface EmpresaAtual {
   id: number;
@@ -95,7 +96,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
     }
     (async () => {
       try {
-        const res = await apiFetch(`${API_URL}/api/empresas/minhas`, { headers: { Authorization: `Bearer ${token}` } });
+        const res = await buscarMinhasEmpresas(token);
         if (res.status === 401) {
           router.push("/login");
           return;
