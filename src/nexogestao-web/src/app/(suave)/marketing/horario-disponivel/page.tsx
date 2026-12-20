@@ -228,6 +228,12 @@ function DivulgarHorarioConteudo() {
       }
       const empresas = await resEmpresas.json();
       if (empresas.length === 0) return;
+      // Quem tem serviços divulga o horário vago na tela única de divulgação (mesma arte da promoção).
+      if ((escolherEmpresa(empresas).modulos ?? []).includes("Servicos")) {
+        const q = new URLSearchParams({ modo: "vago", data: searchParams.get("data") ?? "", hora: searchParams.get("hora") ?? "" });
+        router.replace(`/marketing/story-servico?${q}`);
+        return;
+      }
       setEmpresaId(escolherEmpresa(empresas).id);
       setEmpresaNome(escolherEmpresa(empresas).nome);
       setComandasHabilitadas(escolherEmpresa(empresas).comandasHabilitadas ?? true);
