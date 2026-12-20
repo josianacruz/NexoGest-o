@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Agenda;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
@@ -108,26 +109,14 @@ public class CardapioPublicoController : ControllerBase
         var total = PedidoDoCardapio.Total(itens);
         var resumo = PedidoDoCardapio.Resumo(itens);
 
-        // Cliente com atendimento hoje (pelo celular): o pedido entra na conta do atendimento.
-        Agendamento? atendimento = null;
+        // O pedido entra numa conta do salão: a do horário de hoje (pelo celular da cliente) ou uma conta avulsa com o nome dela.
+        // A dona fecha a conta em "Contas de hoje" quando a cliente paga.
         var telefone = TelefoneUtil.Normalizar(request.Celular);
-        if (telefone is not null)
+        var (conta, atendimento) = await ContasDoSalao.ContaParaPedidoAsync(Context, empresaId, nome, telefone);
+        foreach (var l in linhas)
         {
-            var hoje = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3).Date, DateTimeKind.Utc);
-            var amanha = hoje.AddDays(1);
-            var candidatos = await Context.Agendamentos
-                .Where(a => a.DataHora >= hoje && a.DataHora < amanha
-                    && (a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Confirmado))
-                .Select(a => new { a.Id, a.DataHora, a.Cliente.Telefone })
-                .ToListAsync();
-            var id = candidatos.Where(c => TelefoneUtil.Normalizar(c.Telefone) == telefone).OrderBy(c => c.DataHora).Select(c => (int?)c.Id).FirstOrDefault();
-            if (id is not null)
-            {
-                atendimento = await Context.Agendamentos.FirstAsync(a => a.Id == id);
-                atendimento.Valor += total;
-                var nota = $"Cardápio: {resumo}";
-                atendimento.Observacao = string.IsNullOrWhiteSpace(atendimento.Observacao) ? nota : $"{atendimento.Observacao}\n{nota}";
-            }
+            var p = produtos.First(x => x.Id == l.ProdutoId);
+            ContasDoSalao.Somar(conta, p.Id, p.Nome, p.Preco, l.Quantidade);
         }
 
         Context.Notificacoes.Add(new Notificacao

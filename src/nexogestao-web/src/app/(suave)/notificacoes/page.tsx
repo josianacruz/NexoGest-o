@@ -73,8 +73,11 @@ export default function NotificacoesPage() {
       });
       setNotificacoes((atual) => atual.map((x) => (x.id === n.id ? { ...x, lida: true } : x)));
     }
-    // Pedido do cardápio: tocar marca como entregue, e a tela fica onde está.
-    if (n.titulo === TITULO_PEDIDO_CARDAPIO) return;
+    // Pedido do cardápio: tocar marca como entregue e abre as contas de hoje, onde o pedido já está.
+    if (n.titulo === TITULO_PEDIDO_CARDAPIO) {
+      window.location.href = "/contas";
+      return;
+    }
     // Pedido de avaliação por foto: abre a tela onde a dona responde o valor.
     if (n.titulo === TITULO_AVALIACAO_NOVA) {
       window.location.href = "/avaliacoes";
@@ -120,7 +123,7 @@ export default function NotificacoesPage() {
                   {ehPedidoDoCardapio ? (
                     <>
                       Pedido às {dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} ·{" "}
-                      {n.lida ? "Entregue ✓" : `Toque quando entregar${n.agendamentoId ? " · já está na conta do atendimento" : ""}`}
+                      {n.lida ? "Entregue ✓ · na conta dela" : "Toque quando entregar · já está na conta dela"}
                     </>
                   ) : ehPedidoDeAvaliacao ? (
                     <>Toque para ver as fotos e responder o valor</>

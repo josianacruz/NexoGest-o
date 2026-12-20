@@ -9,7 +9,7 @@ import { buscarGeladeira, enviarPedidoDoCardapio, type ItemGeladeira } from "../
 const CHAVE_CLIENTE = "nexo_cliente_publico"; // mesmo lugar da página de agendar: nome e celular só neste aparelho
 
 // Cardápio de comidas e bebidas do salão. A cliente escolhe com + e −, toca em Pedir e o pedido chega para a dona.
-// Se ela tem horário hoje (pelo celular), o valor entra na conta do atendimento. O pagamento é no salão.
+// O pedido entra na conta dela no salão (a do horário de hoje, pelo celular, ou uma conta com o nome). O pagamento é no salão.
 export default function NaGeladeira({ empresaId }: { empresaId: number }) {
   const [itens, setItens] = useState<ItemGeladeira[]>([]);
   const [qtd, setQtd] = useState<Quantidades>({});
@@ -68,7 +68,7 @@ export default function NaGeladeira({ empresaId }: { empresaId: number }) {
 
       {enviado && (
         <p className={`${E.ok} mb-3`} role="status">
-          Pedido enviado: {enviado.resumo}. {enviado.naConta ? "Já entrou na conta do seu atendimento." : "É só pagar no salão."}
+          Pedido enviado: {enviado.resumo}. Já está na sua conta, é só pagar no salão.
         </p>
       )}
 
@@ -131,7 +131,7 @@ export default function NaGeladeira({ empresaId }: { empresaId: number }) {
                   Seu WhatsApp (opcional)
                 </label>
                 <input id="pedido-celular" className={E.campo} type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 91234-5678" value={celular} onChange={(e) => setCelular(e.target.value)} maxLength={20} />
-                <p className={`mt-1 text-xs ${E.suave}`}>Se você tem horário hoje, o pedido entra na conta do seu atendimento.</p>
+                <p className={`mt-1 text-xs ${E.suave}`}>Se você tem horário hoje, o pedido entra na mesma conta do seu atendimento.</p>
               </div>
             </>
           )}
