@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../../lib/api";
 import { criarLinkWhatsApp } from "../../../lib/whatsapp";
 import { useEmpresa } from "../../_suave/EmpresaContext";
+import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 
@@ -96,7 +97,10 @@ export default function AvaliacoesPage() {
   }, [api]);
 
   useEffect(() => {
-    if (empresa) carregar();
+    if (!empresa) return;
+    carregar();
+    // Pedidos novos aparecem sozinhos a cada minuto, sem recarregar a página.
+    return iniciarAtualizacao(() => carregar());
   }, [empresa?.id]);
 
   function abrir(a: Avaliacao) {

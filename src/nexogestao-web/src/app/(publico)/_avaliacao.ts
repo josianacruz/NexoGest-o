@@ -43,7 +43,7 @@ export function enviarAvaliacao(empresaId: number, corpo: { servicoId: number; n
 }
 
 export async function obterAvaliacao(token: string): Promise<AvaliacaoPublica> {
-  const res = await apiFetch(`${API_URL}/api/publico/avaliacoes/${encodeURIComponent(token)}`);
+  const res = await apiFetch(`${API_URL}/api/publico/avaliacoes/${encodeURIComponent(token)}`, { cache: "no-store" });
   if (!res.ok) throw new Error(await mensagemDeErro(res, "Não foi possível abrir este link."));
   return res.json();
 }
@@ -72,3 +72,4 @@ export async function buscarGeladeira(empresaId: number): Promise<ItemGeladeira[
     return []; // a geladeira é um extra: se falhar, a página de agendar segue normal
   }
 }
+
