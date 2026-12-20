@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Clientes;
 using NexoGestao.Api.Data;
+using NexoGestao.Api.Empresas;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Shared;
 using Xunit;
@@ -113,5 +114,25 @@ public class MarketingDoSalaoTests
         Assert.Equal((7, 9), (cli.AniversarioDia, cli.AniversarioMes));
         await c.Atualizar(1, cli.Id, new AtualizarClienteRequest("Carla S.", "11999990003", null, ""));
         Assert.Null(cli.AniversarioDia);
+    }
+
+    [Fact]
+    public async Task Ligar_so_o_chamar_de_volta_em_empresa_antiga_nao_apaga_os_outros_modulos()
+    {
+        var db = await Salao(); // sem configuração: tudo liberado
+        var empresas = new EmpresasController(db)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "dona") }, "teste")) },
+            },
+        };
+        Assert.IsType<OkObjectResult>(await empresas.AtualizarModulos(1, new AtualizarModulosRequest(new List<ModuloConfigDto> { new("ChamarDeVolta", true) })));
+
+        var ligados = await db.ModulosEmpresa.Where(m => m.Habilitado).Select(m => m.Modulo).ToListAsync();
+        Assert.Contains(Modulo.ChamarDeVolta, ligados);
+        Assert.Contains(Modulo.Agenda, ligados);
+        Assert.Contains(Modulo.Clientes, ligados);
+        Assert.DoesNotContain(Modulo.Afiliados, ligados);
     }
 }
