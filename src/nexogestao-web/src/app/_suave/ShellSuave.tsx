@@ -128,6 +128,20 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                 {!recolhido ? <span className="flex-1">Administração</span> : <span className="sr-only">Administração</span>}
               </Link>
             </li>
+            <li>
+              <Link
+                href="/admin/monitor"
+                onClick={aoNavegar}
+                title={recolhido ? "Monitor" : undefined}
+                aria-current={pathname === "/admin/monitor" ? "page" : undefined}
+                className={`${pathname === "/admin/monitor" ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} ${recolhido ? "justify-center px-0" : ""}`}
+              >
+                <span aria-hidden="true" className="text-lg leading-none">
+                  📈
+                </span>
+                {!recolhido ? <span className="flex-1">Monitor</span> : <span className="sr-only">Monitor</span>}
+              </Link>
+            </li>
           </ul>
         </div>
       )}
@@ -275,6 +289,11 @@ function Estrutura({ children }: { children: React.ReactNode }) {
               <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={verComoCliente} onChange={alternarVerComoCliente} />
               Ver como a cliente (só os módulos dela)
             </label>
+            {modoSuporte && (
+              <Link href="/admin" className="ml-auto inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
+                ← Voltar para Administração
+              </Link>
+            )}
           </div>
         )}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
