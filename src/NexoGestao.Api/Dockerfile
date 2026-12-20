@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY src/NexoGestao.Api/*.csproj ./src/NexoGestao.Api/
-RUN dotnet restore ./src/NexoGestao.Api/NexoGestao.Api.csproj -r linux-x64
+RUN dotnet restore ./src/NexoGestao.Api/NexoGestao.Api.csproj -r linux-x64 -p:PublishReadyToRun=true
 COPY src/NexoGestao.Api/. ./src/NexoGestao.Api/
 # ReadyToRun: o código já vai pré-compilado, então o servidor grátis (0,1 CPU) acorda mais rápido.
 # Medido no teste de carga com 0,1 CPU: primeira página em ~17 s em vez de ~28 s depois de ligar.
