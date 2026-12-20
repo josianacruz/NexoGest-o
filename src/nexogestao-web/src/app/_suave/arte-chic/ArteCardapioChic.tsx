@@ -9,8 +9,7 @@ export interface DadosCardapioChic {
   logoUrl?: string | null;
   servicos: Pick<ServicoPublico, "id" | "nome" | "duracaoMinutos" | "preco">[];
   mostrarDuracao: boolean;
-  link: string; // sem https://
-  qrDataUrl?: string | null;
+  link: string; // sem https://; vazio = sem rodapé de agendamento
   instagram?: string;
   titulo?: string; // padrão: "Tabela de serviços"
 }
@@ -58,17 +57,15 @@ const ArteCardapioChic = forwardRef<HTMLDivElement, { d: DadosCardapioChic }>(fu
         ))}
       </div>
 
+      {(d.link || arroba) && (
       <div style={{ marginTop: 26, paddingTop: 16, borderTop: `1px solid ${CHIC.quartzo}`, display: "flex", alignItems: "center", gap: 12, justifyContent: "center" }}>
-        {d.qrDataUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={d.qrDataUrl} alt="" style={{ width: 58, height: 58, background: "#fff", padding: 4, borderRadius: 8, border: `1px solid ${CHIC.quartzo}` }} />
-        )}
-        <div style={{ textAlign: d.qrDataUrl ? "left" : "center", fontSize: 11.5, lineHeight: 1.45, color: CHIC.cinza }}>
-          <div>Agende pelo celular</div>
-          <div style={{ color: CHIC.chumbo, fontWeight: 600, overflowWrap: "anywhere" }}>{d.link}</div>
+        <div style={{ textAlign: "center", fontSize: 11.5, lineHeight: 1.45, color: CHIC.cinza }}>
+          {d.link && <div>Agende pelo celular</div>}
+          {d.link && <div style={{ color: CHIC.chumbo, fontWeight: 600, overflowWrap: "anywhere" }}>{d.link}</div>}
           {arroba && <div>{arroba}</div>}
         </div>
       </div>
+      )}
     </div>
   );
 });

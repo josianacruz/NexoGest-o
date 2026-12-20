@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { linkCurto } from "../../../lib/chic";
 import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../../lib/exportarArte";
 import { reduzirImagem } from "../../../lib/imagem";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { lerPreco } from "../../../lib/promocao";
-import { corpoDeAtualizacao, itensDoCardapio, tipoDoItem, type ItemDoCardapio, type TipoItem } from "../../../lib/cardapioComidas";
+import { corpoDeAtualizacao, dadosDaArteDeComidas, itensDoCardapio, tipoDoItem, type ItemDoCardapio, type TipoItem } from "../../../lib/cardapioComidas";
 import ArteCardapioChic from "../arte-chic/ArteCardapioChic";
-import { PreviewEscalado, useLinksDaLoja, useQr } from "../arte-chic/comum";
+import { PreviewEscalado, useLinksDaLoja } from "../arte-chic/comum";
 import { useLogoDaLoja } from "../arte-chic/useLogoDaLoja";
 import { useEmpresa } from "../EmpresaContext";
 import Folha from "../Folha";
@@ -20,7 +19,6 @@ const formVazio = { tipo: "Comida" as TipoItem, nome: "", preco: "", fotoUrl: ""
 export default function CardapioDeComidas() {
   const { empresa, api } = useEmpresa();
   const links = useLinksDaLoja();
-  const qr = useQr(links.agendar || "https://nexogestao");
   const { logo } = useLogoDaLoja();
   const [todos, setTodos] = useState<ItemDoCardapio[] | null>(null);
   const [editando, setEditando] = useState<ItemDoCardapio | "novo" | null>(null);
@@ -177,16 +175,7 @@ export default function CardapioDeComidas() {
         <PreviewEscalado larguraArte={360}>
           <ArteCardapioChic
             ref={arteRef}
-            d={{
-              nomeSalao: nome.nome || "Seu salão",
-              slogan: nome.slogan,
-              logoUrl: logo?.url,
-              titulo: "Cardápio",
-              servicos: itens.map((i) => ({ id: i.id, nome: i.nome, preco: i.preco, duracaoMinutos: 0 })),
-              mostrarDuracao: false,
-              link: linkCurto(links.agendar),
-              qrDataUrl: qr,
-            }}
+            d={dadosDaArteDeComidas(itens, { nomeSalao: nome.nome || "Seu salão", slogan: nome.slogan, logoUrl: logo?.url })}
           />
         </PreviewEscalado>
         <a href={linkZap} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} text-base`}>
