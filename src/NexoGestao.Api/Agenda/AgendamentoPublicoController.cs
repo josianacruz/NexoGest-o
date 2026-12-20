@@ -179,17 +179,18 @@ public class AgendamentoPublicoController : ControllerBase
             return NotFound(new { mensagem = "Empresa não encontrada ou agendamento indisponível." });
 
         string horaInicio, horaFim;
-        if (dados.Dia is not null)
+        if (dados.Dia is not null && !dados.Dia.Ativo)
+            return Ok(Array.Empty<string>());
+        if (dados.Dia is not null && HorarioTrabalho.HoraValida(dados.Dia.HoraInicio) && HorarioTrabalho.HoraValida(dados.Dia.HoraFim))
         {
-            if (!dados.Dia.Ativo)
-                return Ok(Array.Empty<string>());
             horaInicio = dados.Dia.HoraInicio;
             horaFim = dados.Dia.HoraFim;
         }
         else
         {
-            horaInicio = string.IsNullOrWhiteSpace(dados.Padrao?.HoraInicioAtendimento) ? "08:00" : dados.Padrao.HoraInicioAtendimento;
-            horaFim = string.IsNullOrWhiteSpace(dados.Padrao?.HoraFimAtendimento) ? "18:00" : dados.Padrao.HoraFimAtendimento;
+            // Horário salvo com defeito cai no padrão 08:00–18:00 em vez de derrubar a página da cliente (mesma regra de JanelaDoDiaAsync).
+            horaInicio = HorarioTrabalho.HoraValida(dados.Padrao?.HoraInicioAtendimento) ? dados.Padrao!.HoraInicioAtendimento! : "08:00";
+            horaFim = HorarioTrabalho.HoraValida(dados.Padrao?.HoraFimAtendimento) ? dados.Padrao!.HoraFimAtendimento! : "18:00";
         }
 
         var ocupados = dados.Ocupados.Select(o => (o.DataHora, o.DuracaoMinutos));
@@ -233,11 +234,16 @@ public class AgendamentoPublicoController : ControllerBase
         var diaSemana = (int)dia.DayOfWeek;
         var regra = await Context.ConfiguracoesDiaSemana.AsNoTracking().Where(d => d.DiaSemana == diaSemana).Select(d => new { d.Ativo, d.HoraInicio, d.HoraFim }).FirstOrDefaultAsync();
         if (regra is not null)
-            return regra.Ativo ? (regra.HoraInicio, regra.HoraFim) : null;
+        {
+            if (!regra.Ativo) return null;
+            if (HorarioTrabalho.HoraValida(regra.HoraInicio) && HorarioTrabalho.HoraValida(regra.HoraFim))
+                return (regra.HoraInicio, regra.HoraFim);
+        }
 
+        // Horário salvo com defeito (de antes da conferência existir) cai no padrão 08:00–18:00 em vez de dar erro.
         var padrao = await Context.ConfiguracoesAgenda.AsNoTracking().Select(c => new { c.HoraInicioAtendimento, c.HoraFimAtendimento }).FirstOrDefaultAsync();
-        return (string.IsNullOrWhiteSpace(padrao?.HoraInicioAtendimento) ? "08:00" : padrao.HoraInicioAtendimento,
-                string.IsNullOrWhiteSpace(padrao?.HoraFimAtendimento) ? "18:00" : padrao.HoraFimAtendimento);
+        return (HorarioTrabalho.HoraValida(padrao?.HoraInicioAtendimento) ? padrao!.HoraInicioAtendimento : "08:00",
+                HorarioTrabalho.HoraValida(padrao?.HoraFimAtendimento) ? padrao!.HoraFimAtendimento : "18:00");
     }
 
     [HttpPost("agendamento")]
@@ -248,6 +254,8 @@ public class AgendamentoPublicoController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
+            return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
 
         var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
         if (telefoneNormalizado is null)
@@ -284,7 +292,9 @@ public class AgendamentoPublicoController : ControllerBase
         // da transação, então o segundo clique só entra depois que o primeiro
         // já confirmou (ou desistiu) desse horário.
         await using var transacao = await Context.Database.BeginTransactionAsync();
-        await ConcorrenciaUtil.TravarChaveAsync(Context, $"agenda:{empresaId}:{inicio:yyyyMMdd}");
+        await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveAgenda(empresaId, inicio));
+        // A mesma cliente mandando foto ou usando outro link ao mesmo tempo não pode virar dois cadastros.
+        await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveCliente(empresaId, telefoneNormalizado));
 
         // Casa pelo telefone normalizado (mesmos dígitos), evitando duplicar cliente.
         var candidatos = await Context.Clientes.AsNoTracking().Select(c => new { c.Id, c.Telefone }).ToListAsync();
