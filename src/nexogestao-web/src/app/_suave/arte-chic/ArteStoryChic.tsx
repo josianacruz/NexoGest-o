@@ -14,8 +14,7 @@ export interface DadosStoryChic {
   precoPromo?: number | null; // se vier, mostra "de … por …"
   duracaoMinutos?: number | null;
   chamadaAcao: string; // ex.: "Agende pelo link"
-  link: string; // já sem https://
-  qrDataUrl?: string | null;
+  link: string; // já sem https://; vazio = não escreve o endereço
   instagram?: string;
 }
 
@@ -82,16 +81,12 @@ const ArteStoryChic = forwardRef<HTMLDivElement, { d: DadosStoryChic }>(function
       {/* chamada para ação */}
       <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
         <div style={{ background: CHIC.chumbo, color: CHIC.fundo, fontSize: 14, fontWeight: 600, letterSpacing: "0.04em", padding: "11px 26px", borderRadius: 999 }}>{d.chamadaAcao}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", justifyContent: "center" }}>
-          {d.qrDataUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={d.qrDataUrl} alt="" style={{ width: 62, height: 62, background: "#fff", padding: 4, borderRadius: 8, border: `1px solid ${CHIC.quartzo}` }} />
-          )}
-          <div style={{ textAlign: d.qrDataUrl ? "left" : "center", fontSize: 11.5, lineHeight: 1.45, color: CHIC.cinza }}>
-            <div style={{ color: CHIC.chumbo, fontWeight: 600, overflowWrap: "anywhere" }}>{d.link}</div>
+        {(d.link || arroba) && (
+          <div style={{ textAlign: "center", fontSize: 11.5, lineHeight: 1.45, color: CHIC.cinza }}>
+            {d.link && <div style={{ color: CHIC.chumbo, fontWeight: 600, overflowWrap: "anywhere" }}>{d.link}</div>}
             {arroba && <div>{arroba}</div>}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

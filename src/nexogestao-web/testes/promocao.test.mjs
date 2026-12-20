@@ -1,7 +1,7 @@
 // Promoção numa tela só, com preço fácil de digitar.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { descontoPct, lerPreco, rotaDaPromocao } from "../src/lib/promocao.ts";
+import { descontoPct, lerPreco, rodapeDaArte, rotaDaPromocao } from "../src/lib/promocao.ts";
 
 test("salão (serviços) vai para a promoção do serviço; loja continua na de produto", () => {
   assert.equal(rotaDaPromocao(["Agenda", "Servicos", "Marketing"]), "/marketing/story-servico");
@@ -44,4 +44,10 @@ test("horário vago escrito por extenso", () => {
   assert.equal(textoDoHorario("2026-12-26", "14:00"), "Sábado, 26/12 às 14h");
   assert.equal(textoDoHorario("2026-12-28", "09:30"), "Segunda, 28/12 às 9h30");
   assert.equal(textoDoHorario("", ""), "Escolha o dia e a hora");
+});
+
+test("arte de divulgar não leva QR Code nem o endereço escrito; o Instagram fica se tiver", () => {
+  assert.deepEqual(rodapeDaArte(""), { link: "" });
+  assert.deepEqual(rodapeDaArte(" @salao "), { link: "", instagram: "@salao" });
+  assert.equal("qrDataUrl" in rodapeDaArte("@salao"), false);
 });
