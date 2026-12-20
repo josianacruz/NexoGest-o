@@ -106,17 +106,7 @@ export default function MarketingPage() {
 
           {temServicos && (
             <>
-              <Link
-                href="/marketing/tabela-servicos"
-                className={`${cardStyle} p-6 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all`}
-              >
-                <div className="text-3xl mb-2">📋</div>
-                <h2 className="font-semibold mb-1">Cardápio de serviços</h2>
-                <p className="text-sm text-black/60 dark:text-white/60">
-                  Seus serviços e valores em imagem, PDF ou link para enviar às clientes.
-                </p>
-              </Link>
-              <Link
+                            <Link
                 href="/marketing/story-servico"
                 className={`${cardStyle} p-6 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all`}
               >

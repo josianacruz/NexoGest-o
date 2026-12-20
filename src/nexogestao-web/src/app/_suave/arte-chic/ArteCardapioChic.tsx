@@ -12,6 +12,7 @@ export interface DadosCardapioChic {
   link: string; // sem https://
   qrDataUrl?: string | null;
   instagram?: string;
+  titulo?: string; // padrão: "Tabela de serviços"
 }
 
 // Tabela de serviços para o feed/WhatsApp: 360 px de largura (exportada em 3x = 1080 px), altura conforme a lista.
@@ -40,11 +41,11 @@ const ArteCardapioChic = forwardRef<HTMLDivElement, { d: DadosCardapioChic }>(fu
         <div style={{ fontFamily: familiaTitulo, fontSize: tamanhoNomeSalao(d.nomeSalao, 19), letterSpacing: "0.16em", textTransform: "uppercase", fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere" }}>{d.nomeSalao}</div>
         {d.slogan && <div style={{ fontFamily: familiaTitulo, fontStyle: "italic", fontSize: 12.5, color: CHIC.cinza }}>{d.slogan}</div>}
         <div style={{ width: 34, height: 1, background: CHIC.douradoLinha, marginTop: 2 }} />
-        <div style={{ fontSize: 10.5, letterSpacing: "0.28em", textTransform: "uppercase", color: CHIC.douradoTexto, fontWeight: 600 }}>Tabela de serviços</div>
+        <div style={{ fontSize: 10.5, letterSpacing: "0.28em", textTransform: "uppercase", color: CHIC.douradoTexto, fontWeight: 600 }}>{d.titulo ?? "Tabela de serviços"}</div>
       </div>
 
       <div style={{ marginTop: 22, display: "flex", flexDirection: "column", gap: 13 }}>
-        {d.servicos.length === 0 && <div style={{ textAlign: "center", fontSize: 13, color: CHIC.cinza, padding: "24px 0" }}>Selecione serviços para montar a tabela.</div>}
+        {d.servicos.length === 0 && <div style={{ textAlign: "center", fontSize: 13, color: CHIC.cinza, padding: "24px 0" }}>{d.titulo ? "Cadastre itens para montar o cardápio." : "Selecione serviços para montar a tabela."}</div>}
         {d.servicos.map((s) => (
           <div key={s.id} style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
             <div style={{ flex: "0 1 auto", minWidth: 0 }}>

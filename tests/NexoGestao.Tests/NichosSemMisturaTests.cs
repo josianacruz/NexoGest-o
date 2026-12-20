@@ -201,14 +201,17 @@ public class NichosSemMisturaTests
     }
 
     [Fact]
-    public async Task Geladeira_do_salao_mostra_so_nome_preco_foto_e_categoria_do_que_tem_estoque()
+    public async Task Cardapio_do_salao_mostra_so_comidas_e_bebidas_ativas_sem_custo_nem_estoque()
     {
         var db = await ComItens(await EmpresaComPerfil("Salao", Modulo.Produtos, Modulo.Vendas));
+        db.Produtos.Add(new Produto { EmpresaId = 1, Nome = "Pulseira", Categoria = "Acessorio", Preco = 10, Estoque = 5, Ativo = true });
+        await db.SaveChangesAsync();
         var r = Assert.IsType<OkObjectResult>(await Cardapio(db).Listar(1));
         var json = JsonSerializer.Serialize(r.Value);
 
         Assert.Contains("Coca lata", json);
-        Assert.DoesNotContain("Água", json);
+        Assert.Contains("gua\"", json);                // "Água": salão não controla estoque do cardápio
+        Assert.DoesNotContain("Pulseira", json);       // não é comida nem bebida
         Assert.DoesNotContain("Bolo", json);
         Assert.DoesNotContain("De outra loja", json); // nunca mistura empresas
         Assert.DoesNotContain("Custo", json);          // custo nunca vai para a página pública
@@ -218,11 +221,33 @@ public class NichosSemMisturaTests
     [Theory]
     [InlineData("Loja")]         // loja comum não ganha vitrine na página de agendar
     [InlineData("Alimentacao")]  // nem a lanchonete
-    [InlineData("Salao")]        // salão que NÃO ligou a geladeira
+    [InlineData("Salao")]        // salão que NÃO ligou o cardápio de comidas
     public async Task Geladeira_fica_vazia_para_quem_nao_tem_agenda_e_produtos(string perfil)
     {
         var db = await ComItens(await EmpresaComPerfil(perfil));
         var r = Assert.IsType<OkObjectResult>(await Cardapio(db).Listar(1));
         Assert.Equal("[]", JsonSerializer.Serialize(r.Value));
+    }
+
+    [Fact]
+    public async Task Loja_com_agenda_e_produtos_continua_mostrando_so_o_que_tem_estoque()
+    {
+        var db = await ComItens(await EmpresaComPerfil("ServicosGerais", Modulo.Produtos));
+        var json = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await Cardapio(db).Listar(1)).Value);
+        Assert.Contains("Coca lata", json);
+        Assert.DoesNotContain("Água", json);
+    }
+
+    [Fact]
+    public async Task Tirar_do_cardapio_esconde_o_item_sem_apagar()
+    {
+        var db = await ComItens(await EmpresaComPerfil("Salao", Modulo.Produtos));
+        var coca = await db.Produtos.IgnoreQueryFilters().FirstAsync(p => p.Nome == "Coca lata");
+        var produtos = new NexoGestao.Api.Produtos.ProdutosController(db) { ControllerContext = ContextoDe("dona") };
+        Assert.IsType<OkObjectResult>(await produtos.Atualizar(1, coca.Id, new NexoGestao.Api.Produtos.AtualizarProdutoRequest("Coca lata", "Bebida", 6, 0, 0, 0, null, null, false)));
+
+        var json = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await Cardapio(db).Listar(1)).Value);
+        Assert.DoesNotContain("Coca lata", json);
+        Assert.True(await db.Produtos.IgnoreQueryFilters().AnyAsync(p => p.Nome == "Coca lata")); // continua guardado
     }
 }

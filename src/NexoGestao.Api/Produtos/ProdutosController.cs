@@ -9,7 +9,7 @@ using NexoGestao.Api.Shared;
 namespace NexoGestao.Api.Produtos;
 
 public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null);
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null);
 public record AtivarLinkStoryRequest(bool Ativo);
 
 [ApiController]
@@ -115,6 +115,9 @@ public class ProdutosController : TenantControllerBase
         // Quem ainda não manda "atributos" (versões antigas da tela) não apaga o que já estava cadastrado.
         if (request.Atributos is not null)
             produto.AtributosJson = atributosJson;
+        // "Tirar do cardápio" no salão: some da vitrine sem apagar o histórico de vendas.
+        if (request.Ativo is { } ativo)
+            produto.Ativo = ativo;
 
         await Context.SaveChangesAsync();
 
