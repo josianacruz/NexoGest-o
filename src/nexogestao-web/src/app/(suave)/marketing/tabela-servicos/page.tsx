@@ -7,8 +7,9 @@ import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "
 import { separarNomeEslogan } from "../../../../lib/modulos";
 import { baixarBlob, gerarPdfCardapio } from "../../../../lib/pdfCardapio";
 import ArteCardapioChic from "../../../_suave/arte-chic/ArteCardapioChic";
-import { PreviewEscalado, fotoDaBiblioteca, useLinksDaLoja, useQr } from "../../../_suave/arte-chic/comum";
+import { PreviewEscalado, useLinksDaLoja, useQr } from "../../../_suave/arte-chic/comum";
 import BibliotecaRapida from "../../../_suave/BibliotecaRapida";
+import { useLogoDaLoja } from "../../../_suave/arte-chic/useLogoDaLoja";
 import { useEmpresa } from "../../../_suave/EmpresaContext";
 import { SUAVE } from "../../../_suave/tokens";
 import { ROTULO_ACAO, maisOpcoes, type AcaoCardapio } from "../../../../lib/acoesDoCardapio";
@@ -23,7 +24,7 @@ export default function TabelaServicosPage() {
   const [mostrarDuracao, setMostrarDuracao] = useState(true);
   const [mostrarQr, setMostrarQr] = useState(true);
   const [instagram, setInstagram] = useState("");
-  const [logo, setLogo] = useState<{ id: number; url: string } | null>(null);
+  const { logo, escolher: escolherLogo } = useLogoDaLoja();
   const [ocupado, setOcupado] = useState<null | "imagem" | "pdf">(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -195,20 +196,10 @@ ${links.agendar}`
                     <input id="insta" className={SUAVE.campo} maxLength={30} placeholder="@seusalao" value={instagram} onChange={(e) => setInstagram(e.target.value.replace(/\s/g, ""))} />
                   </div>
                   <div className="grid gap-2">
-                    <p className={SUAVE.rotulo}>Logo: toque em uma foto ou envie a sua</p>
+                    <p className={SUAVE.rotulo}>Logo (vale para todas as artes): toque em uma foto ou envie a sua</p>
                     <BibliotecaRapida
                       selecionadaId={logo?.id ?? null}
-                      aoEscolher={async (m, d) => {
-                        if (logo?.id === m.id) return setLogo(null);
-                        try {
-                          setLogo({
-                            id: m.id,
-                            url: await fotoDaBiblioteca(api, m, d),
-                          });
-                        } catch (e) {
-                          setErro(e instanceof Error ? e.message : "Não consegui carregar a foto.");
-                        }
-                      }}
+                      aoEscolher={(m, d) => escolherLogo(m, d).catch((e) => setErro(e instanceof Error ? e.message : "Não consegui carregar a foto."))}
                     />
                   </div>
                 </div>
