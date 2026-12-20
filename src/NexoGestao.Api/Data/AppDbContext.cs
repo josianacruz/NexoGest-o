@@ -45,6 +45,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MidiaLoja> MidiasLoja => Set<MidiaLoja>();
     public DbSet<PromocaoServico> PromocoesServico => Set<PromocaoServico>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<AvaliacaoServico> AvaliacoesServico => Set<AvaliacaoServico>();
+    public DbSet<FotoAvaliacao> FotosAvaliacao => Set<FotoAvaliacao>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -113,5 +115,19 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Produto>().Property(p => p.AtributosJson).HasMaxLength(4000);
         builder.Entity<RefreshToken>().HasIndex(r => r.TokenHash).IsUnique();
         builder.Entity<RefreshToken>().HasIndex(r => r.UsuarioId);
+
+        // Avaliação por foto: cada empresa só enxerga as suas (o mesmo "porteiro" das outras tabelas).
+        builder.Entity<AvaliacaoServico>().HasQueryFilter(a => EmpresaAtualId != null && a.EmpresaId == EmpresaAtualId);
+        builder.Entity<AvaliacaoServico>().HasIndex(a => a.Token).IsUnique();
+        builder.Entity<AvaliacaoServico>().HasIndex(a => new { a.EmpresaId, a.Status, a.DataCriacao });
+        builder.Entity<AvaliacaoServico>().Property(a => a.Token).HasMaxLength(64);
+        builder.Entity<AvaliacaoServico>().Property(a => a.ServicoNome).HasMaxLength(200);
+        builder.Entity<AvaliacaoServico>().Property(a => a.Comentario).HasMaxLength(AvaliacaoServico.MaxComentario);
+        builder.Entity<AvaliacaoServico>().Property(a => a.RespostaDona).HasMaxLength(AvaliacaoServico.MaxResposta);
+        builder.Entity<AvaliacaoServico>().Property(a => a.ValorProposto).HasPrecision(18, 2);
+        builder.Entity<AvaliacaoServico>().HasOne(a => a.Cliente).WithMany().HasForeignKey(a => a.ClienteId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<FotoAvaliacao>().HasQueryFilter(f => EmpresaAtualId != null && f.EmpresaId == EmpresaAtualId);
+        builder.Entity<FotoAvaliacao>().HasOne(f => f.Avaliacao).WithMany(a => a.Fotos).HasForeignKey(f => f.AvaliacaoId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<FotoAvaliacao>().Property(f => f.ContentType).HasMaxLength(30);
     }
 }

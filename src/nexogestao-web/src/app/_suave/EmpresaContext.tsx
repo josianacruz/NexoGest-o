@@ -28,6 +28,7 @@ export interface Avisos {
   naoLidas: number; // notificações da agenda
   vencidas: number; // cobranças vencidas
   interessesNovos: number;
+  avaliacoesNovas: number; // pedidos de avaliação por foto esperando a resposta da dona
 }
 
 interface Contexto {
@@ -79,7 +80,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
   const [verComoCliente, setVerComoCliente] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [avisos, setAvisos] = useState<Avisos>({ naoLidas: 0, vencidas: 0, interessesNovos: 0 });
+  const [avisos, setAvisos] = useState<Avisos>({ naoLidas: 0, vencidas: 0, interessesNovos: 0, avaliacoesNovas: 0 });
 
   useEffect(() => {
     try {
@@ -147,12 +148,13 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
     const m = empresa.modulos;
     let vivo = true;
     (async () => {
-      const [n, i, c] = await Promise.all([
+      const [n, i, c, a] = await Promise.all([
         m.includes("Agenda") ? fetch(`${base}/notificacoes/nao-lidas`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
         m.includes("Interesses") ? fetch(`${base}/interesses?status=Novo`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
         m.includes("Cobrancas") ? fetch(`${base}/contas-receber/resumo`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
+        m.includes("Agenda") ? fetch(`${base}/avaliacoes/aguardando`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
       ]);
-      if (vivo) setAvisos({ naoLidas: n?.quantidade ?? 0, interessesNovos: Array.isArray(i) ? i.length : 0, vencidas: c?.quantidadeVencidas ?? 0 });
+      if (vivo) setAvisos({ naoLidas: n?.quantidade ?? 0, interessesNovos: Array.isArray(i) ? i.length : 0, vencidas: c?.quantidadeVencidas ?? 0, avaliacoesNovas: a?.quantidade ?? 0 });
     })();
     return () => {
       vivo = false;

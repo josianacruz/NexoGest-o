@@ -127,7 +127,8 @@ public class WhatsAppEPaginaPublicaTests
 
     // ---------- horários livres ----------
 
-    private static readonly DateTime Dia = new(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc);
+    // Uma data sempre no futuro: com data fixa, o teste quebrava depois que o dia passava (os horários "já passados" somem).
+    private static readonly DateTime Dia = DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(7), DateTimeKind.Utc);
     private static DateTime Hora(int h, int m = 0) => Dia.AddHours(h).AddMinutes(m);
 
     [Fact]

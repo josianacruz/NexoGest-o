@@ -45,7 +45,7 @@ public class AgendamentoPublicoController : ControllerBase
             m.EmpresaId == empresaId && m.Modulo == Modulo.Agenda && m.Habilitado);
     }
 
-    private static DateTime CombinarDataHora(DateTime data, string hora)
+    internal static DateTime CombinarDataHora(DateTime data, string hora)
     {
         var partes = hora.Split(':');
         var horas = int.Parse(partes[0]);
@@ -85,10 +85,11 @@ public class AgendamentoPublicoController : ControllerBase
                 e.WhatsApp,
                 TemConfiguracao = e.Modulos.Any(),
                 AgendaLigada = e.Modulos.Any(m => m.Modulo == Modulo.Agenda && m.Habilitado),
+                // Serviço que exige avaliação por foto também aparece: a página mostra o envio de fotos no lugar dos horários.
                 Servicos = Context.Servicos
-                    .Where(s => s.Ativo && (completa || s.PermiteAutoagendamento))
+                    .Where(s => s.Ativo && (completa || s.PermiteAutoagendamento || s.ExigeAvaliacao))
                     .OrderBy(s => s.Nome)
-                    .Select(s => new { s.Id, s.Nome, s.DuracaoMinutos, s.Preco })
+                    .Select(s => new { s.Id, s.Nome, s.DuracaoMinutos, s.Preco, s.ExigeAvaliacao })
                     .ToList(),
                 // Promoções no ar: ativas, dentro da validade, de serviço que a cliente pode agendar e com preço realmente menor.
                 Promocoes = Context.PromocoesServico
@@ -150,7 +151,7 @@ public class AgendamentoPublicoController : ControllerBase
 
         var dados = await Context.Servicos
             .AsNoTracking()
-            .Where(s => s.Id == servicoId && s.Ativo && s.PermiteAutoagendamento)
+            .Where(s => s.Id == servicoId && s.Ativo && s.PermiteAutoagendamento && !s.ExigeAvaliacao)
             .Select(s => new
             {
                 s.DuracaoMinutos,
@@ -224,7 +225,10 @@ public class AgendamentoPublicoController : ControllerBase
 
     // Janela de trabalho de uma data: a regra do dia da semana (Configurações > Horário de trabalho); sem ela, a janela
     // padrão da agenda. Devolve nulo quando a loja não atende nesse dia.
-    private async Task<(string Inicio, string Fim)?> JanelaDoDiaAsync(DateTime dia)
+    private Task<(string Inicio, string Fim)?> JanelaDoDiaAsync(DateTime dia) => JanelaDoDiaAsync(Context, dia);
+
+    // Também usada pela avaliação por foto (a cliente marca o horário pelo link da avaliação).
+    internal static async Task<(string Inicio, string Fim)?> JanelaDoDiaAsync(AppDbContext Context, DateTime dia)
     {
         var diaSemana = (int)dia.DayOfWeek;
         var regra = await Context.ConfiguracoesDiaSemana.AsNoTracking().Where(d => d.DiaSemana == diaSemana).Select(d => new { d.Ativo, d.HoraInicio, d.HoraFim }).FirstOrDefaultAsync();
@@ -253,6 +257,11 @@ public class AgendamentoPublicoController : ControllerBase
             .FirstOrDefaultAsync(s => s.Id == request.ServicoId && s.Ativo && s.PermiteAutoagendamento);
         if (servico is null)
             return NotFound(new { mensagem = "Serviço não encontrado." });
+
+        // Serviço com avaliação por foto não se marca direto: primeiro as fotos, depois o valor da dona, e só então o horário
+        // (pelo link da avaliação). Assim ninguém pula a avaliação montando o pedido na mão.
+        if (servico.ExigeAvaliacao)
+            return BadRequest(new { mensagem = "Esse serviço precisa de avaliação por foto antes de marcar." });
 
         if (!HorarioTrabalho.HoraValida(request.Hora))
             return BadRequest(new { mensagem = "Horário inválido." });

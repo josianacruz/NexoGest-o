@@ -12,6 +12,6 @@ export interface TipoDeNegocio {
 export const TIPOS_DE_NEGOCIO: TipoDeNegocio[] = [
   { perfil: "Salao", tipoNegocio: 2, nome: "Beleza", exemplos: "Salão, barbearia, estética", icone: "💇", mostra: "Agenda, clientes, serviços, cobranças, marketing e relatórios" },
   { perfil: "Alimentacao", tipoNegocio: 1, nome: "Alimentação", exemplos: "Lanchonete, restaurante, marmitaria", icone: "🍔", mostra: "Vendas, comandas, produtos e cardápio, marketing e relatórios" },
-  { perfil: "Loja", tipoNegocio: 0, nome: "Varejo", exemplos: "Loja, semijoias, revenda", icone: "🛍️", mostra: "Vendas, produtos, clientes, cobranças, marketing e relatórios" },
+  { perfil: "Loja", tipoNegocio: 0, nome: "Varejo", exemplos: "Loja, revenda, quem vende qualquer produto", icone: "🛍️", mostra: "Vendas, produtos, interesses, clientes, cobranças, marketing e relatórios" },
   { perfil: "ServicosGerais", tipoNegocio: 4, nome: "Serviços gerais", exemplos: "Autônomos e prestadores de serviços", icone: "🛠️", mostra: "Agenda, clientes, serviços, vendas, cobranças, marketing e relatórios" },
 ];

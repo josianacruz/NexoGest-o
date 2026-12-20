@@ -22,6 +22,8 @@ import {
   type PromocaoPublica,
 } from "../../_dados";
 import Sucesso, { type Reserva } from "./Sucesso";
+import EnvioDeFotos from "./EnvioDeFotos";
+import NaGeladeira from "./NaGeladeira";
 
 type Passo = 1 | 2 | 3;
 // Serviço com o preço que a cliente realmente paga: o promocional, se houver promoção no ar.
@@ -51,6 +53,8 @@ export default function AgendarPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [reserva, setReserva] = useState<Reserva | null>(null);
+  // Serviço com avaliação por foto: no lugar dos horários aparece o envio de fotos.
+  const [avaliar, setAvaliar] = useState(false);
   const topo = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -100,7 +104,7 @@ export default function AgendarPage() {
 
   // Horários do dia escolhido. Se já foram vistos há pouco (ou pré-buscados), aparecem na hora, sem esperar a rede.
   useEffect(() => {
-    if (!servico || passo !== 2) return;
+    if (!servico || passo !== 2 || servico.exigeAvaliacao) return;
     setErroHorarios(null);
     const guardado = horariosEmCache(empresaId, servico.id, dia);
     if (guardado) setHorarios(guardado);
@@ -121,6 +125,26 @@ export default function AgendarPage() {
       vivo = false;
     };
   }, [servico, dia, passo, empresaId, dias]);
+
+  function escolherServico(s: ServicoVenda) {
+    setServicoEscolhido(s);
+    setHora(null);
+    if (s.exigeAvaliacao) {
+      setAvaliar(true);
+      setErro(null);
+      requestAnimationFrame(() => topo.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      return;
+    }
+    irPara(2);
+  }
+
+  function guardarCliente(n: string, c: string) {
+    try {
+      localStorage.setItem(CHAVE_CLIENTE, JSON.stringify({ nome: n, celular: c }));
+    } catch {
+      /* ignora */
+    }
+  }
 
   function irPara(p: Passo) {
     setPasso(p);
@@ -190,7 +214,7 @@ export default function AgendarPage() {
       <VitrineStories empresaId={empresaId} mostrarNome={false} classeBotao={E.botao} />
 
       {/* progresso */}
-      <ol className="mb-6 flex items-center justify-center gap-2" aria-label="Passos do agendamento">
+      <ol className={`mb-6 flex items-center justify-center gap-2 ${avaliar ? "hidden" : ""}`} aria-label="Passos do agendamento">
         {rotulosPassos.map((r, i) => {
           const n = (i + 1) as Passo;
           const feito = n < passo;
@@ -212,7 +236,7 @@ export default function AgendarPage() {
       )}
 
       {/* PASSO 1: serviço */}
-      {passo === 1 && (
+      {!avaliar && passo === 1 && (
         <section aria-label="Escolha o serviço">
           {promocoes.length > 0 && (
             <div className="mb-6" aria-label="Promoções no ar">
@@ -226,12 +250,8 @@ export default function AgendarPage() {
                     <li key={p.id}>
                       <button
                         type="button"
-                        onPointerDown={() => preBuscarHorarios(empresaId, s.id, dia)}
-                        onClick={() => {
-                          setServicoEscolhido(s);
-                          setHora(null);
-                          irPara(2);
-                        }}
+                        onPointerDown={() => !s.exigeAvaliacao && preBuscarHorarios(empresaId, s.id, dia)}
+                        onClick={() => escolherServico(s)}
                         className="relative w-full overflow-hidden rounded-3xl border border-[#C9A96E] bg-gradient-to-br from-[#F7DDE0] via-[#FAF7F4] to-white p-5 text-left shadow-[0_8px_26px_-14px_rgba(138,106,47,0.55)] transition active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8A6A2F]"
                       >
                         <span className="absolute right-4 top-4 rounded-full bg-[#2F3036] px-3 py-1 text-xs font-bold tracking-wide text-[#FAF7F4]">{off}% OFF</span>
@@ -258,23 +278,24 @@ export default function AgendarPage() {
               <li key={s.id}>
                 <button
                   type="button"
-                  onPointerDown={() => preBuscarHorarios(empresaId, s.id, dia)}
-                  onClick={() => {
-                    setServicoEscolhido(s);
-                    setHora(null);
-                    irPara(2);
-                  }}
+                  onPointerDown={() => !s.exigeAvaliacao && preBuscarHorarios(empresaId, s.id, dia)}
+                  onClick={() => escolherServico(s)}
                   className={`${E.cartao} flex w-full items-center justify-between gap-3 p-4 text-left transition active:scale-[0.99] hover:border-[#C9A96E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8A6A2F]`}
                 >
                   <span className="min-w-0">
                     <span className={`${E.titulo} block text-lg font-medium leading-snug`}>{s.nome}</span>
-                    <span className={`text-sm ${E.suave}`}>{s.duracaoMinutos} min</span>
+                    <span className={`text-sm ${E.suave}`}>{s.exigeAvaliacao ? "📷 Valor depois da avaliação por foto" : `${s.duracaoMinutos} min`}</span>
                   </span>
                   <span className={`shrink-0 text-right font-semibold ${E.dourado}`}>
                     {s.promo ? (
                       <>
                         <span className={`block text-xs font-normal line-through ${E.suave}`}>{brl(s.preco)}</span>
                         <span className="text-lg">{brl(s.promo.precoPromocional)}</span>
+                      </>
+                    ) : s.exigeAvaliacao ? (
+                      <>
+                        <span className={`block text-xs font-normal ${E.suave}`}>a partir de</span>
+                        <span className="text-lg">{brl(s.preco)}</span>
                       </>
                     ) : (
                       <span className="text-lg">{brl(s.preco)}</span>
@@ -284,11 +305,25 @@ export default function AgendarPage() {
               </li>
             ))}
           </ul>
+          <NaGeladeira empresaId={empresaId} />
+        </section>
+      )}
+
+      {/* Serviço com avaliação por foto: fotos no lugar dos horários */}
+      {avaliar && servico && (
+        <section aria-label="Avaliação por foto">
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#F2C9CD]/60 px-4 py-3">
+            <p className={`${E.titulo} min-w-0 truncate text-base font-semibold`}>{servico.nome}</p>
+            <button type="button" onClick={() => { setAvaliar(false); setServicoEscolhido(null); irPara(1); }} className="min-h-12 shrink-0 px-2 text-sm font-semibold text-[#8A6A2F] underline underline-offset-4">
+              Trocar
+            </button>
+          </div>
+          <EnvioDeFotos empresaId={empresaId} servico={servico} nomeInicial={nome} celularInicial={celular} aoGuardarCliente={guardarCliente} />
         </section>
       )}
 
       {/* PASSO 2: dia e horário */}
-      {passo === 2 && servico && (
+      {!avaliar && passo === 2 && servico && (
         <section aria-label="Escolha o dia e o horário">
           <ResumoServico servico={servico} aoTrocar={() => irPara(1)} />
           <h2 className={`${E.titulo} mb-3 mt-5 text-xl font-semibold`}>Quando fica bom para você?</h2>
@@ -337,7 +372,7 @@ export default function AgendarPage() {
       )}
 
       {/* PASSO 3: dados */}
-      {passo === 3 && servico && hora && (
+      {!avaliar && passo === 3 && servico && hora && (
         <form onSubmit={confirmar} aria-label="Seus dados">
           <ResumoServico servico={servico} quando={`${diaLongo(dia)} às ${hora}`} aoTrocar={() => irPara(2)} />
           <h2 className={`${E.titulo} mb-3 mt-5 text-xl font-semibold`}>Para quem é o horário?</h2>
@@ -384,7 +419,7 @@ export default function AgendarPage() {
         </a>
       )}
 
-      {passo > 1 && (
+      {!avaliar && passo > 1 && (
         <button type="button" onClick={() => irPara((passo - 1) as Passo)} className={`mt-6 min-h-12 w-full text-center text-sm font-semibold ${E.suave} underline-offset-4 hover:underline`}>
           ← Voltar
         </button>

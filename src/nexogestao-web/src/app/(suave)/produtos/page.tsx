@@ -48,6 +48,9 @@ const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", 
 export default function ProdutosPage() {
   const { api } = useEmpresa();
   const [nicho, setNicho] = useState<Nicho>("Outros");
+  // O Story do produto leva a um link de "tenho interesse", que cai na tela Interesses. Sem esse módulo (lanchonete,
+  // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
+  const [temInteresses, setTemInteresses] = useState(false);
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -102,6 +105,7 @@ export default function ProdutosPage() {
       setEmpresaNome(primeiraEmpresa.nome);
       setComandasHabilitadas(primeiraEmpresa.comandasHabilitadas ?? true);
       setNicho((primeiraEmpresa.nicho as Nicho) ?? "Outros");
+      setTemInteresses((primeiraEmpresa.modulos ?? []).includes("Interesses"));
 
       const resProdutos = await fetch(
         `${API_URL}/api/empresas/${primeiraEmpresa.id}/produtos`,
@@ -388,7 +392,7 @@ export default function ProdutosPage() {
                 <th className="py-2.5 px-4 font-medium">Categoria</th>
                 <th className="py-2.5 px-4 font-medium">Preço</th>
                 <th className="py-2.5 px-4 font-medium">Estoque</th>
-                <th className="py-2.5 px-4 font-medium">Story</th>
+                {temInteresses && <th className="py-2.5 px-4 font-medium">Story</th>}
                 <th className="py-2.5 px-4 font-medium text-center">Ações</th>
               </tr>
             </thead>
@@ -413,11 +417,13 @@ export default function ProdutosPage() {
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-4">
-                      <button onClick={() => abrirCriarStory(p)} className={`${botaoTexto} whitespace-nowrap`}>
-                        📸 Criar Story
-                      </button>
-                    </td>
+                    {temInteresses && (
+                      <td className="py-2.5 px-4">
+                        <button onClick={() => abrirCriarStory(p)} className={`${botaoTexto} whitespace-nowrap`}>
+                          📸 Criar Story
+                        </button>
+                      </td>
+                    )}
                     <td className="py-2.5 px-4 text-center">
                       <button onClick={() => abrirEdicao(p)} className={botaoTexto}>
                         Editar

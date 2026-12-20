@@ -13,6 +13,7 @@ interface Servico {
   duracaoMinutos: number;
   preco: number;
   permiteAutoagendamento: boolean;
+  exigeAvaliacao?: boolean;
 }
 
 interface Form {
@@ -20,9 +21,10 @@ interface Form {
   duracao: string;
   preco: string;
   online: boolean;
+  foto: boolean; // a cliente manda foto antes e você responde o valor
 }
 
-const formVazio: Form = { nome: "", duracao: "30", preco: "", online: true };
+const formVazio: Form = { nome: "", duracao: "30", preco: "", online: true, foto: false };
 const DURACOES = [15, 30, 45, 60, 90, 120];
 const CHAVE_NOVO = "servico-novo";
 
@@ -81,7 +83,7 @@ export default function ServicosPage() {
   function abrirEdicao(s: Servico) {
     setErroForm(null);
     const r = lerRascunho<Form>(`servico-${s.id}`);
-    setForm(r ?? { nome: s.nome, duracao: String(s.duracaoMinutos), preco: String(s.preco).replace(".", ","), online: s.permiteAutoagendamento });
+    setForm(r ?? { nome: s.nome, duracao: String(s.duracaoMinutos), preco: String(s.preco).replace(".", ","), online: s.permiteAutoagendamento, foto: !!s.exigeAvaliacao });
     setRecuperado(!!r);
     setAberto(s);
   }
@@ -90,7 +92,7 @@ export default function ServicosPage() {
     apagarRascunho(chaveRascunho);
     setRecuperado(false);
     if (aberto === "novo") setForm(formVazio);
-    else if (aberto) setForm({ nome: aberto.nome, duracao: String(aberto.duracaoMinutos), preco: String(aberto.preco).replace(".", ","), online: aberto.permiteAutoagendamento });
+    else if (aberto) setForm({ nome: aberto.nome, duracao: String(aberto.duracaoMinutos), preco: String(aberto.preco).replace(".", ","), online: aberto.permiteAutoagendamento, foto: !!aberto.exigeAvaliacao });
   }
 
   async function salvar(e: React.FormEvent) {
@@ -108,7 +110,7 @@ export default function ServicosPage() {
       const editando = aberto !== "novo";
       const res = await api(editando ? `/servicos/${(aberto as Servico).id}` : "/servicos", {
         method: editando ? "PUT" : "POST",
-        body: JSON.stringify({ nome: form.nome.trim(), duracaoMinutos: duracao, preco, permiteAutoagendamento: form.online }),
+        body: JSON.stringify({ nome: form.nome.trim(), duracaoMinutos: duracao, preco, permiteAutoagendamento: form.online, exigeAvaliacao: !!form.foto }),
       });
       if (!res.ok) {
         setErroForm(await mensagemDeErro(res, "Não foi possível salvar o serviço."));
@@ -174,6 +176,7 @@ export default function ServicosPage() {
               </p>
             </div>
             <span className={`${SUAVE.selo} w-fit ${s.permiteAutoagendamento ? SUAVE.seloInfo : SUAVE.seloNeutro}`}>{s.permiteAutoagendamento ? "Agenda online" : "Só no painel"}</span>
+            {s.exigeAvaliacao && <span className={`${SUAVE.selo} w-fit ${SUAVE.seloAviso}`}>📷 Foto antes</span>}
             <div className="mt-auto flex gap-2">
               <button type="button" onClick={() => abrirEdicao(s)} className={`${SUAVE.botaoSecundario} flex-1 !py-2.5`}>
                 Editar
@@ -228,6 +231,14 @@ export default function ServicosPage() {
               <span>
                 <span className="block font-semibold">As clientes podem agendar pelo link</span>
                 <span className={`block text-xs ${SUAVE.textoSuave}`}>Desmarque para serviços que você só marca pelo painel.</span>
+              </span>
+            </label>
+
+            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
+              <input type="checkbox" className="h-6 w-6 shrink-0 accent-violet-500" checked={!!form.foto} onChange={(e) => setForm({ ...form, foto: e.target.checked })} />
+              <span>
+                <span className="block font-semibold">A cliente manda foto antes</span>
+                <span className={`block text-xs ${SUAVE.textoSuave}`}>No link, em vez dos horários, ela envia até 3 fotos. Você responde o valor em Avaliações e ela marca depois.</span>
               </span>
             </label>
 

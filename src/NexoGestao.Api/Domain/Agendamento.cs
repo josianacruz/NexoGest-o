@@ -9,7 +9,7 @@ public enum StatusAgendamento
     Faltou
 }
 
-public enum OrigemAgendamento { Manual, Autoagendamento, HorarioVago }
+public enum OrigemAgendamento { Manual, Autoagendamento, HorarioVago, Avaliacao }
 
 public class Agendamento
 {

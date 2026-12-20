@@ -65,8 +65,8 @@ public class PermissoesTests
     [Fact]
     public void Acoes_que_gravam_na_area_publica_sao_so_as_conhecidas()
     {
-        // Cliente só pode: agendar, confirmar uma vaga divulgada e demonstrar interesse. Nada de criar/editar Stories,
-        // promoções, serviços ou dados da loja por aqui.
+        // Cliente só pode: agendar, confirmar uma vaga divulgada, demonstrar interesse e, na avaliação por foto, mandar as
+        // fotos e marcar o horário depois do valor. Nada de criar/editar Stories, promoções, serviços ou dados da loja por aqui.
         var gravam = new List<string>();
         foreach (var t in Controllers().Where(c => (Rota(c) ?? "").StartsWith("api/publico/", StringComparison.OrdinalIgnoreCase)))
         {
@@ -76,7 +76,7 @@ public class PermissoesTests
                     gravam.Add($"{t.Name}.{m.Name}");
             }
         }
-        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "InteressePublicoController.Criar", "VagaPublicaController.Confirmar" }.OrderBy(x => x),
+        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "InteressePublicoController.Criar", "VagaPublicaController.Confirmar" }.OrderBy(x => x),
             gravam.OrderBy(x => x));
     }
 
