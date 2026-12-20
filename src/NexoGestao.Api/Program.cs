@@ -29,8 +29,7 @@ builder.Services.AddControllers()
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
-var origensPermitidas = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:3000")
-    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var origensPermitidas = NexoGestao.Api.Shared.OrigensPermitidas.Montar(builder.Configuration["Cors:AllowedOrigins"]);
 
 builder.Services.AddCors(options =>
 {
