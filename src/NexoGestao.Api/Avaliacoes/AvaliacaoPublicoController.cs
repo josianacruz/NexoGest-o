@@ -164,6 +164,15 @@ public class AvaliacaoPublicoController : ControllerBase
         }
     }
 
+    // O que dá para marcar pelo link: o serviço com o valor da dona (Orcada) ou a visita de avaliação (Recusada =
+    // "Preciso ver pessoalmente"), curta e sem valor. Qualquer outra etiqueta não marca nada.
+    private static (int Duracao, decimal Valor, string Nome, bool Visita)? OQueMarcar(AvaliacaoServico a) => a.Status switch
+    {
+        StatusAvaliacao.Orcada when a.ValorProposto is { } v && a.DuracaoMinutos is > 0 => (a.DuracaoMinutos.Value, v, a.ServicoNome, false),
+        StatusAvaliacao.Recusada => (AvaliacaoServico.MinutosVisitaPresencial, 0m, $"Avaliação presencial: {a.ServicoNome}", true),
+        _ => null,
+    };
+
     // O que a página do link mostra. Sem fotos, sem celular e sem nada da dona além do nome da loja e do WhatsApp.
     [EnableRateLimiting("publico-leitura")]
     [HttpGet("{token}")]
@@ -201,7 +210,7 @@ public class AvaliacaoPublicoController : ControllerBase
         if (a is null)
             return NotFound(new { mensagem = "Link inválido." });
         await ExpirarSePassouAsync(a);
-        if (a.Status != StatusAvaliacao.Orcada || a.DuracaoMinutos is not > 0)
+        if (OQueMarcar(a) is not { } marcar)
             return Ok(Array.Empty<string>());
         if (!await AgendaLigadaAsync(a.EmpresaId))
             return Ok(Array.Empty<string>());
@@ -220,7 +229,7 @@ public class AvaliacaoPublicoController : ControllerBase
         return Ok(AgendamentoPublicoController.HorariosLivres(
             AgendamentoPublicoController.CombinarDataHora(dia, janela.Value.Inicio),
             AgendamentoPublicoController.CombinarDataHora(dia, janela.Value.Fim),
-            a.DuracaoMinutos.Value, DateTime.UtcNow, ocupados.Select(o => (o.DataHora, o.DuracaoMinutos))));
+            marcar.Duracao, DateTime.UtcNow, ocupados.Select(o => (o.DataHora, o.DuracaoMinutos))));
     }
 
     [HttpPost("{token}/agendar")]
@@ -239,8 +248,8 @@ public class AvaliacaoPublicoController : ControllerBase
         }
 
         await ExpirarSePassouAsync(a);
-        // Regra de ouro: só se marca com a etiqueta em Orcada (a dona já deu o valor e ele ainda vale).
-        if (a.Status != StatusAvaliacao.Orcada || a.ValorProposto is null || a.DuracaoMinutos is not > 0)
+        // Regra de ouro: só se marca com o valor que a dona deu (e ainda vale) ou a visita de avaliação que ela pediu.
+        if (OQueMarcar(a) is not { } marcar)
             return Conflict(new { mensagem = a.Status == StatusAvaliacao.Expirada ? "Esse orçamento venceu. Peça uma nova avaliação." : "Esse pedido ainda não pode ser agendado." });
         if (!await AgendaLigadaAsync(a.EmpresaId))
             return NotFound(new { mensagem = "Agendamento indisponível." });
@@ -251,7 +260,7 @@ public class AvaliacaoPublicoController : ControllerBase
         if (inicio < DateTime.UtcNow)
             return BadRequest(new { mensagem = "Esse horário já passou." });
 
-        var duracao = a.DuracaoMinutos.Value;
+        var duracao = marcar.Duracao;
         var janela = await AgendamentoPublicoController.JanelaDoDiaAsync(Context, inicio.Date);
         if (janela is null)
             return BadRequest(new { mensagem = "Não atendemos nesse dia. Escolha outro dia." });
@@ -281,13 +290,13 @@ public class AvaliacaoPublicoController : ControllerBase
             EmpresaId = a.EmpresaId,
             ClienteId = a.ClienteId,
             ServicoId = a.ServicoId,
-            ServicoNome = a.ServicoNome,
+            ServicoNome = marcar.Nome,
             DataHora = inicio,
             DuracaoMinutos = duracao,
-            Valor = a.ValorProposto.Value, // vem da resposta da dona, nunca da página
+            Valor = marcar.Valor, // vem da resposta da dona (ou 0 na visita), nunca da página
             Status = StatusAgendamento.Agendado,
             Origem = OrigemAgendamento.Avaliacao,
-            Observacao = "Marcado pela avaliação por foto",
+            Observacao = marcar.Visita ? "Visita para avaliar o cabelo, marcada pela cliente" : "Marcado pela avaliação por foto",
         };
         Context.Agendamentos.Add(agendamento);
         await Context.SaveChangesAsync();
@@ -297,9 +306,9 @@ public class AvaliacaoPublicoController : ControllerBase
         Context.Notificacoes.Add(new Notificacao
         {
             EmpresaId = a.EmpresaId,
-            Titulo = "Avaliação virou agendamento",
+            Titulo = marcar.Visita ? "Visita de avaliação marcada" : "Avaliação virou agendamento",
             ClienteNome = nomeCliente,
-            ServicoNome = a.ServicoNome,
+            ServicoNome = marcar.Nome,
             DataHoraAgendamento = inicio,
             AgendamentoId = agendamento.Id,
         });
