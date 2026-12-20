@@ -87,6 +87,10 @@ builder.Services.AddHostedService<NexoGestao.Api.Radar.RadarAgendadorService>();
 // Aviso no celular (ntfy.sh, grátis) de novas contas e de banco enchendo; só funciona se Alertas__NtfyTopico existir.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
+// Monitor da administradora (tela Administração > Monitor): tempos e erros dos pedidos, guardados só na memória.
+builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
+// Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
 
@@ -217,6 +221,9 @@ if (app.Environment.IsDevelopment())
 // de tentativas (15 agendamentos por minuto, 10 logins por minuto) valia para o sistema inteiro, somando todas as
 // clientes de todos os salões. ForwardLimit = 1: usa só o último endereço da lista, que é o que o próprio Render
 // escreveu (o que a pessoa inventar no começo da lista é ignorado).
+// Mede tempo e erros de cada pedido para o monitor da administradora (fica por fora de tudo).
+NexoGestao.Api.Shared.MonitorDoServidor.Usar(app);
+
 var opcoesProxy = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,

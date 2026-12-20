@@ -126,6 +126,20 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                 {!recolhido ? <span className="flex-1">Administração</span> : <span className="sr-only">Administração</span>}
               </Link>
             </li>
+            <li>
+              <Link
+                href="/admin/monitor"
+                onClick={aoNavegar}
+                title={recolhido ? "Monitor" : undefined}
+                aria-current={pathname === "/admin/monitor" ? "page" : undefined}
+                className={`${pathname === "/admin/monitor" ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} ${recolhido ? "justify-center px-0" : ""}`}
+              >
+                <span aria-hidden="true" className="text-lg leading-none">
+                  📈
+                </span>
+                {!recolhido ? <span className="flex-1">Monitor</span> : <span className="sr-only">Monitor</span>}
+              </Link>
+            </li>
           </ul>
         </div>
       )}
