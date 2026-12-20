@@ -297,9 +297,7 @@ public class AgendamentoPublicoController : ControllerBase
         await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveCliente(empresaId, telefoneNormalizado));
 
         // Casa pelo telefone normalizado (mesmos dígitos), evitando duplicar cliente.
-        var candidatos = await Context.Clientes.AsNoTracking().Select(c => new { c.Id, c.Telefone }).ToListAsync();
-        var idExistente = candidatos.FirstOrDefault(c => TelefoneUtil.Normalizar(c.Telefone) == telefoneNormalizado)?.Id;
-        var cliente = idExistente is null ? null : await Context.Clientes.FirstAsync(c => c.Id == idExistente);
+        var cliente = await BuscaCliente.PorCelularAsync(Context, telefoneNormalizado);
 
         if (cliente is null)
         {

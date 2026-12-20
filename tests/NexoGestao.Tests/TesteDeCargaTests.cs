@@ -128,4 +128,27 @@ public class TesteDeCargaTests
         Assert.IsType<BadRequestObjectResult>(foto);
         Assert.Single(db.Clientes.IgnoreQueryFilters()); // ninguém novo cadastrado
     }
+
+    // A trava e a transação do agendamento só rodam no Postgres de verdade; aqui confere a busca da cliente.
+    [Fact]
+    public async Task Cliente_ja_cadastrada_com_outra_formatacao_e_reconhecida_pelo_celular()
+    {
+        var (db, _, _, _) = await Cenario();
+        var bia = new Cliente { EmpresaId = 1, Nome = "Bia", Telefone = "(16) 99123-4567" };
+        db.Clientes.AddRange(bia, new Cliente { EmpresaId = 1, Nome = "Outra com o mesmo final", Telefone = "(16) 98888-4567" });
+        db.Clientes.Add(new Cliente { EmpresaId = 2, Nome = "Bia de outro salão", Telefone = "16991234567" });
+        await db.SaveChangesAsync();
+        db.EmpresaAtualId = 1;
+
+        Assert.Equal(bia.Id, await NexoGestao.Api.Shared.BuscaCliente.IdPorCelularAsync(db, "5516991234567"));
+    }
+
+    [Fact]
+    public async Task Celular_novo_com_o_mesmo_final_de_outra_cliente_nao_e_confundido()
+    {
+        var (db, _, _, _) = await Cenario(); // Ana: 11912345678
+        db.EmpresaAtualId = 1;
+        Assert.Null(await NexoGestao.Api.Shared.BuscaCliente.IdPorCelularAsync(db, "5511900005678"));
+        Assert.NotNull(await NexoGestao.Api.Shared.BuscaCliente.IdPorCelularAsync(db, "5511912345678"));
+    }
 }

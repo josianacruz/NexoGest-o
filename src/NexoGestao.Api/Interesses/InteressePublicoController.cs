@@ -80,8 +80,7 @@ public class InteressePublicoController : ControllerBase
         if (telefoneNormalizado is null)
             return BadRequest(new { mensagem = "Informe um celular válido." });
 
-        var clientesDaEmpresa = await Context.Clientes.ToListAsync();
-        var cliente = clientesDaEmpresa.FirstOrDefault(c => TelefoneUtil.Normalizar(c.Telefone) == telefoneNormalizado);
+        var cliente = await BuscaCliente.PorCelularAsync(Context, telefoneNormalizado);
         if (cliente is null)
         {
             cliente = new Cliente

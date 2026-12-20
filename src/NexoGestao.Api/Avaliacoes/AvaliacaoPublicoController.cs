@@ -103,9 +103,7 @@ public class AvaliacaoPublicoController : ControllerBase
             await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveCliente(empresaId, telefone));
 
         // Acha a cliente pelo celular (mesmos dígitos) para não duplicar o cadastro.
-        var candidatos = await Context.Clientes.AsNoTracking().Select(c => new { c.Id, c.Telefone }).ToListAsync();
-        var idExistente = candidatos.FirstOrDefault(c => TelefoneUtil.Normalizar(c.Telefone) == telefone)?.Id;
-        var cliente = idExistente is null ? null : await Context.Clientes.FirstAsync(c => c.Id == idExistente);
+        var cliente = await BuscaCliente.PorCelularAsync(Context, telefone);
         if (cliente is null)
         {
             cliente = new Cliente { EmpresaId = empresaId, Nome = request.NomeCliente.Trim(), Telefone = request.Celular.Trim() };
