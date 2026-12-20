@@ -22,6 +22,8 @@ interface Notificacao {
 
 // Mesmo texto que o servidor grava (AvaliacaoPublicoController.TituloNotificacaoNova).
 const TITULO_AVALIACAO_NOVA = "Nova avaliação por foto";
+// Mesmo texto que o servidor grava (PedidoDoCardapio.TituloNotificacao): a cliente pediu comida ou bebida pelo celular.
+const TITULO_PEDIDO_CARDAPIO = "Pedido do cardápio";
 
 export default function NotificacoesPage() {
   const [empresaId, setEmpresaId] = useState<number | null>(null);
@@ -71,6 +73,8 @@ export default function NotificacoesPage() {
       });
       setNotificacoes((atual) => atual.map((x) => (x.id === n.id ? { ...x, lida: true } : x)));
     }
+    // Pedido do cardápio: tocar marca como entregue, e a tela fica onde está.
+    if (n.titulo === TITULO_PEDIDO_CARDAPIO) return;
     // Pedido de avaliação por foto: abre a tela onde a dona responde o valor.
     if (n.titulo === TITULO_AVALIACAO_NOVA) {
       window.location.href = "/avaliacoes";
@@ -92,6 +96,7 @@ export default function NotificacoesPage() {
           {notificacoes.map((n) => {
             const dt = new Date(n.dataHoraAgendamento);
             const ehPedidoDeAvaliacao = n.titulo === TITULO_AVALIACAO_NOVA;
+            const ehPedidoDoCardapio = n.titulo === TITULO_PEDIDO_CARDAPIO;
             return (
               <button
                 key={n.id}
@@ -105,10 +110,19 @@ export default function NotificacoesPage() {
                   {!n.lida && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />}
                 </div>
                 <p className="text-sm text-black/70 dark:text-white/70">
-                  {ehPedidoDeAvaliacao ? `${n.clienteNome} mandou fotos para ${n.servicoNome}` : `${n.clienteNome} agendou ${n.servicoNome}`}
+                  {ehPedidoDoCardapio
+                    ? `${n.clienteNome} pediu ${n.servicoNome}`
+                    : ehPedidoDeAvaliacao
+                      ? `${n.clienteNome} mandou fotos para ${n.servicoNome}`
+                      : `${n.clienteNome} agendou ${n.servicoNome}`}
                 </p>
                 <p className="text-xs text-black/60 dark:text-white/60">
-                  {ehPedidoDeAvaliacao ? (
+                  {ehPedidoDoCardapio ? (
+                    <>
+                      Pedido às {dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} ·{" "}
+                      {n.lida ? "Entregue ✓" : `Toque quando entregar${n.agendamentoId ? " · já está na conta do atendimento" : ""}`}
+                    </>
+                  ) : ehPedidoDeAvaliacao ? (
                     <>Toque para ver as fotos e responder o valor</>
                   ) : (
                     <>

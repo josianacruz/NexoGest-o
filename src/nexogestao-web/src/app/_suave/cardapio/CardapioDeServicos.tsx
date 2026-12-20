@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { brl, linkCurto, type ServicoPublico } from "../../../lib/chic";
+import { brl, type ServicoPublico } from "../../../lib/chic";
 import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../../lib/exportarArte";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { baixarBlob, gerarPdfCardapio } from "../../../lib/pdfCardapio";
@@ -93,7 +93,7 @@ ${links.agendar}`
         nomeSalao: nome.nome || "Tabela de serviços",
         slogan: nome.slogan,
         servicos: escolhidos,
-        link: links.agendar,
+        link: "",
         instagram: instagram.trim() || null,
         mostrarDuracao,
       });
@@ -208,7 +208,6 @@ ${links.agendar}`
                 logoUrl: logo?.url,
                 servicos: escolhidos,
                 mostrarDuracao,
-                link: linkCurto(links.agendar),
                 instagram: instagram.trim() || undefined,
               })}
             />
