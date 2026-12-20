@@ -73,3 +73,11 @@ export async function buscarGeladeira(empresaId: number): Promise<ItemGeladeira[
   }
 }
 
+
+export function enviarPedidoDoCardapio(empresaId: number, corpo: { nomeCliente: string; celular: string | null; itens: { produtoId: number; quantidade: number }[] }) {
+  return enviar<{ total: number; resumo: string; naConta: boolean }>(
+    `${API_URL}/api/publico/empresas/${empresaId}/cardapio/pedido`,
+    corpo,
+    "Não foi possível mandar o pedido. Tente de novo."
+  );
+}

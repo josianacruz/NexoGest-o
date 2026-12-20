@@ -14,7 +14,7 @@ export interface DadosPdf {
   nomeSalao: string;
   slogan?: string | null;
   servicos: Pick<ServicoPublico, "nome" | "duracaoMinutos" | "preco">[];
-  link: string; // endereço para agendar (aparece no rodapé)
+  link: string; // endereço para agendar no rodapé; vazio = sem rodapé de agendamento
   instagram?: string | null;
   mostrarDuracao?: boolean;
 }
@@ -79,11 +79,13 @@ export async function gerarPdfCardapio(d: DadosPdf): Promise<Blob> {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(...rgb(CHIC.cinza));
-    doc.text("Agende pelo celular:", L / 2, A - 17, { align: "center" });
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(...rgb(CHIC.douradoTexto));
-    const link = d.link.replace(/^https?:\/\//, "");
-    doc.text(doc.splitTextToSize(link, L - 2 * M), L / 2, A - 13, { align: "center" });
+    if (d.link) {
+      doc.text("Agende pelo celular:", L / 2, A - 17, { align: "center" });
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(...rgb(CHIC.douradoTexto));
+      const link = d.link.replace(/^https?:\/\//, "");
+      doc.text(doc.splitTextToSize(link, L - 2 * M), L / 2, A - 13, { align: "center" });
+    }
     if (d.instagram) {
       doc.setFont("helvetica", "normal");
       doc.setTextColor(...rgb(CHIC.cinza));
