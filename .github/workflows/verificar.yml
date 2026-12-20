@@ -37,6 +37,10 @@ jobs:
           cache: npm
           cache-dependency-path: src/nexogestao-web/package-lock.json
       - run: npm ci
+      # Os tipos das rotas (LayoutProps, PageProps) são gerados pelo Next em .next/types; sem isso o tsc falha
+      # em layout.tsx antes mesmo do build (era o vermelho que aparecia em toda mudança desde outubro).
+      - name: Gerar os tipos das rotas
+        run: npx next typegen
       - name: Conferir tipos
         run: npx tsc --noEmit
       - name: Testes do site (cada nicho só abre as próprias telas)
