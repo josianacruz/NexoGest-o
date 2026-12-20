@@ -274,7 +274,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
         )}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
-          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : empresa && !podeAbrirRota(pathname, empresa) ? <TelaFechada /> : children}
+          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : empresa && !podeAbrirRota(pathname, empresa, ehAdmin && !verComoCliente) ? <TelaFechada /> : children}
         </div>
       </div>
     </div>

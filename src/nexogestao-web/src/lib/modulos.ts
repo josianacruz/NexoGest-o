@@ -61,7 +61,10 @@ export function moduloDaRota(caminho: string): string | null {
 
 // A tela pode abrir para esta empresa? Comandas também dependem do interruptor "comandas" das Configurações,
 // e a arte de cardápio é só do ramo de comida (nicho Alimentos).
-export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }): boolean {
+// acessoTotal = administradora máster (e-mail em Admin__Emails) fora do "Ver como a cliente": abre TUDO, de qualquer
+// nicho, para testar e dar suporte. As clientes continuam com as portas fechadas.
+export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }, acessoTotal = false): boolean {
+  if (acessoTotal) return true;
   const modulo = moduloDaRota(caminho);
   if (modulo === null) return true;
   if (!empresa.modulos.includes(modulo)) return false;

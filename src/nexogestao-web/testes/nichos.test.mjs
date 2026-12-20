@@ -52,3 +52,10 @@ test("endereço mais específico vence (subtelas do Marketing)", () => {
   const indiceGeral = ROTAS_DOS_MODULOS.findIndex((r) => r.prefixo === "/marketing");
   for (const [i, r] of ROTAS_DOS_MODULOS.entries()) if (r.prefixo.startsWith("/marketing/")) assert.ok(i < indiceGeral, r.prefixo);
 });
+
+test("administradora máster abre todas as telas de qualquer nicho, e no Ver como a cliente vê só as da cliente", () => {
+  const salao = empresaDo("Salao");
+  for (const { prefixo } of ROTAS_DOS_MODULOS) assert.equal(podeAbrirRota(prefixo, { ...salao, comandasHabilitadas: false }, true), true, prefixo);
+  // "Ver como a cliente" desliga o acesso total: valem as portas do salão
+  assert.equal(podeAbrirRota("/comandas", salao, false), false);
+});

@@ -3,6 +3,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using NexoGestao.Api.Avaliacoes;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Interesses;
@@ -18,15 +21,28 @@ public class NichosSemMisturaTests
 {
     private sealed class Porta : TenantControllerBase
     {
-        public Porta(AppDbContext db, string usuario) : base(db)
+        public Porta(AppDbContext db, string usuario, string? email = null, string? admins = null) : base(db)
         {
-            ControllerContext = new ControllerContext
-            {
-                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, usuario) }, "teste")) },
-            };
+            ControllerContext = ContextoDe(usuario, email, admins);
         }
 
         public Task<int?> Abre(int empresa, Modulo modulo) => ObterEmpresaAutorizadaAsync(empresa, modulo);
+    }
+
+    // Usuário logado; com admins, simula a variável Admin__Emails do Render (a lista da administradora máster).
+    private static ControllerContext ContextoDe(string usuario, string? email = null, string? admins = null)
+    {
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, usuario) };
+        if (email is not null) claims.Add(new Claim(ClaimTypes.Email, email));
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(admins is null ? new Dictionary<string, string?>() : new() { ["Admin:Emails"] = admins }).Build();
+        return new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(claims, "teste")),
+                RequestServices = new ServiceCollection().AddSingleton<IConfiguration>(cfg).BuildServiceProvider(),
+            },
+        };
     }
 
     private static AppDbContext Banco() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -103,6 +119,40 @@ public class NichosSemMisturaTests
         Assert.Null(await porta.Abre(1, Modulo.Comandas));
         Assert.Null(await porta.Abre(1, Modulo.Interesses));
         Assert.Equal("Personalizado", PerfisDeAcesso.Inferir(await db.ModulosEmpresa.Where(m => m.Habilitado).Select(m => m.Modulo).ToListAsync()));
+    }
+
+    // ---------- acesso da administradora máster ----------
+
+    [Theory]
+    [MemberData(nameof(Perfis))]
+    public async Task Administradora_master_abre_todos_os_modulos_de_qualquer_nicho(string perfil)
+    {
+        var db = await EmpresaComPerfil(perfil);
+        // Ela não é membro da empresa: entra só por estar na lista Admin__Emails.
+        var admin = new Porta(db, "josiana-id", "josiana@x.com", admins: "josiana@x.com");
+        foreach (var modulo in Enum.GetValues<Modulo>())
+            Assert.True(await admin.Abre(1, modulo) is not null, $"{perfil}: a administradora não abriu {modulo}");
+    }
+
+    [Fact]
+    public async Task So_quem_esta_na_lista_tem_acesso_total()
+    {
+        var db = await EmpresaComPerfil("Salao");
+        // Mesmo e-mail fora da lista, ou lista vazia: nada de acesso total (e ela nem é membro, então nada abre).
+        Assert.Null(await new Porta(db, "josiana-id", "josiana@x.com", admins: "outra@x.com").Abre(1, Modulo.Comandas));
+        Assert.Null(await new Porta(db, "josiana-id", "josiana@x.com", admins: null).Abre(1, Modulo.Agenda));
+        // A dona do salão continua sem Comandas.
+        Assert.Null(await new Porta(db, "dona").Abre(1, Modulo.Comandas));
+    }
+
+    [Fact]
+    public async Task Administradora_ve_as_avaliacoes_de_qualquer_salao_e_a_lanchonete_nao_ve()
+    {
+        var db = await EmpresaComPerfil("Alimentacao"); // lanchonete: sem Agenda
+        var daDona = new AvaliacoesController(db) { ControllerContext = ContextoDe("dona") };
+        var daAdmin = new AvaliacoesController(db) { ControllerContext = ContextoDe("josiana-id", "josiana@x.com", "josiana@x.com") };
+        Assert.IsType<ForbidResult>(await daDona.Listar(1));
+        Assert.IsType<OkObjectResult>(await daAdmin.Listar(1));
     }
 
     // ---------- link público de interesse (Story do produto) ----------
