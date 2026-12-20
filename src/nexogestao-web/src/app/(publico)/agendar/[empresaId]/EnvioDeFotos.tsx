@@ -6,8 +6,9 @@ import { reduzirImagem } from "../../../../lib/imagem";
 import { normalizarTelefone } from "../../../../lib/whatsapp";
 import { E } from "../../_estilo";
 import { enviarAvaliacao } from "../../_avaliacao";
+import { DICAS_DE_FOTO, FOTOS_PEDIDAS } from "../../../../lib/dicasDeFoto";
 
-const MAX_FOTOS = 3;
+const MAX_FOTOS = FOTOS_PEDIDAS.length;
 
 interface Foto {
   base64: string;
@@ -80,8 +81,20 @@ export default function EnvioDeFotos({
       <div className={`${E.cartao} p-4`}>
         <p className={`${E.titulo} text-lg font-semibold`}>Antes de marcar, mande fotos do seu cabelo</p>
         <p className={`mt-1 text-sm ${E.suave}`}>
-          Para {servico.nome}, o valor depende de como o cabelo está hoje. Mande de 1 a 3 fotos (de frente, de trás e das pontas) e a gente te responde com o valor. Depois você escolhe o horário pelo mesmo link.
+          Para {servico.nome}, o valor depende de como o cabelo está hoje. Mande de 1 a 3 fotos (de frente, de costas e das pontas) e a gente te responde com o valor. Depois você escolhe o horário pelo mesmo link.
         </p>
+      </div>
+
+      <div className={`${E.cartao} p-4`}>
+        <p className="text-sm font-semibold">Como tirar as fotos</p>
+        <ul className={`mt-2 grid gap-1.5 text-sm ${E.suave}`}>
+          {DICAS_DE_FOTO.map((d) => (
+            <li key={d} className="flex gap-2">
+              <span aria-hidden="true">✓</span>
+              <span>{d}</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div>
@@ -92,7 +105,7 @@ export default function EnvioDeFotos({
           {fotos.map((f, i) => (
             <li key={i} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={f.previa} alt={`Foto ${i + 1}`} className="aspect-square w-full rounded-2xl object-cover" />
+              <img src={f.previa} alt={FOTOS_PEDIDAS[i] ?? `Foto ${i + 1}`} className="aspect-square w-full rounded-2xl object-cover" />
               <button type="button" onClick={() => setFotos((a) => a.filter((_, j) => j !== i))} aria-label={`Tirar a foto ${i + 1}`} className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-sm font-bold text-[#2F3036] shadow">
                 ✕
               </button>
@@ -104,7 +117,7 @@ export default function EnvioDeFotos({
                 <span className="text-2xl" aria-hidden="true">
                   {preparando ? "⏳" : "📷"}
                 </span>
-                <span className="text-xs font-semibold">{preparando ? "Preparando…" : "Adicionar"}</span>
+                <span className="text-xs font-semibold">{preparando ? "Preparando…" : FOTOS_PEDIDAS[fotos.length]}</span>
                 <input type="file" accept="image/*" multiple className="sr-only" onChange={escolher} disabled={preparando} />
               </label>
             </li>
