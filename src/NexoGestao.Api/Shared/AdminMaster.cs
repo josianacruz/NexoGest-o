@@ -44,8 +44,8 @@ public static class PerfisDeAcesso
         ["Loja"] = DaLoja,
         ["Alimentacao"] = DaAlimentacao,
         ["ServicosGerais"] = DosServicosGerais,
-        // Tudo (exceto Afiliados, que continua de ligação explícita).
-        ["Completo"] = Enum.GetValues<Modulo>().Where(m => m != Modulo.Afiliados).ToArray(),
+        // Tudo (exceto os de ligação explícita: Afiliados e Chamar de volta).
+        ["Completo"] = Enum.GetValues<Modulo>().Where(m => !ModulosPadrao.EhDeLigacaoExplicita(m)).ToArray(),
     };
 
     // Perfis que a própria dona escolhe no primeiro acesso ("Completo" é só da administradora).
@@ -73,10 +73,10 @@ public static class PerfisDeAcesso
     // Nome do perfil que corresponde exatamente ao conjunto de módulos ligados; "Personalizado" se nenhum bate.
     public static string Inferir(IEnumerable<Modulo> ligados)
     {
-        var conjunto = ligados.Where(m => m != Modulo.Afiliados).ToHashSet();
+        var conjunto = ligados.Where(m => !ModulosPadrao.EhDeLigacaoExplicita(m)).ToHashSet();
         foreach (var (nome, modulos) in Modulos)
         {
-            if (conjunto.SetEquals(modulos.Where(m => m != Modulo.Afiliados)))
+            if (conjunto.SetEquals(modulos.Where(m => !ModulosPadrao.EhDeLigacaoExplicita(m))))
                 return nome;
         }
         return "Personalizado";
@@ -91,7 +91,7 @@ public static class AplicadorDePerfil
     {
         var doPerfil = PerfisDeAcesso.Modulos[perfil];
         var existentes = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(context.ModulosEmpresa.Where(m => m.EmpresaId == empresa.Id));
-        foreach (var modulo in ModulosPadrao.TodosOsModulos.Where(m => m != Modulo.Afiliados))
+        foreach (var modulo in ModulosPadrao.TodosOsModulos.Where(m => !ModulosPadrao.EhDeLigacaoExplicita(m)))
         {
             var ligar = doPerfil.Contains(modulo);
             var linha = existentes.FirstOrDefault(m => m.Modulo == modulo);

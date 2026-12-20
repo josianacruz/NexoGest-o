@@ -357,6 +357,12 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AniversarioDia")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AniversarioMes")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("DataCadastro")
                         .HasColumnType("timestamp with time zone");
 

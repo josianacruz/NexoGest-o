@@ -17,6 +17,7 @@ import AgendamentoRapido, { type ClienteResumo } from "../../_suave/AgendamentoR
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
+import { formatarAniversario, normalizarAniversario } from "../../../lib/mensagensSalao";
 
 interface Cliente {
   id: number;
@@ -27,6 +28,8 @@ interface Cliente {
   totalPendente: number;
   totalVencido: number;
   proximoVencimento?: string | null;
+  aniversarioDia?: number | null;
+  aniversarioMes?: number | null;
 }
 
 interface ContaReceber {
@@ -39,7 +42,7 @@ interface ContaReceber {
   status: "PENDENTE" | "VENCIDO" | "PAGO";
 }
 
-const formVazio = { nome: "", telefone: "", email: "" };
+const formVazio = { nome: "", telefone: "", email: "", aniversario: "" };
 
 const dataBr = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 
@@ -77,6 +80,8 @@ export default function ClientesPage() {
   // Cada botão só aparece no negócio que tem o módulo dele (salão sem Cobranças não vê "Cobrar o que deve").
   const temCobrancas = !!empresa?.modulos.includes("Cobrancas");
   const temVendas = !!empresa?.modulos.includes("Vendas");
+  // Aniversário (para a lista de aniversariantes do Marketing) só no salão.
+  const ehSalao = empresa?.tipoNegocio === "Beleza";
 
   const carregar = useCallback(async () => {
     try {
@@ -111,7 +116,7 @@ export default function ClientesPage() {
   const chaveRascunho = formAberto === "novo" || formAberto === null ? "cliente-novo" : `cliente-${formAberto.id}`;
   useRascunho(chaveRascunho, form, formAberto !== null, (f) => formAberto === "novo" && !f.nome.trim() && !f.telefone.trim() && !f.email.trim());
 
-  const dosDados = (c: Cliente) => ({ nome: c.nome, telefone: c.telefone ?? "", email: c.email ?? "" });
+  const dosDados = (c: Cliente) => ({ nome: c.nome, telefone: c.telefone ?? "", email: c.email ?? "", aniversario: formatarAniversario(c.aniversarioDia, c.aniversarioMes) });
 
   function abrirForm(c: "novo" | Cliente) {
     setErroForm(null);
@@ -134,7 +139,13 @@ export default function ClientesPage() {
     setErroForm(null);
     try {
       const editando = formAberto !== "novo";
-      const res = await api(editando ? `/clientes/${(formAberto as Cliente).id}` : "/clientes", { method: editando ? "PUT" : "POST", body: JSON.stringify(form) });
+      const aniversario = normalizarAniversario(form.aniversario ?? "");
+      if (ehSalao && aniversario === null) {
+        setErroForm("Escreva o aniversário como dia/mês, por exemplo 25/03.");
+        return;
+      }
+      const corpo = ehSalao ? { ...form, aniversario } : { nome: form.nome, telefone: form.telefone, email: form.email };
+      const res = await api(editando ? `/clientes/${(formAberto as Cliente).id}` : "/clientes", { method: editando ? "PUT" : "POST", body: JSON.stringify(corpo) });
       if (!res.ok) {
         setErroForm(await mensagemDeErro(res, "Não foi possível salvar o cliente."));
         return;
@@ -246,6 +257,7 @@ export default function ClientesPage() {
                   <p className="truncate font-semibold">{c.nome}</p>
                   <p className={`truncate text-sm ${SUAVE.textoFraco}`}>{c.telefone || "Sem telefone"}</p>
                   {c.email && <p className={`truncate text-xs ${SUAVE.textoFraco}`}>{c.email}</p>}
+                  {ehSalao && c.aniversarioDia && <p className={`text-xs ${SUAVE.textoFraco}`}>🎂 {formatarAniversario(c.aniversarioDia, c.aniversarioMes)}</p>}
                 </div>
                 <button type="button" onClick={() => abrirForm(c)} className={`${SUAVE.botaoPequeno} shrink-0 ${SUAVE.seloNeutro}`} aria-label={`Editar ${c.nome}`}>
                   Editar
@@ -313,6 +325,14 @@ export default function ClientesPage() {
               </label>
               <input id="cli-email" type="email" className={SUAVE.campo} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </div>
+            {ehSalao && (
+              <div>
+                <label htmlFor="cli-aniv" className={SUAVE.rotulo}>
+                  Aniversário (opcional)
+                </label>
+                <input id="cli-aniv" className={SUAVE.campo} inputMode="numeric" value={form.aniversario ?? ""} onChange={(e) => setForm({ ...form, aniversario: e.target.value })} placeholder="dia/mês, ex.: 25/03" maxLength={5} />
+              </div>
+            )}
             {erroForm && (
               <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
                 {erroForm}
