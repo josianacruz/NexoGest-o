@@ -1,7 +1,7 @@
 // Cardápio de comidas e bebidas do salão.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { corpoDeAtualizacao, itensDoCardapio, tipoDoItem } from "../src/lib/cardapioComidas.ts";
+import { corpoDeAtualizacao, dadosDaArteDeComidas, itensDoCardapio, tipoDoItem } from "../src/lib/cardapioComidas.ts";
 import { moduloDaRota } from "../src/lib/modulos.ts";
 
 test("reconhece comida e bebida, também no plural e em minúscula", () => {
@@ -31,4 +31,12 @@ test("editar pelo cardápio não estraga custo nem estoque antigos (nem negativo
 
 test("a aba Cardápio abre para quem tem serviços", () => {
   assert.equal(moduloDaRota("/cardapio"), "Servicos");
+});
+
+test("arte de comidas não leva QR Code nem link de agendar", () => {
+  const d = dadosDaArteDeComidas([{ id: 1, nome: "X-bacon", categoria: "Comida", preco: 21.9, ativo: true }], { nomeSalao: "Salão" });
+  assert.equal(d.qrDataUrl, null);
+  assert.equal(d.link, "");
+  assert.equal(d.titulo, "Cardápio");
+  assert.deepEqual(d.servicos, [{ id: 1, nome: "X-bacon", preco: 21.9, duracaoMinutos: 0 }]);
 });
