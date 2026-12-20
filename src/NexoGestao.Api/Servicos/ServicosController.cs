@@ -29,6 +29,10 @@ public class ServicosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+        if (request.Preco < 0)
+            return BadRequest(new { mensagem = "O preço não pode ser negativo." });
+        if (request.Nome.Trim().Length > 100)
+            return BadRequest(new { mensagem = "O nome do serviço pode ter até 100 letras." });
 
         var servico = new Servico
         {
@@ -73,6 +77,10 @@ public class ServicosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+        if (request.Preco < 0)
+            return BadRequest(new { mensagem = "O preço não pode ser negativo." });
+        if (request.Nome.Trim().Length > 100)
+            return BadRequest(new { mensagem = "O nome do serviço pode ter até 100 letras." });
 
         var servico = await Context.Servicos.FirstOrDefaultAsync(s => s.Id == servicoId);
         if (servico is null)

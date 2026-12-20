@@ -79,11 +79,21 @@ public class AgendamentosController : TenantControllerBase
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
 
+        if (!HorarioTrabalho.HoraValida(request.Hora))
+            return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });
+
         var cliente = await Context.Clientes.FirstOrDefaultAsync(c => c.Id == request.ClienteId);
         if (cliente is null)
             return NotFound(new { mensagem = "Cliente não encontrado." });
 
         var inicio = CombinarDataHora(request.Data, request.Hora);
+
+        // Mesma trava da página de agendar: a dona marcando no painel e uma cliente pelo link no mesmo dia entram uma
+        // de cada vez, então a conferência de "horário ocupado" sempre enxerga a outra.
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+        if (transacao is not null)
+            await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveAgenda(empresaAutorizada.Value, inicio));
+
         var conflitos = await BuscarConflitosAsync(inicio, request.DuracaoMinutos);
 
         if (conflitos.Count > 0 && !request.ForcarComConflito)
@@ -108,6 +118,7 @@ public class AgendamentosController : TenantControllerBase
         };
         Context.Agendamentos.Add(agendamento);
         await Context.SaveChangesAsync();
+        if (transacao is not null) await transacao.CommitAsync();
 
         return Ok(new
         {
@@ -239,7 +250,13 @@ public class AgendamentosController : TenantControllerBase
         if (agendamento.Status is StatusAgendamento.Concluido or StatusAgendamento.Cancelado or StatusAgendamento.Faltou)
             return BadRequest(new { mensagem = "Esse agendamento não pode mais ser reagendado." });
 
+        if (!HorarioTrabalho.HoraValida(request.Hora))
+            return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });
+
         var novoInicio = CombinarDataHora(request.Data, request.Hora);
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+        if (transacao is not null)
+            await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveAgenda(empresaAutorizada.Value, novoInicio));
         var conflitos = await BuscarConflitosAsync(novoInicio, agendamento.DuracaoMinutos, agendamentoId);
 
         if (conflitos.Count > 0 && !request.ForcarComConflito)
@@ -250,6 +267,7 @@ public class AgendamentosController : TenantControllerBase
         agendamento.DataHora = novoInicio;
         agendamento.HoraChegada = null;
         await Context.SaveChangesAsync();
+        if (transacao is not null) await transacao.CommitAsync();
 
         return Ok(new { agendamento.Id, agendamento.DataHora, conflitosIgnorados = conflitos.Count });
     }

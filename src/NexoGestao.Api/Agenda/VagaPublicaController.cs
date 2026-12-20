@@ -100,6 +100,8 @@ public class VagaPublicaController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
+            return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
 
         var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
         if (telefoneNormalizado is null)
@@ -108,8 +110,13 @@ public class VagaPublicaController : ControllerBase
         // Trava por vaga: dois cliques (ou duas abas) confirmando o mesmo link
         // ao mesmo tempo nunca passam os dois pela checagem de status — o
         // segundo só entra depois que o primeiro já commitou "Preenchida".
+        // E trava também a agenda do dia (a mesma chave da página de agendar e do orçamento por foto): sem isso, a
+        // pessoa do horário divulgado e outra pelo link normal marcavam o MESMO horário juntas (achado no teste de carga).
+        // Ordem fixa: agenda -> vaga -> cliente.
         await using var transacao = await Context.Database.BeginTransactionAsync();
+        await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveAgenda(vaga.EmpresaId, vaga.DataHora));
         await ConcorrenciaUtil.TravarChaveAsync(Context, $"vaga:{vaga.Id}");
+        await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveCliente(vaga.EmpresaId, telefoneNormalizado));
 
         await Context.Entry(vaga).ReloadAsync();
         if (vaga.Status != StatusVaga.Ativa)
