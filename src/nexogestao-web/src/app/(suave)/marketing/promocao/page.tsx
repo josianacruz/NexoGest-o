@@ -7,6 +7,7 @@ import PageHeader from "../../../_components/PageHeader";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle, ARTE_COR_BASE } from "../../../_components/ui";
 import { API_URL } from "../../../../lib/api";
 import { temModulo } from "../../../../lib/modulos";
+import { rotaDaPromocao } from "../../../../lib/promocao";
 import { escolherEmpresa } from "../../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../../lib/minhasEmpresas";
 
@@ -104,6 +105,12 @@ export default function CriarPromocaoPage() {
       }
       const empresas = await resEmpresas.json();
       if (empresas.length === 0) return;
+      // Salão (serviços) usa a tela única de promoção do serviço: preenche nome e preço sozinha.
+      const destino = rotaDaPromocao(escolherEmpresa(empresas).modulos ?? []);
+      if (destino !== "/marketing/promocao") {
+        router.replace(destino);
+        return;
+      }
       setEmpresaNome(escolherEmpresa(empresas).nome);
       setComandasHabilitadas(escolherEmpresa(empresas).comandasHabilitadas ?? true);
 
@@ -235,25 +242,27 @@ export default function CriarPromocaoPage() {
               />
             </div>
 
-            <div className="flex gap-3">
-              <div className="flex flex-col gap-1 flex-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label className={labelStyle}>Preço normal (opcional)</label>
                 <input
                   type="number"
                   step="0.01"
+                  inputMode="decimal"
                   value={precoNormal}
                   onChange={(e) => setPrecoNormal(e.target.value)}
-                  className={inputStyle}
+                  className={`${inputStyle} w-full min-w-0`}
                 />
               </div>
-              <div className="flex flex-col gap-1 flex-1">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label className={labelStyle}>Preço promocional</label>
                 <input
                   type="number"
                   step="0.01"
+                  inputMode="decimal"
                   value={precoPromo}
                   onChange={(e) => setPrecoPromo(e.target.value)}
-                  className={inputStyle}
+                  className={`${inputStyle} w-full min-w-0`}
                 />
               </div>
             </div>
@@ -274,8 +283,22 @@ export default function CriarPromocaoPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Foto (opcional)</label>
-              <input type="file" accept="image/*" onChange={onFotoChange} className="text-sm" />
+              <span className={labelStyle}>Foto (opcional)</span>
+              <div className="flex items-center gap-3">
+                {foto && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={foto} alt="Foto escolhida" className="h-16 w-16 rounded-2xl object-cover" />
+                )}
+                <label className={`${botaoSecundario} cursor-pointer`}>
+                  📷 {foto ? "Trocar foto" : "Escolher foto"}
+                  <input type="file" accept="image/*" onChange={onFotoChange} className="sr-only" />
+                </label>
+                {foto && (
+                  <button type="button" onClick={() => setFoto(null)} className="text-sm font-semibold underline">
+                    Tirar
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-col gap-1">
