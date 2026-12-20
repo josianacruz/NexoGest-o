@@ -30,6 +30,46 @@ export function temModulo(modulosHabilitados: string[], chave: string): boolean 
   return modulosHabilitados.includes(chave);
 }
 
+// Qual módulo cada tela exige. É a "chave da porta": se a empresa não tem o módulo ligado, a tela não abre nem
+// digitando o endereço (antes o menu escondia, mas o endereço direto abria a tela de outro nicho).
+// A ordem importa: o endereço mais específico vem antes (ex.: /marketing/cardapio antes de /marketing).
+// Telas que não estão aqui (Início, Configurações, Administração) aparecem para todos.
+export const ROTAS_DOS_MODULOS: { prefixo: string; modulo: string }[] = [
+  { prefixo: "/marketing/cardapio", modulo: "Produtos" },
+  { prefixo: "/marketing/tabela-servicos", modulo: "Servicos" },
+  { prefixo: "/marketing/story-servico", modulo: "Servicos" },
+  { prefixo: "/marketing/horario-disponivel", modulo: "Agenda" },
+  { prefixo: "/marketing", modulo: "Marketing" },
+  { prefixo: "/produtos", modulo: "Produtos" },
+  { prefixo: "/interesses", modulo: "Interesses" },
+  { prefixo: "/vendas", modulo: "Vendas" },
+  { prefixo: "/comandas", modulo: "Comandas" },
+  { prefixo: "/agenda", modulo: "Agenda" },
+  { prefixo: "/avaliacoes", modulo: "Agenda" },
+  { prefixo: "/notificacoes", modulo: "Agenda" },
+  { prefixo: "/servicos", modulo: "Servicos" },
+  { prefixo: "/cobrancas", modulo: "Cobrancas" },
+  { prefixo: "/relatorios", modulo: "Financeiro" },
+  { prefixo: "/afiliados", modulo: "Afiliados" },
+  { prefixo: "/clientes", modulo: "Clientes" },
+];
+
+export function moduloDaRota(caminho: string): string | null {
+  const achada = ROTAS_DOS_MODULOS.find((r) => caminho === r.prefixo || caminho.startsWith(r.prefixo + "/"));
+  return achada?.modulo ?? null;
+}
+
+// A tela pode abrir para esta empresa? Comandas também dependem do interruptor "comandas" das Configurações,
+// e a arte de cardápio é só do ramo de comida (nicho Alimentos).
+export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }): boolean {
+  const modulo = moduloDaRota(caminho);
+  if (modulo === null) return true;
+  if (!empresa.modulos.includes(modulo)) return false;
+  if (modulo === "Comandas" && !empresa.comandasHabilitadas) return false;
+  if (caminho.startsWith("/marketing/cardapio") && empresa.nicho !== "Alimentos") return false;
+  return true;
+}
+
 // Empresas podem guardar "Nome | tagline" no próprio campo Nome (sem precisar
 // de coluna nova) — usado em Nav e nas páginas públicas de Story/Interesse.
 export function separarNomeEslogan(nomeEmpresa: string): { nome: string; slogan: string | null } {

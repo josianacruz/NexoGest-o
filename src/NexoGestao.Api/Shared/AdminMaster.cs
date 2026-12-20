@@ -32,7 +32,7 @@ public static class PerfisDeAcesso
 {
     // "Início" e "Configurações" aparecem para todos e não são módulos.
     private static readonly Modulo[] DoSalao = { Modulo.Clientes, Modulo.Agenda, Modulo.Servicos, Modulo.Cobrancas, Modulo.Marketing, Modulo.Financeiro };
-    // Varejo: inclui "Interesses" (clientes que pedem produtos), próprio de quem vende peças.
+    // Varejo: inclui "Interesses" (clientes que pedem produtos pelo link do Story), próprio de quem vende produtos.
     private static readonly Modulo[] DaLoja = { Modulo.Clientes, Modulo.Produtos, Modulo.Vendas, Modulo.Cobrancas, Modulo.Marketing, Modulo.Interesses, Modulo.Financeiro };
     // Alimentação: comandas e cardápio; sem Agenda e Serviços. Mantém Clientes e Cobranças porque o fiado precisa deles.
     private static readonly Modulo[] DaAlimentacao = { Modulo.Clientes, Modulo.Produtos, Modulo.Vendas, Modulo.Comandas, Modulo.Cobrancas, Modulo.Marketing, Modulo.Financeiro };
@@ -54,7 +54,9 @@ public static class PerfisDeAcesso
     public static NichoLoja? NichoDoPerfil(string perfil) => perfil.ToLowerInvariant() switch
     {
         "salao" or "servicosgerais" => NichoLoja.BelezaServicos,
-        "loja" => NichoLoja.Moda,
+        // Varejo é a loja para quem vende QUALQUER produto: começa sem campos extras ("Outros"). Quem vende roupa
+        // escolhe "Moda" em Configurações e ganha cores e grade (PP a XG).
+        "loja" => NichoLoja.Outros,
         "alimentacao" => NichoLoja.Alimentos,
         _ => null,
     };

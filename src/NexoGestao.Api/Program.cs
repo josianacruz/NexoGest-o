@@ -87,6 +87,8 @@ builder.Services.AddHostedService<NexoGestao.Api.Radar.RadarAgendadorService>();
 // Aviso no celular (ntfy.sh, grátis) de novas contas e de banco enchendo; só funciona se Alertas__NtfyTopico existir.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
+// Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
+builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
 
 // Lê só o 1º redirecionamento de links curtos de afiliada (s.shopee.com.br);
 // AllowAutoRedirect desligado de propósito pra nunca seguir além disso.

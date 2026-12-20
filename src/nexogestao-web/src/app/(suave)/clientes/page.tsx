@@ -74,6 +74,9 @@ export default function ClientesPage() {
   const [agendarAberto, setAgendarAberto] = useState(false);
 
   const temAgenda = !!empresa?.modulos.includes("Agenda");
+  // Cada botão só aparece no negócio que tem o módulo dele (salão sem Cobranças não vê "Cobrar o que deve").
+  const temCobrancas = !!empresa?.modulos.includes("Cobrancas");
+  const temVendas = !!empresa?.modulos.includes("Vendas");
 
   const carregar = useCallback(async () => {
     try {
@@ -330,12 +333,16 @@ export default function ClientesPage() {
               <button type="button" onClick={() => enviarZap(zapDe)} className={`${SUAVE.botaoSecundario} !justify-start`}>
                 💬 Conversar
               </button>
-              <button type="button" disabled={!zapDe.saldoDevedor || zapDe.saldoDevedor <= 0} onClick={() => enviarZap(zapDe, mensagemCobrarFiado(zapDe.nome, zapDe.saldoDevedor ?? 0))} className={`${SUAVE.botaoSecundario} !justify-start`}>
-                💰 Cobrar o que deve
-              </button>
-              <button type="button" onClick={() => enviarZap(zapDe, mensagemAgradecerCompra(zapDe.nome))} className={`${SUAVE.botaoSecundario} !justify-start`}>
-                🙏 Agradecer a compra
-              </button>
+              {temCobrancas && (
+                <button type="button" disabled={!zapDe.saldoDevedor || zapDe.saldoDevedor <= 0} onClick={() => enviarZap(zapDe, mensagemCobrarFiado(zapDe.nome, zapDe.saldoDevedor ?? 0))} className={`${SUAVE.botaoSecundario} !justify-start`}>
+                  💰 Cobrar o que deve
+                </button>
+              )}
+              {temVendas && (
+                <button type="button" onClick={() => enviarZap(zapDe, mensagemAgradecerCompra(zapDe.nome))} className={`${SUAVE.botaoSecundario} !justify-start`}>
+                  🙏 Agradecer a compra
+                </button>
+              )}
               <button type="button" onClick={() => setPromocao(mensagemPromocaoPadrao(zapDe.nome))} className={`${SUAVE.botaoSecundario} !justify-start`}>
                 🎁 Enviar promoção
               </button>

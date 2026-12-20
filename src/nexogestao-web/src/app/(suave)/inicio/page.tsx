@@ -101,12 +101,13 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>Vender direto</span>
           </Link>
         )}
-        {tem("Produtos") && (
+        {/* O Story do produto termina num pedido de interesse: só faz sentido com o módulo Interesses (loja). */}
+        {tem("Produtos") && tem("Interesses") && (
           <Link href="/produtos" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
             <span className="text-2xl" aria-hidden="true">
               📸
             </span>
-            <span className="font-semibold">Divulgar uma peça</span>
+            <span className="font-semibold">Divulgar um produto</span>
             <span className={`text-xs ${SUAVE.textoFraco}`}>Criar o Story do produto</span>
           </Link>
         )}

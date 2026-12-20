@@ -1,0 +1,178 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Data;
+using NexoGestao.Api.Domain;
+using NexoGestao.Api.Interesses;
+using NexoGestao.Api.Produtos;
+using NexoGestao.Api.Shared;
+using Xunit;
+
+namespace NexoGestao.Tests;
+
+// "Cada nicho na sua sala": o salão não vê coisa de lanchonete, a lanchonete não vê agenda, a loja não vê comandas.
+// Estes testes conferem, para CADA perfil e CADA módulo, que a API só libera o que o perfil liga.
+public class NichosSemMisturaTests
+{
+    private sealed class Porta : TenantControllerBase
+    {
+        public Porta(AppDbContext db, string usuario) : base(db)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, usuario) }, "teste")) },
+            };
+        }
+
+        public Task<int?> Abre(int empresa, Modulo modulo) => ObterEmpresaAutorizadaAsync(empresa, modulo);
+    }
+
+    private static AppDbContext Banco() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+    private static async Task<AppDbContext> EmpresaComPerfil(string perfil, params Modulo[] extras)
+    {
+        var db = Banco();
+        var empresa = new Empresa { Id = 1, Nome = "Teste" };
+        db.Empresas.Add(empresa);
+        db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "dona", EmpresaId = 1, Papel = PapelUsuario.Dono });
+        await db.SaveChangesAsync();
+        await AplicadorDePerfil.AplicarAsync(db, empresa, perfil);
+        foreach (var m in extras)
+            (await db.ModulosEmpresa.SingleAsync(x => x.EmpresaId == 1 && x.Modulo == m)).Habilitado = true;
+        await db.SaveChangesAsync();
+        return db;
+    }
+
+    public static IEnumerable<object[]> Perfis => PerfisDeAcesso.EscolhiveisPelaDona.Select(p => new object[] { p });
+
+    [Theory]
+    [MemberData(nameof(Perfis))]
+    public async Task Cada_perfil_abre_so_os_proprios_modulos(string perfil)
+    {
+        var db = await EmpresaComPerfil(perfil);
+        var porta = new Porta(db, "dona");
+        var doPerfil = PerfisDeAcesso.Modulos[perfil];
+
+        foreach (var modulo in Enum.GetValues<Modulo>())
+        {
+            var abriu = await porta.Abre(1, modulo) is not null;
+            Assert.True(abriu == doPerfil.Contains(modulo), $"{perfil}: o módulo {modulo} {(abriu ? "abriu sem ser do perfil" : "não abriu sendo do perfil")}");
+        }
+    }
+
+    [Fact]
+    public void Salao_lanchonete_e_loja_nao_dividem_o_que_e_proprio_de_cada_um()
+    {
+        var salao = PerfisDeAcesso.Modulos["Salao"];
+        var lanche = PerfisDeAcesso.Modulos["Alimentacao"];
+        var loja = PerfisDeAcesso.Modulos["Loja"];
+
+        // Salão: sem estoque, vendas, comandas e interesses (a geladeira é ligada à parte, de propósito).
+        Assert.DoesNotContain(Modulo.Produtos, salao);
+        Assert.DoesNotContain(Modulo.Vendas, salao);
+        Assert.DoesNotContain(Modulo.Comandas, salao);
+        Assert.DoesNotContain(Modulo.Interesses, salao);
+        // Lanchonete: sem agenda, serviços e interesses.
+        Assert.DoesNotContain(Modulo.Agenda, lanche);
+        Assert.DoesNotContain(Modulo.Servicos, lanche);
+        Assert.DoesNotContain(Modulo.Interesses, lanche);
+        // Loja: sem comandas, agenda e serviços.
+        Assert.DoesNotContain(Modulo.Comandas, loja);
+        Assert.DoesNotContain(Modulo.Agenda, loja);
+        Assert.DoesNotContain(Modulo.Servicos, loja);
+    }
+
+    [Fact]
+    public async Task Loja_generica_nasce_sem_campos_de_roupa()
+    {
+        var db = await EmpresaComPerfil("Loja");
+        Assert.Equal(NichoLoja.Outros, (await db.Empresas.SingleAsync()).Nicho); // antes nascia Moda (cores e PP a XG)
+        Assert.Equal(NichoLoja.Alimentos, PerfisDeAcesso.NichoDoPerfil("Alimentacao"));
+        Assert.Equal(NichoLoja.BelezaServicos, PerfisDeAcesso.NichoDoPerfil("Salao"));
+    }
+
+    [Fact]
+    public async Task Salao_com_geladeira_ganha_produtos_e_vendas_e_nada_mais()
+    {
+        var db = await EmpresaComPerfil("Salao", Modulo.Produtos, Modulo.Vendas);
+        var porta = new Porta(db, "dona");
+        Assert.NotNull(await porta.Abre(1, Modulo.Produtos));
+        Assert.NotNull(await porta.Abre(1, Modulo.Vendas));
+        Assert.Null(await porta.Abre(1, Modulo.Comandas));
+        Assert.Null(await porta.Abre(1, Modulo.Interesses));
+        Assert.Equal("Personalizado", PerfisDeAcesso.Inferir(await db.ModulosEmpresa.Where(m => m.Habilitado).Select(m => m.Modulo).ToListAsync()));
+    }
+
+    // ---------- link público de interesse (Story do produto) ----------
+
+    private static async Task<AppDbContext> ProdutoComLink(string perfil)
+    {
+        var db = await EmpresaComPerfil(perfil);
+        db.Produtos.Add(new Produto { EmpresaId = 1, Nome = "Coxinha", Preco = 8, Estoque = 10, Ativo = true, LinkStoryToken = "tok123", LinkStoryAtivo = true });
+        await db.SaveChangesAsync();
+        return db;
+    }
+
+    [Fact]
+    public async Task Link_de_interesse_nao_aceita_pedido_de_quem_nao_tem_a_tela_Interesses()
+    {
+        var db = await ProdutoComLink("Alimentacao"); // lanchonete tem produtos, mas não tem Interesses
+        var c = new InteressePublicoController(db);
+
+        Assert.IsType<ConflictObjectResult>(await c.Criar("tok123", new CriarInteresseRequest("Ana", "11912345678")));
+        Assert.Empty(await db.Interesses.IgnoreQueryFilters().ToListAsync());
+        var obter = Assert.IsType<OkObjectResult>(await c.Obter("tok123"));
+        Assert.Contains("\"disponivel\":false", JsonSerializer.Serialize(obter.Value));
+    }
+
+    [Fact]
+    public async Task Link_de_interesse_continua_funcionando_na_loja()
+    {
+        var db = await ProdutoComLink("Loja");
+        Assert.IsType<OkObjectResult>(await new InteressePublicoController(db).Criar("tok123", new CriarInteresseRequest("Ana", "11912345678")));
+        Assert.Single(await db.Interesses.IgnoreQueryFilters().ToListAsync());
+    }
+
+    // ---------- "Na geladeira" (cardápio público do salão) ----------
+
+    private static CardapioPublicoController Cardapio(AppDbContext db) => new(db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+
+    private static async Task<AppDbContext> ComItens(AppDbContext db)
+    {
+        db.Produtos.Add(new Produto { EmpresaId = 1, Nome = "Coca lata", Categoria = "Bebidas", Preco = 6, Custo = 3.2m, Estoque = 12, Ativo = true });
+        db.Produtos.Add(new Produto { EmpresaId = 1, Nome = "Água", Categoria = "Bebidas", Preco = 4, Custo = 1, Estoque = 0, Ativo = true });   // sem estoque
+        db.Produtos.Add(new Produto { EmpresaId = 1, Nome = "Bolo", Categoria = "Comidas", Preco = 9, Custo = 4, Estoque = 3, Ativo = false }); // desativado
+        db.Empresas.Add(new Empresa { Id = 2, Nome = "Outra" });
+        db.Produtos.Add(new Produto { EmpresaId = 2, Nome = "De outra loja", Preco = 1, Estoque = 5, Ativo = true });
+        await db.SaveChangesAsync();
+        return db;
+    }
+
+    [Fact]
+    public async Task Geladeira_do_salao_mostra_so_nome_preco_foto_e_categoria_do_que_tem_estoque()
+    {
+        var db = await ComItens(await EmpresaComPerfil("Salao", Modulo.Produtos, Modulo.Vendas));
+        var r = Assert.IsType<OkObjectResult>(await Cardapio(db).Listar(1));
+        var json = JsonSerializer.Serialize(r.Value);
+
+        Assert.Contains("Coca lata", json);
+        Assert.DoesNotContain("Água", json);
+        Assert.DoesNotContain("Bolo", json);
+        Assert.DoesNotContain("De outra loja", json); // nunca mistura empresas
+        Assert.DoesNotContain("Custo", json);          // custo nunca vai para a página pública
+        Assert.DoesNotContain("Estoque", json);        // nem o estoque exato
+    }
+
+    [Theory]
+    [InlineData("Loja")]         // loja comum não ganha vitrine na página de agendar
+    [InlineData("Alimentacao")]  // nem a lanchonete
+    [InlineData("Salao")]        // salão que NÃO ligou a geladeira
+    public async Task Geladeira_fica_vazia_para_quem_nao_tem_agenda_e_produtos(string perfil)
+    {
+        var db = await ComItens(await EmpresaComPerfil(perfil));
+        var r = Assert.IsType<OkObjectResult>(await Cardapio(db).Listar(1));
+        Assert.Equal("[]", JsonSerializer.Serialize(r.Value));
+    }
+}

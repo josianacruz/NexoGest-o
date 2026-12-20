@@ -39,5 +39,7 @@ jobs:
       - run: npm ci
       - name: Conferir tipos
         run: npx tsc --noEmit
+      - name: Testes do site (cada nicho só abre as próprias telas)
+        run: npm test
       - name: Build de produção
         run: npm run build

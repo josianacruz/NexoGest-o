@@ -7,7 +7,7 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import PagamentoConfirmado from "../_components/PagamentoConfirmado";
 import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
-import { separarNomeEslogan } from "../../lib/modulos";
+import { podeAbrirRota, separarNomeEslogan } from "../../lib/modulos";
 import { encerrarSessao } from "../../lib/auth";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
@@ -29,6 +29,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
       { chave: null, rotulo: "Início", href: "/inicio", icone: "🏠" },
       { chave: "Agenda", rotulo: "Agenda", href: "/agenda", icone: "📅" },
       { chave: "Agenda", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas" },
+      { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
       { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
     ],
   },
@@ -129,8 +130,25 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
   );
 }
 
+// Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço.
+function TelaFechada() {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-12 text-center">
+      <p className="text-4xl" aria-hidden="true">
+        🔒
+      </p>
+      <h1 className="mt-3 text-xl font-bold">Essa parte não está ligada no seu negócio</h1>
+      <p className={`mt-2 text-sm ${SUAVE.textoSuave}`}>Ela é de outro tipo de negócio. Se quiser usar, fale com o suporte para ligar.</p>
+      <Link href="/inicio" className={`${SUAVE.botaoSecundario} mt-6 inline-flex`}>
+        Voltar para o início
+      </Link>
+    </main>
+  );
+}
+
 function Estrutura({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, carregando, erro } = useEmpresa();
   const [recolhido, setRecolhido] = useState(false);
   const [gavetaAberta, setGavetaAberta] = useState(false);
@@ -256,7 +274,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
         )}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
-          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : children}
+          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : empresa && !podeAbrirRota(pathname, empresa) ? <TelaFechada /> : children}
         </div>
       </div>
     </div>

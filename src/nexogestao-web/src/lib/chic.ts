@@ -31,6 +31,7 @@ export interface ServicoPublico {
   duracaoMinutos: number;
   preco: number;
   permiteAutoagendamento?: boolean;
+  exigeAvaliacao?: boolean; // a cliente manda foto antes e a dona responde o valor (não marca direto)
 }
 
 // Tamanho da letra do nome do salão nas artes: nomes longos encolhem para caber com folga numa linha

@@ -19,6 +19,9 @@ interface Notificacao {
   dataCriacao: string;
 }
 
+// Mesmo texto que o servidor grava (AvaliacaoPublicoController.TituloNotificacaoNova).
+const TITULO_AVALIACAO_NOVA = "Nova avaliação por foto";
+
 export default function NotificacoesPage() {
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -69,6 +72,11 @@ export default function NotificacoesPage() {
       });
       setNotificacoes((atual) => atual.map((x) => (x.id === n.id ? { ...x, lida: true } : x)));
     }
+    // Pedido de avaliação por foto: abre a tela onde a dona responde o valor.
+    if (n.titulo === TITULO_AVALIACAO_NOVA) {
+      window.location.href = "/avaliacoes";
+      return;
+    }
     const dataDoAgendamento = n.dataHoraAgendamento.slice(0, 10);
     // Navegação completa (não router.push): a Agenda só lê a data da URL na
     // primeira montagem, então uma navegação client-side não pega o novo valor.
@@ -84,6 +92,7 @@ export default function NotificacoesPage() {
         <div className="flex flex-col gap-2">
           {notificacoes.map((n) => {
             const dt = new Date(n.dataHoraAgendamento);
+            const ehPedidoDeAvaliacao = n.titulo === TITULO_AVALIACAO_NOVA;
             return (
               <button
                 key={n.id}
@@ -97,11 +106,17 @@ export default function NotificacoesPage() {
                   {!n.lida && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />}
                 </div>
                 <p className="text-sm text-black/70 dark:text-white/70">
-                  {n.clienteNome} agendou {n.servicoNome}
+                  {ehPedidoDeAvaliacao ? `${n.clienteNome} mandou fotos para ${n.servicoNome}` : `${n.clienteNome} agendou ${n.servicoNome}`}
                 </p>
                 <p className="text-xs text-black/60 dark:text-white/60">
-                  {dt.toLocaleDateString("pt-BR", { timeZone: "UTC" })} às{" "}
-                  {dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} · Origem: Horário vago
+                  {ehPedidoDeAvaliacao ? (
+                    <>Toque para ver as fotos e responder o valor</>
+                  ) : (
+                    <>
+                      {dt.toLocaleDateString("pt-BR", { timeZone: "UTC" })} às{" "}
+                      {dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} · Origem: {n.titulo === "Avaliação virou agendamento" ? "Avaliação por foto" : "Horário vago"}
+                    </>
+                  )}
                 </p>
               </button>
             );

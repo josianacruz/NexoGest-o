@@ -33,6 +33,15 @@ public class InteressePublicoController : ControllerBase
         return produto;
     }
 
+    // O pedido de interesse cai na tela Interesses. Se a empresa não tem esse módulo (ex.: lanchonete ou salão com
+    // geladeira), o pedido ficaria perdido numa tela que ela nem vê; então o link não aceita pedidos.
+    // Empresa antiga, sem configuração de módulos, continua com tudo liberado.
+    private async Task<bool> InteressesLigadoAsync(int empresaId)
+    {
+        var temConfiguracao = await Context.ModulosEmpresa.AnyAsync(m => m.EmpresaId == empresaId);
+        return !temConfiguracao || await Context.ModulosEmpresa.AnyAsync(m => m.EmpresaId == empresaId && m.Modulo == Modulo.Interesses && m.Habilitado);
+    }
+
     [HttpGet]
     public async Task<IActionResult> Obter(string token)
     {
@@ -41,7 +50,7 @@ public class InteressePublicoController : ControllerBase
             return NotFound(new { mensagem = "Link inválido." });
 
         var empresa = await Context.Empresas.FirstOrDefaultAsync(e => e.Id == produto.EmpresaId);
-        var disponivel = produto.Ativo && produto.LinkStoryAtivo && produto.Estoque > 0;
+        var disponivel = produto.Ativo && produto.LinkStoryAtivo && produto.Estoque > 0 && await InteressesLigadoAsync(produto.EmpresaId);
 
         return Ok(new
         {
@@ -61,7 +70,7 @@ public class InteressePublicoController : ControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Link inválido." });
 
-        if (!produto.Ativo || !produto.LinkStoryAtivo || produto.Estoque <= 0)
+        if (!produto.Ativo || !produto.LinkStoryAtivo || produto.Estoque <= 0 || !await InteressesLigadoAsync(produto.EmpresaId))
             return Conflict(new { mensagem = "Essa peça não está mais disponível." });
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
