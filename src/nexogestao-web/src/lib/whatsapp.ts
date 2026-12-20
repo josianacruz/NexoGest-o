@@ -37,6 +37,17 @@ export function criarLinkWhatsApp(telefone?: string | null, mensagem?: string): 
 }
 
 /**
+ * Link que abre a conversa já com a mensagem escrita, pelo endereço api.whatsapp.com/send.
+ * No iPhone, o atalho wa.me às vezes abre o app pulando o texto e a conversa aparece só com o link;
+ * este endereço leva o texto direto. Retorna null se o telefone for inválido.
+ */
+export function criarLinkWhatsAppComTexto(telefone: string | null | undefined, mensagem: string): string | null {
+  const numero = normalizarTelefone(telefone);
+  if (!numero) return null;
+  return `https://api.whatsapp.com/send?phone=${numero}&text=${encodeURIComponent(mensagem)}`;
+}
+
+/**
  * Abre o WhatsApp (app ou web) numa nova aba para o telefone informado.
  * Retorna false (sem abrir nada) se o telefone for inválido/ausente.
  */

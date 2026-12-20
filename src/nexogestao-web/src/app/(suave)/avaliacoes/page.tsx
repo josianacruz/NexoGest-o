@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../../lib/api";
-import { criarLinkWhatsApp } from "../../../lib/whatsapp";
+import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
-import { RESPOSTA_PADRAO_VER_PESSOALMENTE, mensagemVerPessoalmente } from "../../../lib/proximoPassoAvaliacao";
+import { RESPOSTA_PADRAO_VER_PESSOALMENTE, mensagemComValor, mensagemVerPessoalmente } from "../../../lib/proximoPassoAvaliacao";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 
@@ -122,8 +122,8 @@ export default function AvaliacoesPage() {
     const texto =
       a.status === "Recusada"
         ? mensagemVerPessoalmente(nome, a.servicoNome, a.respostaDona, linkDaCliente(a))
-        : `Oi, ${nome}! Vi suas fotos para ${a.servicoNome}. O valor fica ${brl(v ?? a.valorProposto ?? 0)}. Escolha o melhor horário por aqui: ${linkDaCliente(a)}`;
-    const link = criarLinkWhatsApp(a.clienteTelefone, texto);
+        : mensagemComValor(nome, a.servicoNome, brl(v ?? a.valorProposto ?? 0), a.respostaDona, linkDaCliente(a));
+    const link = criarLinkWhatsAppComTexto(a.clienteTelefone, texto);
     if (link) window.open(link, "_blank", "noopener,noreferrer");
   }
 
