@@ -1,0 +1,84 @@
+// Testes da página inicial: ela só pode anunciar o que cada tipo de negócio recebe de verdade.
+// Rodar: npm test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { NICHOS_DA_LANDING, PERGUNTAS_FREQUENTES, PASSOS_PARA_COMECAR, perfilDoParametro, linkDeCadastro } from "../src/lib/landing.ts";
+
+// Mesmos módulos que o servidor liga em cada perfil (PerfisDeAcesso, em Shared/AdminMaster.cs).
+const PERFIS = {
+  Salao: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"],
+  Loja: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"],
+  Alimentacao: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"],
+  ServicosGerais: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobrancas", "Marketing", "Financeiro"],
+};
+
+const titulosDo = (perfil) => NICHOS_DA_LANDING.find((n) => n.perfil === perfil).recursos.map((r) => r.titulo);
+
+test("os quatro tipos do cadastro aparecem, com o salão primeiro", () => {
+  assert.deepEqual(
+    NICHOS_DA_LANDING.map((n) => n.perfil),
+    ["Salao", "Alimentacao", "Loja", "ServicosGerais"]
+  );
+});
+
+test("todo recurso anunciado existe no tipo de negócio onde aparece", () => {
+  for (const nicho of NICHOS_DA_LANDING) {
+    assert.ok(nicho.recursos.length >= 4, `${nicho.perfil} tem poucos recursos`);
+    for (const r of nicho.recursos) {
+      assert.ok(PERFIS[nicho.perfil].includes(r.modulo), `${nicho.perfil} anuncia "${r.titulo}" mas não tem o módulo ${r.modulo}`);
+    }
+  }
+});
+
+test("o salão mostra agenda pelo link, avaliação por foto, cardápio e aniversariantes", () => {
+  const salao = titulosDo("Salao").join(" | ");
+  for (const palavra of ["Agenda online", "Avaliação por foto", "Cardápio do salão", "Aniversariantes", "horário vago"]) {
+    assert.match(salao, new RegExp(palavra), palavra);
+  }
+});
+
+test("recursos de um ramo não aparecem em outro", () => {
+  // Aniversariantes é só do perfil Beleza; comandas e cardápio de comida, só de Alimentação; Story com link, só de Varejo.
+  for (const nicho of NICHOS_DA_LANDING) {
+    const texto = titulosDo(nicho.perfil).join(" | ");
+    if (nicho.perfil !== "Salao") assert.doesNotMatch(texto, /Aniversariantes|Avaliação por foto/, nicho.perfil);
+    if (nicho.perfil !== "Alimentacao") assert.doesNotMatch(texto, /Comandas|Arte do cardápio/, nicho.perfil);
+    if (nicho.perfil !== "Loja") assert.doesNotMatch(texto, /Story com link/, nicho.perfil);
+  }
+});
+
+test("nenhum texto promete o que o sistema não faz", () => {
+  const todosOsTextos = [
+    ...NICHOS_DA_LANDING.flatMap((n) => [n.nome, n.publico, n.resumo, ...n.recursos.flatMap((r) => [r.titulo, r.texto])]),
+    ...PERGUNTAS_FREQUENTES.flatMap((f) => [f.pergunta, f.resposta]),
+    ...PASSOS_PARA_COMECAR.flatMap((p) => [p.titulo, p.texto]),
+    readFileSync(new URL("../src/app/_landing/LandingPage.tsx", import.meta.url), "utf8"),
+  ].join("\n");
+  const proibidos = [
+    /suporte humano/i, // não há equipe de suporte garantida
+    /todos os módulos/i, // cada tipo vê só os seus módulos
+    /cancele quando quiser|sem multa/i,
+    /depoimento|clientes satisfeit|mais de \d+/i, // nada de prova social inventada
+    /R\$\s?\d/, // preço só quando a dona confirmar
+    /envi\w* (sozinh|automaticamente)/i, // WhatsApp: a dona confere e envia
+  ];
+  for (const regra of proibidos) assert.doesNotMatch(todosOsTextos, regra, String(regra));
+});
+
+test("o endereço do cadastro já leva o tipo escolhido", () => {
+  assert.equal(linkDeCadastro("Salao"), "/cadastro?tipo=salao");
+  assert.equal(linkDeCadastro(), "/cadastro");
+  for (const nicho of NICHOS_DA_LANDING) assert.equal(perfilDoParametro(nicho.parametro), nicho.perfil, nicho.parametro);
+});
+
+test("o cadastro entende o tipo escrito de vários jeitos e ignora o que não conhece", () => {
+  assert.equal(perfilDoParametro("Salão"), "Salao");
+  assert.equal(perfilDoParametro(" BELEZA "), "Salao");
+  assert.equal(perfilDoParametro("alimentação"), "Alimentacao");
+  assert.equal(perfilDoParametro("loja"), "Loja");
+  assert.equal(perfilDoParametro("serviços"), "ServicosGerais");
+  assert.equal(perfilDoParametro("admin"), null);
+  assert.equal(perfilDoParametro(""), null);
+  assert.equal(perfilDoParametro(null), null);
+});
