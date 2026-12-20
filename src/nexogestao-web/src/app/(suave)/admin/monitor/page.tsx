@@ -24,14 +24,13 @@ interface EmpresaMonitor {
   ultimoAcesso: string | null;
   agendamentosHoje: number;
   agendamentosMes: number;
-  clientes: number;
-  fotosBytes: number;
 }
 
 interface Monitor {
   agora: string;
   banco: { ok: boolean; ms: number; bytes: number | null; limiteBytes: number };
   servidor: { noRender: boolean; versao: string | null };
+  render: { configurado: boolean; consumo: { bandaBytes: number; bandaLimiteBytes: number } | null };
   pedidos: {
     ligadoDesde: string;
     totalPedidos: number;
@@ -111,8 +110,8 @@ export default function MonitorPage() {
   }
 
   const agora = dados ? new Date(dados.agora) : new Date();
-  const api = velocidade(respostaMs);
-  const banco = velocidade(dados?.banco.ms);
+  const noAr = !erro && !!dados?.banco.ok;
+  const lento = velocidade(respostaMs).nivel !== "ok" || velocidade(dados?.banco.ms).nivel !== "ok";
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
@@ -137,86 +136,65 @@ export default function MonitorPage() {
 
       {dados && (
         <>
-          {/* 1. Está no ar? */}
-          <section className={`${SUAVE.cartao} grid gap-3 p-4`} aria-label="Está no ar">
-            <h2 className="font-semibold">Está no ar?</h2>
-            <Linha rotulo="Servidor (API)" valor={erro ? "não respondeu" : `no ar · ${respostaMs} ms (${api.texto})`} nivel={erro ? "perigo" : api.nivel} />
-            <Linha rotulo="Banco de dados" valor={dados.banco.ok ? `respondendo · ${dados.banco.ms} ms (${banco.texto})` : "fora do ar"} nivel={dados.banco.ok ? banco.nivel : "perigo"} />
-            <Linha
-              rotulo="Ligado desde"
-              valor={`${hora(dados.pedidos.ligadoDesde)} (${haQuantoTempo(dados.pedidos.ligadoDesde, agora)})`}
-              nivel={acabouDeAcordar(dados.pedidos.ligadoDesde, agora) ? "atencao" : "ok"}
-            />
-            {acabouDeAcordar(dados.pedidos.ligadoDesde, agora) && <p className={`text-xs ${SUAVE.textoSuave}`}>O servidor acabou de ligar. No Render grátis ele dorme depois de 15 minutos sem uso, e a primeira pessoa espera cerca de 1 minuto.</p>}
-            <p className={`text-xs ${SUAVE.textoFraco}`}>
-              Tempo médio dos últimos {dados.pedidos.pedidosMedidos} pedidos: {dados.pedidos.tempoMedioMs ?? "–"} ms · 95% abaixo de {dados.pedidos.tempoP95Ms ?? "–"} ms
-              {dados.servidor.versao ? ` · versão ${dados.servidor.versao}` : ""}
-            </p>
-          </section>
-
-          {/* 2. Erros */}
-          <section className={`${SUAVE.cartao} grid gap-2 p-4`} aria-label="Erros recentes">
+          {/* 1. O sistema está no ar? */}
+          <section className={`${SUAVE.cartao} grid gap-2 p-4`} aria-label="Sistema">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold">Erros recentes</h2>
-              <span className={`${SUAVE.selo} ${dados.pedidos.errosUltimas24h ? SUAVE.seloErro : SUAVE.seloOk}`}>{dados.pedidos.errosUltimas24h ? `${dados.pedidos.errosUltimas24h} nas últimas 24 h` : "nenhum"}</span>
+              <h2 className="font-semibold">Sistema</h2>
+              <Sinal nivel={noAr ? (lento ? "atencao" : "ok") : "perigo"} texto={noAr ? (lento ? "No ar, mas lento" : "No ar") : "Fora do ar"} />
             </div>
-            {dados.pedidos.erros.length === 0 ? (
-              <p className={`text-sm ${SUAVE.textoSuave}`}>Nenhum erro desde que o servidor ligou.</p>
-            ) : (
-              <ul className="grid gap-1.5">
-                {dados.pedidos.erros.slice(0, 10).map((e, i) => (
-                  <li key={i} className={`rounded-xl p-2 text-xs ${SUAVE.seloNeutro}`}>
-                    <span className="font-semibold">{hora(e.quando)}</span> · {e.metodo} {e.rota} · {e.status} · {e.tipo}
-                  </li>
-                ))}
-              </ul>
+            <p className={`text-sm ${SUAVE.textoSuave}`}>
+              Servidor {erro ? "não respondeu" : `respondeu em ${respostaMs} ms`} · banco {dados.banco.ok ? `em ${dados.banco.ms} ms` : "fora do ar"} · {dados.pedidos.errosUltimas24h ? `${dados.pedidos.errosUltimas24h} erro(s) nas últimas 24 h` : "nenhum erro"}
+            </p>
+            {acabouDeAcordar(dados.pedidos.ligadoDesde, agora) && <p className={`text-xs ${SUAVE.textoFraco}`}>O servidor acabou de acordar. No plano grátis ele dorme depois de 15 minutos sem uso.</p>}
+            {dados.pedidos.erros.length > 0 && (
+              <details className="text-xs">
+                <summary className={`cursor-pointer ${SUAVE.textoSuave}`}>Ver os últimos erros</summary>
+                <ul className="mt-1 grid gap-1">
+                  {dados.pedidos.erros.slice(0, 10).map((e, i) => (
+                    <li key={i} className={`rounded-xl p-2 ${SUAVE.seloNeutro}`}>
+                      {hora(e.quando)} · {e.metodo} {e.rota} · {e.status} · {e.tipo}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
-            <p className={`text-xs ${SUAVE.textoFraco}`}>A lista fica só na memória do servidor e começa vazia cada vez que ele liga. Não guarda dados de clientes.</p>
           </section>
 
-          {/* 3. Limites grátis */}
-          <section className={`${SUAVE.cartao} grid gap-3 p-4`} aria-label="Limites grátis">
-            <h2 className="font-semibold">Limites grátis</h2>
-            {dados.banco.bytes != null ? (
-              <Barra rotulo="Espaço do banco (Neon)" usado={dados.banco.bytes} limite={dados.banco.limiteBytes} texto={`${mb(dados.banco.bytes)} MB de ${mb(dados.banco.limiteBytes)} MB`} />
+          {/* 2. Neon (banco) */}
+          <section className={`${SUAVE.cartao} grid gap-3 p-4`} aria-label="Neon">
+            <h2 className="font-semibold">Neon (banco de dados)</h2>
+            {dados.neon.consumo && <Barra rotulo="Horas usadas no mês" usado={dados.neon.consumo.cuHorasUsadas} limite={dados.neon.consumo.cuHorasLimite} texto={`${dados.neon.consumo.cuHorasUsadas.toLocaleString("pt-BR")} de ${dados.neon.consumo.cuHorasLimite} h`} />}
+            {dados.banco.bytes != null && <Barra rotulo="Espaço usado" usado={dados.banco.bytes} limite={dados.banco.limiteBytes} texto={`${mb(dados.banco.bytes)} MB de ${mb(dados.banco.limiteBytes)} MB`} />}
+            {dados.neon.consumo && <Barra rotulo="Dados enviados no mês" usado={dados.neon.consumo.transferenciaBytes} limite={dados.neon.consumo.transferenciaLimiteBytes} texto={`${gb(dados.neon.consumo.transferenciaBytes)} de ${gb(dados.neon.consumo.transferenciaLimiteBytes)} GB`} />}
+            {!dados.neon.consumo && <p className={`text-xs ${SUAVE.textoSuave}`}>{dados.neon.configurado ? "Não consegui ler as horas do Neon agora. Confira a chave em Neon__ApiKey no Render." : "Para ver as horas do mês, coloque no Render as variáveis Neon__ApiKey e Neon__ProjetoId."}</p>}
+            <p className={`text-xs ${SUAVE.textoFraco}`}>Se as horas ou os dados enviados passarem do limite, o banco para até o mês seguinte.</p>
+          </section>
+
+          {/* 3. Render (servidor) */}
+          <section className={`${SUAVE.cartao} grid gap-3 p-4`} aria-label="Render">
+            <h2 className="font-semibold">Render (servidor)</h2>
+            {dados.render.consumo ? (
+              <Barra rotulo="Dados enviados no mês" usado={dados.render.consumo.bandaBytes} limite={dados.render.consumo.bandaLimiteBytes} texto={`${gb(dados.render.consumo.bandaBytes)} de ${gb(dados.render.consumo.bandaLimiteBytes)} GB`} />
             ) : (
-              <p className={`text-sm ${SUAVE.textoSuave}`}>Espaço do banco: indisponível agora.</p>
+              <p className={`text-xs ${SUAVE.textoSuave}`}>{dados.render.configurado ? "Não consegui ler o consumo do Render agora. Confira a chave em Render__ApiKey." : "Para ver os dados enviados no mês, coloque no Render as variáveis Render__ApiKey e Render__ServicoId."}</p>
             )}
-            {dados.neon.consumo ? (
-              <>
-                <Barra rotulo="Horas de banco ligado no mês (Neon)" usado={dados.neon.consumo.cuHorasUsadas} limite={dados.neon.consumo.cuHorasLimite} texto={`${dados.neon.consumo.cuHorasUsadas.toLocaleString("pt-BR")} de ${dados.neon.consumo.cuHorasLimite} horas`} />
-                <Barra rotulo="Dados enviados no mês (Neon)" usado={dados.neon.consumo.transferenciaBytes} limite={dados.neon.consumo.transferenciaLimiteBytes} texto={`${gb(dados.neon.consumo.transferenciaBytes)} GB de ${gb(dados.neon.consumo.transferenciaLimiteBytes)} GB`} />
-                <p className={`text-xs ${SUAVE.textoFraco}`}>Se as horas ou os dados enviados passarem do limite, o banco para até o mês seguinte.{dados.neon.consumo.fimDoPeriodo ? ` O mês do Neon recomeça em ${new Date(dados.neon.consumo.fimDoPeriodo).toLocaleDateString("pt-BR")}.` : ""}</p>
-              </>
-            ) : (
-              <p className={`text-xs ${SUAVE.textoSuave}`}>
-                {dados.neon.configurado
-                  ? "Não consegui ler o consumo do Neon agora. Confira a chave em Neon__ApiKey."
-                  : "Horas e dados do Neon: não configurado. Para ver aqui, crie no Neon uma chave de API só deste projeto e coloque no Render as variáveis Neon__ApiKey (a chave) e Neon__ProjetoId (o id do projeto)."}
-              </p>
-            )}
-            <p className={`text-xs ${SUAVE.textoFraco}`}>Render grátis: 750 horas por mês, que dão para 1 servidor ligado o mês todo. Ele dorme depois de 15 minutos sem uso.</p>
+            <p className={`text-xs ${SUAVE.textoFraco}`}>Horas: o Render não mostra pela API, mas com 1 servidor grátis elas não acabam (são 750 h e o mês tem no máximo 744 h). Os dados enviados têm limite de 5 GB; sem cartão cadastrado, ao passar disso o servidor para até o mês seguinte.</p>
           </section>
 
           {/* 4. Salões */}
-          <section className="grid gap-2" aria-label="Uso por empresa">
-            <h2 className="px-1 font-semibold">Como cada empresa está usando</h2>
-            {dados.empresas.length === 0 && <p className={`${SUAVE.cartao} p-4 text-sm ${SUAVE.textoSuave}`}>Nenhuma empresa ainda.</p>}
-            {dados.empresas.map((e) => (
-              <article key={e.id} className={`${SUAVE.cartao} grid gap-2 p-4`}>
-                <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 break-words font-semibold">{separarNomeEslogan(e.nome).nome}</p>
-                  <span className={`${SUAVE.selo} shrink-0 ${e.ultimoAcesso ? SUAVE.seloInfo : SUAVE.seloNeutro}`}>{haQuantoTempo(e.ultimoAcesso, agora)}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-                  <Numero valor={e.agendamentosHoje} rotulo="agendados hoje" />
-                  <Numero valor={e.agendamentosMes} rotulo="no mês" />
-                  <Numero valor={e.clientes} rotulo="clientes" />
-                  <Numero valor={`${mb(e.fotosBytes)} MB`} rotulo="fotos" />
-                </div>
-              </article>
-            ))}
-            <p className={`px-1 text-xs ${SUAVE.textoFraco}`}>Último acesso é a última vez que alguém da empresa entrou ou abriu o app. Agendamentos cancelados não contam.</p>
+          <section className={`${SUAVE.cartao} grid gap-2 p-4`} aria-label="Uso por empresa">
+            <h2 className="font-semibold">Empresas</h2>
+            {dados.empresas.length === 0 && <p className={`text-sm ${SUAVE.textoSuave}`}>Nenhuma empresa ainda.</p>}
+            <ul className="grid gap-1.5">
+              {dados.empresas.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-slate-100 pb-1.5 text-sm last:border-0 dark:border-slate-700">
+                  <span className="min-w-0 break-words font-medium">{separarNomeEslogan(e.nome).nome}</span>
+                  <span className={`text-xs ${SUAVE.textoSuave}`}>
+                    entrou {haQuantoTempo(e.ultimoAcesso, agora)} · {e.agendamentosHoje} hoje · {e.agendamentosMes} no mês
+                  </span>
+                </li>
+              ))}
+            </ul>
           </section>
         </>
       )}
@@ -224,12 +202,12 @@ export default function MonitorPage() {
   );
 }
 
-function Linha({ rotulo, valor, nivel }: { rotulo: string; valor: string; nivel: Nivel }) {
+function Sinal({ nivel, texto }: { nivel: Nivel; texto: string }) {
+  const bolinha = nivel === "ok" ? "🟢" : nivel === "atencao" ? "🟡" : "🔴";
   return (
-    <div className="flex items-center justify-between gap-2 text-sm">
-      <span>{rotulo}</span>
-      <span className={`${SUAVE.selo} ${COR_SELO[nivel]} text-right`}>{valor}</span>
-    </div>
+    <span className={`${SUAVE.selo} ${COR_SELO[nivel]}`}>
+      {bolinha} {texto}
+    </span>
   );
 }
 
@@ -246,15 +224,6 @@ function Barra({ rotulo, usado, limite, texto }: { rotulo: string; usado: number
       <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={rotulo}>
         <div className={`h-full ${COR_BARRA[nivel]}`} style={{ width: `${pct}%` }} />
       </div>
-    </div>
-  );
-}
-
-function Numero({ valor, rotulo }: { valor: number | string; rotulo: string }) {
-  return (
-    <div className={`${SUAVE.seloNeutro} rounded-2xl p-2`}>
-      <p className="text-lg font-bold">{valor}</p>
-      <p className="text-xs">{rotulo}</p>
     </div>
   );
 }

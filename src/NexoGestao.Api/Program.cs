@@ -91,6 +91,8 @@ builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
 builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
 // Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout = TimeSpan.FromSeconds(8));
+// Dados enviados pelo Render no mês: só consulta se existirem Render__ApiKey e Render__ServicoId.
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoRender>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
 

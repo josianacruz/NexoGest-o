@@ -287,6 +287,11 @@ function Estrutura({ children }: { children: React.ReactNode }) {
               <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={verComoCliente} onChange={alternarVerComoCliente} />
               Ver como a cliente (só os módulos dela)
             </label>
+            {modoSuporte && (
+              <Link href="/admin" className="ml-auto inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
+                ← Voltar para Administração
+              </Link>
+            )}
           </div>
         )}
         {/* Cada tela traz o próprio <main> (largura e margens). */}

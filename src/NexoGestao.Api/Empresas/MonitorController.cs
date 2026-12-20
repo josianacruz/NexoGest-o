@@ -20,13 +20,15 @@ public class MonitorController : ControllerBase
     private readonly IConfiguration _configuracao;
     private readonly MonitorDoServidor _monitor;
     private readonly ConsumoNeon? _neon;
+    private readonly ConsumoRender? _render;
 
-    public MonitorController(AppDbContext context, IConfiguration configuracao, MonitorDoServidor monitor, ConsumoNeon? neon = null)
+    public MonitorController(AppDbContext context, IConfiguration configuracao, MonitorDoServidor monitor, ConsumoNeon? neon = null, ConsumoRender? render = null)
     {
         _context = context;
         _configuracao = configuracao;
         _monitor = monitor;
         _neon = neon;
+        _render = render;
     }
 
     [HttpGet]
@@ -103,7 +105,10 @@ public class MonitorController : ControllerBase
         }
 
         // 3) Limites grátis.
-        var neon = _neon is null ? null : await _neon.ObterAsync(ct);
+        var neonTarefa = _neon is null ? Task.FromResult<ConsumoNeon.Consumo?>(null) : _neon.ObterAsync(ct);
+        var renderTarefa = _render is null ? Task.FromResult<ConsumoRender.Consumo?>(null) : _render.ObterAsync(ct);
+        var neon = await neonTarefa;
+        var render = await renderTarefa;
         var commit = _configuracao["RENDER_GIT_COMMIT"];
 
         return Ok(new
@@ -120,6 +125,11 @@ public class MonitorController : ControllerBase
             {
                 NoRender = !string.IsNullOrWhiteSpace(_configuracao["RENDER"]),
                 Versao = string.IsNullOrWhiteSpace(commit) ? null : commit[..Math.Min(7, commit.Length)],
+            },
+            Render = new
+            {
+                Configurado = _render?.Configurado ?? false,
+                Consumo = render,
             },
             Pedidos = _monitor.Resumo(),
             Neon = new

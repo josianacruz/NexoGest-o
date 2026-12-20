@@ -61,7 +61,7 @@ public class MonitorDoMasterTests
         var ok = Assert.IsType<OkObjectResult>(await Monitor(Banco(), Master).Ver(default));
         var j = Json(ok.Value);
         Assert.Contains("\"Ok\":true", j);
-        Assert.Contains("\"Configurado\":false", j);   // sem Neon__ApiKey: mostra "não configurado", sem quebrar
+        Assert.Contains("\"Configurado\":false", j);   // sem chaves do Neon e do Render: mostra "não configurado", sem quebrar
     }
 
     [Fact]
@@ -158,6 +158,26 @@ public class MonitorDoMasterTests
         Assert.Equal(1073741824, c.ArmazenamentoLimiteBytes);
         Assert.Equal("free_v3", c.Plano);
         Assert.Equal(50, ConsumoNeon.Ler(doc.RootElement, Config(("Limites:NeonCuHoras", "50")))!.CuHorasLimite);
+    }
+
+    [Fact]
+    public void Consumo_do_render_soma_os_dados_enviados_no_mes()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{"labels":[{"field":"resource","value":"srv-1"}],"unit":"MB","values":[{"timestamp":"2026-12-01T00:00:00Z","value":100},{"timestamp":"2026-12-02T00:00:00Z","value":50.5}]},
+             {"labels":[],"unit":"MB","values":[{"timestamp":"2026-12-02T00:00:00Z","value":-3}]}]
+            """);
+        Assert.Equal((long)(150.5 * 1024 * 1024), ConsumoRender.SomarBytes(doc.RootElement));
+        Assert.Null(ConsumoRender.SomarBytes(JsonDocument.Parse("{}").RootElement));
+        Assert.Equal(5L * 1024 * 1024 * 1024, ConsumoRender.BandaLimiteBytes(Config()));
+    }
+
+    [Fact]
+    public async Task Sem_chave_do_render_nao_chama_nada()
+    {
+        var render = new ConsumoRender(new HttpClient(new FalhaSeChamar()), Config());
+        Assert.False(render.Configurado);
+        Assert.Null(await render.ObterAsync());
     }
 
     [Fact]
