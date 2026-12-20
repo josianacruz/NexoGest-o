@@ -2,9 +2,12 @@
 // combinar a visita, como vir e o que acontece lá. Estes textos aparecem no link da cliente e no WhatsApp.
 export const RESPOSTA_PADRAO_VER_PESSOALMENTE = "Preciso ver pessoalmente antes de passar o valor.";
 
-export function passosDaVisita(temWhatsApp: boolean): string[] {
+// A cliente marca a visita sozinha pelo link (a visita leva uns 30 minutos e entra na agenda da dona).
+export const MINUTOS_VISITA = 30;
+
+export function passosDaVisita(): string[] {
   return [
-    temWhatsApp ? "Toque no botão abaixo e combine o dia e o horário da visita pelo WhatsApp." : "Passe no salão ou ligue para combinar o dia e o horário da visita.",
+    `Escolha abaixo o dia e o horário da visita. Leva uns ${MINUTOS_VISITA} minutos.`,
     "Venha com o cabelo solto, seco e sem creme, para dar para ver como ele está.",
     "Lá a gente olha o cabelo, passa o valor e já marca o seu horário.",
   ];
@@ -17,7 +20,7 @@ export function textoParaCombinarVisita(servico: string): string {
 // O link fica no meio e a mensagem termina com uma frase: no iPhone, a caixa de texto do WhatsApp mostra o fim
 // da mensagem, e terminar no link dava a impressão de que só o link tinha ido.
 export function mensagemVerPessoalmente(nome: string, servico: string, resposta: string | null, link: string): string {
-  return `Oi, ${nome}! Vi suas fotos para ${servico}. ${resposta?.trim() || RESPOSTA_PADRAO_VER_PESSOALMENTE}\n\nMe responde aqui qual dia e horário fica bom para você passar no salão. Venha com o cabelo solto, seco e sem creme.\n\nOs detalhes estão neste link:\n${link}\n\nTe espero!`;
+  return `Oi, ${nome}! Vi suas fotos para ${servico}. ${resposta?.trim() || RESPOSTA_PADRAO_VER_PESSOALMENTE}\n\nEscolha o melhor dia e horário para a visita por aqui:\n${link}\n\nLeva uns ${MINUTOS_VISITA} minutos. Venha com o cabelo solto, seco e sem creme. Te espero!`;
 }
 
 export function mensagemComValor(nome: string, servico: string, valor: string, resposta: string | null, link: string): string {

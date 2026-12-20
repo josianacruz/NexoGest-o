@@ -12,6 +12,8 @@ public class AvaliacaoServico
     public const int MaxComentario = 500;
     public const int MaxResposta = 500;
     public const int DiasValidadePadrao = 7;
+    // "Preciso ver pessoalmente": a cliente marca sozinha uma visita curta, sem valor, para a dona olhar o cabelo.
+    public const int MinutosVisitaPresencial = 30;
     public const int DiasGuardandoFotos = 30; // foto de pessoa é dado pessoal (LGPD): some depois disso
 
     public int Id { get; set; }

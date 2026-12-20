@@ -207,7 +207,34 @@ public class AvaliacaoPorFotoTests
         Assert.IsType<OkObjectResult>(await Dona(db).Recusar(1, id, new RecusarAvaliacaoRequest("")));
         var pagina = Json(Assert.IsType<OkObjectResult>(await Publico(db).Obter(token)).Value);
         Assert.Contains("pessoalmente", pagina);
-        Assert.IsType<ConflictObjectResult>(await Publico(db).Agendar(token, new AgendarAvaliacaoRequest(ProximaSegunda(), "09:00")));
+    }
+
+    [Fact]
+    public async Task Ver_pessoalmente_a_cliente_marca_sozinha_uma_visita_curta_e_sem_valor()
+    {
+        var (db, quimica, _) = await Cenario();
+        var token = await Enviar(db, quimica, Jpeg);
+        var id = (await db.AvaliacoesServico.IgnoreQueryFilters().SingleAsync()).Id;
+        var segunda = ProximaSegunda();
+
+        // Antes da resposta da dona não marca nada.
+        Assert.IsType<ConflictObjectResult>(await Publico(db).Agendar(token, new AgendarAvaliacaoRequest(segunda, "09:00")));
+
+        await Dona(db).Recusar(1, id, new RecusarAvaliacaoRequest(""));
+        var horarios = Json(Assert.IsType<OkObjectResult>(await Publico(db).Horarios(token, segunda)).Value);
+        Assert.Contains("09:30", horarios); // grade de 30 minutos
+
+        Assert.IsType<OkObjectResult>(await Publico(db).Agendar(token, new AgendarAvaliacaoRequest(segunda, "09:30")));
+        var ag = await db.Agendamentos.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal(AvaliacaoServico.MinutosVisitaPresencial, ag.DuracaoMinutos);
+        Assert.Equal(0m, ag.Valor);
+        Assert.StartsWith("Avaliação presencial", ag.ServicoNome);
+        Assert.Equal(OrigemAgendamento.Avaliacao, ag.Origem);
+        Assert.Equal(StatusAvaliacao.Agendada, (await db.AvaliacoesServico.IgnoreQueryFilters().SingleAsync()).Status);
+        Assert.True(await db.Notificacoes.IgnoreQueryFilters().AnyAsync(n => n.Titulo == "Visita de avaliação marcada"));
+
+        var pagina = Json(Assert.IsType<OkObjectResult>(await Publico(db).Obter(token)).Value);
+        Assert.Contains("\"valor\":null", pagina); // visita não mostra preço
     }
 
     [Fact]
