@@ -7,6 +7,7 @@ import PageHeader from "../../../_components/PageHeader";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle, ARTE_COR_BASE } from "../../../_components/ui";
 import { API_URL } from "../../../../lib/api";
 import { escolherEmpresa } from "../../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../../lib/minhasEmpresas";
 
 function formatarDataBr(data: string) {
   if (!data) return "";
@@ -220,9 +221,7 @@ function DivulgarHorarioConteudo() {
       return;
     }
     (async () => {
-      const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const resEmpresas = await buscarMinhasEmpresas(token);
       if (resEmpresas.status === 401) {
         router.push("/login");
         return;

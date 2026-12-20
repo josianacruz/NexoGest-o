@@ -10,6 +10,7 @@ import ThemeToggle from "./ThemeToggle";
 import { useEmpresaOpcional } from "../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../lib/empresaAtiva";
 import { encerrarSessao } from "../../lib/auth";
+import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
 
 
 // Nas telas do visual suave o menu é o lateral (ShellSuave); este menu do topo só aparece nas telas ainda não migradas.
@@ -46,9 +47,7 @@ function NavAntigo({
 
     (async () => {
       try {
-        const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const resEmpresas = await buscarMinhasEmpresas(token);
         if (!resEmpresas.ok) return;
         const empresas = await resEmpresas.json();
         if (empresas.length === 0) return;

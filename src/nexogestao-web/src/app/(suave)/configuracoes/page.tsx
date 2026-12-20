@@ -11,6 +11,7 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas, esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 // 5511912345678 → (11) 91234-5678 (só para mostrar; a API guarda os dígitos)
 function formatarZap(digitos: string) {
@@ -59,7 +60,7 @@ export default function ConfiguracoesPage() {
     }
     (async () => {
       try {
-        const res = await fetch(`${API_URL}/api/empresas/minhas`, { headers: { Authorization: `Bearer ${token}` } });
+        const res = await buscarMinhasEmpresas(token);
         if (res.status === 401) {
           router.push("/login");
           return;
@@ -106,6 +107,7 @@ export default function ConfiguracoesPage() {
     try {
       const novoNome = sloganLimpo ? `${nomeLimpo} | ${sloganLimpo}` : nomeLimpo;
       // A API troca também "comandas habilitadas" nessa mesma chamada: reenvia o valor atual para não mudar nada além do nome.
+      esquecerMinhasEmpresas(); // nome/nicho/WhatsApp mudam: as outras telas buscam a lista nova
       const res = await fetch(`${API_URL}/api/empresas/${empresaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -137,6 +139,7 @@ export default function ConfiguracoesPage() {
     setSalvandoZap(true);
     setAvisoZap(null);
     try {
+      esquecerMinhasEmpresas(); // nome/nicho/WhatsApp mudam: as outras telas buscam a lista nova
       const res = await fetch(`${API_URL}/api/empresas/${empresaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -166,6 +169,7 @@ export default function ConfiguracoesPage() {
     setAvisoNicho(null);
     try {
       // O nome vai de fora: a API só muda o que vem preenchido.
+      esquecerMinhasEmpresas(); // nome/nicho/WhatsApp mudam: as outras telas buscam a lista nova
       const res = await fetch(`${API_URL}/api/empresas/${empresaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

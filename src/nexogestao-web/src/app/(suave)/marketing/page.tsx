@@ -9,6 +9,7 @@ import { cardStyle } from "../../_components/ui";
 import { API_URL } from "../../../lib/api";
 import { temModulo } from "../../../lib/modulos";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 export default function MarketingPage() {
   const [empresaNome, setEmpresaNome] = useState("");
@@ -24,9 +25,7 @@ export default function MarketingPage() {
       return;
     }
     (async () => {
-      const res = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await buscarMinhasEmpresas(token);
       if (res.status === 401) {
         router.push("/login");
         return;

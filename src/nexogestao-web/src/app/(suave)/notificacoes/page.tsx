@@ -7,6 +7,7 @@ import PageHeader from "../../_components/PageHeader";
 import { cardStyle } from "../../_components/ui";
 import { API_URL } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 interface Notificacao {
   id: number;
@@ -41,9 +42,7 @@ export default function NotificacoesPage() {
       return;
     }
     (async () => {
-      const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const resEmpresas = await buscarMinhasEmpresas(token);
       if (resEmpresas.status === 401) {
         router.push("/login");
         return;

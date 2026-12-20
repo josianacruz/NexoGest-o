@@ -10,6 +10,7 @@ import { avisarPagamento } from "../../../lib/pagamentoOk";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { abrirWhatsApp, mensagemLembreteVencimento, mensagemCobrancaVencida } from "../../../lib/whatsapp";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
+import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
 const FORMAS_PAGAMENTO = [
   { valor: "Pix", label: "PIX" },
@@ -88,9 +89,7 @@ export default function CobrancasPage() {
     }
 
     try {
-      const resEmpresas = await fetch(`${API_URL}/api/empresas/minhas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const resEmpresas = await buscarMinhasEmpresas(token);
       if (resEmpresas.status === 401) {
         router.push("/login");
         return;
