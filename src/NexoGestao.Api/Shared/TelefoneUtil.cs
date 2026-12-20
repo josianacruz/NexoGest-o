@@ -4,6 +4,8 @@ namespace NexoGestao.Api.Shared;
 
 public static class TelefoneUtil
 {
+    private static readonly Regex NaoDigito = new(@"\D", RegexOptions.Compiled);
+
     // Mesma lógica do normalizarTelefone do frontend (lib/whatsapp.ts), pra
     // conseguir casar um celular digitado no autoagendamento com um Cliente
     // já cadastrado, independente de formatação.
@@ -12,7 +14,7 @@ public static class TelefoneUtil
         if (string.IsNullOrWhiteSpace(telefone))
             return null;
 
-        var digitos = Regex.Replace(telefone, @"\D", "");
+        var digitos = NaoDigito.Replace(telefone, "");
 
         if (digitos.Length is 10 or 11)
             return $"55{digitos}";

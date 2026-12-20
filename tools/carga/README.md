@@ -10,3 +10,8 @@ Simula muitas clientes usando o sistema ao mesmo tempo, dados errados, uma empre
    - `API_EXTERNA=http://<ip-da-máquina>:5080` imita o proxy do Render (endereço que não é localhost).
 
 Cada linha sai como OK ou FALHA, com números (quantos marcaram, tempo de resposta).
+
+## Rodada grande (15 salões, 500 clientes cada, um mês de agenda cheia)
+`node tools/carga/teste3.mjs preparar` cria os salões e enche o banco local; `DEGRAUS=10,20,50 ROTULO=... node tools/carga/teste3.mjs carga`
+aumenta o número de pessoas usando juntas e mostra pedidos por segundo, tempo de resposta e erros em cada degrau.
+Para imitar o Render, limite a CPU do processo da API (0,1 CPU = grátis, 0,5 CPU = plano de US$ 7), por exemplo com cgroups.
