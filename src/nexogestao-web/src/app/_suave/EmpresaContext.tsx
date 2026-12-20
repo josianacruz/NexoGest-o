@@ -17,6 +17,7 @@ export interface EmpresaAtual {
   podeAdministrar: boolean; // Dono da empresa ou administradora máster
   comandasHabilitadas: boolean;
   nicho: "Alimentos" | "Moda" | "BelezaServicos" | "Outros";
+  tipoNegocio: string | null; // Beleza, Alimentacao, Comercio, Saude, Servicos (ou null em empresa antiga)
   precisaEscolherTipo: boolean; // empresa nova que ainda não escolheu o tipo de negócio (primeiro acesso)
 }
 
@@ -71,6 +72,7 @@ interface EmpresaApi {
   modulosDaEmpresa?: string[];
   comandasHabilitadas?: boolean;
   nicho?: EmpresaAtual["nicho"];
+  tipoNegocio?: string | null;
   precisaEscolherTipo?: boolean;
 }
 
@@ -137,6 +139,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
       podeAdministrar: !!e.ehAdmin || e.papel === "Dono",
       comandasHabilitadas: e.comandasHabilitadas ?? true,
       nicho: e.nicho ?? "Outros",
+      tipoNegocio: e.tipoNegocio ?? null,
       precisaEscolherTipo: !!e.precisaEscolherTipo && e.papel === "Dono",
     };
   }, [brutas, ativaId, verComoCliente]);

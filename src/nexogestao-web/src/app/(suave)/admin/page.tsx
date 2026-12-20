@@ -53,7 +53,7 @@ const PERFIS: Record<PerfilAplicavel, { nome: string; descricao: string; modulos
   Alimentacao: { nome: "Alimentação", descricao: "Comandas, cardápio, estoque, vendas e caixa, clientes, cobranças, marketing, relatórios. Sem agenda.", modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"] },
   Loja: { nome: "Varejo", descricao: "Estoque, vendas e caixa, clientes, cobranças, interesses, marketing, relatórios.", modulos: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"] },
   ServicosGerais: { nome: "Serviços gerais", descricao: "Agenda, clientes, serviços, vendas, cobranças, marketing, relatórios.", modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobrancas", "Marketing", "Financeiro"] },
-  Completo: { nome: "Completo", descricao: "Todos os módulos (menos Afiliados, que é ligado à parte).", modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Agenda", "Servicos", "Marketing", "Financeiro", "Interesses"] },
+  Completo: { nome: "Completo", descricao: "Todos os módulos (menos Afiliados e Chamar de volta, que são ligados à parte).", modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Agenda", "Servicos", "Marketing", "Financeiro", "Interesses"] },
 };
 
 const ROTULO: Record<string, string> = {
@@ -68,6 +68,7 @@ const ROTULO: Record<string, string> = {
   Financeiro: "Relatórios",
   Interesses: "Interesses",
   Afiliados: "Afiliados",
+  ChamarDeVolta: "Chamar de volta",
 };
 
 const NOME_PERFIL: Record<string, string> = { Salao: "Beleza", Loja: "Varejo", Alimentacao: "Alimentação", ServicosGerais: "Serviços gerais", Completo: "Completo", Personalizado: "Personalizado" };
@@ -128,6 +129,31 @@ export default function AdminPage() {
     }
   }
 
+  // "Chamar de volta" é ligado à parte, empresa por empresa (salão com agenda cheia não precisa).
+  async function alternarChamarDeVolta(e: EmpresaAdmin) {
+    if (salvando) return;
+    const ligar = !e.modulos.includes("ChamarDeVolta");
+    setSalvando(true);
+    setErro(null);
+    try {
+      esquecerMinhasEmpresas();
+      const res = await apiFetch(`${API_URL}/api/empresas/${e.id}/modulos`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
+        body: JSON.stringify({ modulos: [{ modulo: "ChamarDeVolta", habilitado: ligar }] }),
+      });
+      if (!res.ok) setErro("Não foi possível mudar o Chamar de volta.");
+      else {
+        setAviso(`Chamar de volta ${ligar ? "ligado" : "desligado"} em ${separarNomeEslogan(e.nome).nome}.`);
+        await carregar();
+      }
+    } catch (err) {
+      setErro(textoDoErro(err, "Não foi possível mudar o Chamar de volta."));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   if (carregando) return null;
   if (!ehAdmin) {
     return (
@@ -137,7 +163,7 @@ export default function AdminPage() {
     );
   }
 
-  const desligaria = aplicando ? aplicando.empresa.modulos.filter((m) => m !== "Afiliados" && !PERFIS[aplicando.perfil].modulos.includes(m)) : [];
+  const desligaria = aplicando ? aplicando.empresa.modulos.filter((m) => m !== "Afiliados" && m !== "ChamarDeVolta" && !PERFIS[aplicando.perfil].modulos.includes(m)) : [];
   const ligaria = aplicando ? PERFIS[aplicando.perfil].modulos.filter((m) => !aplicando.empresa.modulos.includes(m)) : [];
 
   return (
@@ -185,6 +211,12 @@ export default function AdminPage() {
                 ))}
               </div>
             </fieldset>
+
+            {e.tipoNegocio === "Beleza" && (
+              <button type="button" role="switch" aria-checked={e.modulos.includes("ChamarDeVolta")} disabled={salvando} onClick={() => alternarChamarDeVolta(e)} className={`${e.modulos.includes("ChamarDeVolta") ? SUAVE.chipAtivo : SUAVE.chip} self-start`}>
+                💌 Chamar de volta: {e.modulos.includes("ChamarDeVolta") ? "ligado" : "desligado"}
+              </button>
+            )}
 
             <button type="button" onClick={() => trocarEmpresa(e.id)} disabled={empresa?.id === e.id} className={`${SUAVE.botaoSecundario} mt-auto`}>
               {empresa?.id === e.id ? "Você está neste ambiente" : "Entrar neste ambiente"}

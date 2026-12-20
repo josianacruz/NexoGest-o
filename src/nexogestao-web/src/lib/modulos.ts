@@ -39,6 +39,8 @@ export const ROTAS_DOS_MODULOS: { prefixo: string; modulo: string }[] = [
   { prefixo: "/marketing/tabela-servicos", modulo: "Servicos" },
   { prefixo: "/marketing/story-servico", modulo: "Servicos" },
   { prefixo: "/marketing/horario-disponivel", modulo: "Agenda" },
+  { prefixo: "/marketing/chamar-de-volta", modulo: "ChamarDeVolta" },
+  { prefixo: "/marketing/aniversariantes", modulo: "Clientes" },
   { prefixo: "/marketing", modulo: "Marketing" },
   { prefixo: "/produtos", modulo: "Produtos" },
   { prefixo: "/interesses", modulo: "Interesses" },

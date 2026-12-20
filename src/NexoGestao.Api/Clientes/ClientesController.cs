@@ -7,8 +7,27 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Clientes;
 
-public record CriarClienteRequest(string Nome, string? Telefone, string? Email);
-public record AtualizarClienteRequest(string Nome, string? Telefone, string? Email);
+public record CriarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null);
+public record AtualizarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null);
+
+// Aniversário digitado como "dd/mm" (ou vazio). Aceita 29/02.
+public static class Aniversario
+{
+    public static bool TentarLer(string? texto, out int? dia, out int? mes)
+    {
+        dia = null;
+        mes = null;
+        if (string.IsNullOrWhiteSpace(texto)) return true;
+        var partes = texto.Trim().Split('/', '-', '.');
+        if (partes.Length < 2 || !int.TryParse(partes[0], out var d) || !int.TryParse(partes[1], out var m)) return false;
+        if (m < 1 || m > 12 || d < 1 || d > DateTime.DaysInMonth(2024, m)) return false;
+        dia = d;
+        mes = m;
+        return true;
+    }
+
+    public static string? Formatar(int? dia, int? mes) => dia is null || mes is null ? null : $"{dia:00}/{mes:00}";
+}
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/clientes")]
@@ -26,13 +45,17 @@ public class ClientesController : TenantControllerBase
 
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do cliente é obrigatório." });
+        if (!Aniversario.TentarLer(request.Aniversario, out var dia, out var mes))
+            return BadRequest(new { mensagem = "Escreva o aniversário como dia/mês, por exemplo 25/03." });
 
         var cliente = new Cliente
         {
             EmpresaId = empresaAutorizada.Value,
             Nome = request.Nome,
             Telefone = request.Telefone,
-            Email = request.Email
+            Email = request.Email,
+            AniversarioDia = dia,
+            AniversarioMes = mes,
         };
         Context.Clientes.Add(cliente);
         await Context.SaveChangesAsync();
@@ -57,6 +80,8 @@ public class ClientesController : TenantControllerBase
                 c.Nome,
                 c.Telefone,
                 c.Email,
+                c.AniversarioDia,
+                c.AniversarioMes,
                 SaldoDevedor = Context.Vendas
                     .Where(v => v.ClienteId == c.Id && v.SaldoDevedor != null)
                     .Sum(v => v.SaldoDevedor),
@@ -82,7 +107,8 @@ public class ClientesController : TenantControllerBase
     [HttpGet("sumidos")]
     public async Task<IActionResult> Sumidos(int empresaId, [FromQuery] int dias = 45)
     {
-        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Clientes);
+        // Módulo próprio, ligado por empresa: salão com agenda cheia não precisa dessa lista.
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.ChamarDeVolta);
         if (empresaAutorizada is null)
             return Forbid();
 
@@ -158,6 +184,27 @@ public class ClientesController : TenantControllerBase
         return Ok(comStatus);
     }
 
+    // Aniversariantes do mês (padrão: o mês de agora no horário de Brasília), em ordem de dia.
+    [HttpGet("aniversariantes")]
+    public async Task<IActionResult> Aniversariantes(int empresaId, [FromQuery] int? mes = null)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Clientes);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var m = mes ?? DateTime.UtcNow.AddHours(-3).Month;
+        if (m < 1 || m > 12)
+            return BadRequest(new { mensagem = "Mês inválido." });
+
+        var lista = await Context.Clientes
+            .Where(c => c.AniversarioMes == m && c.AniversarioDia != null)
+            .OrderBy(c => c.AniversarioDia).ThenBy(c => c.Nome)
+            .Select(c => new { c.Id, c.Nome, c.Telefone, Dia = c.AniversarioDia!.Value, Mes = m })
+            .ToListAsync();
+
+        return Ok(lista);
+    }
+
     [HttpPut("{clienteId:int}")]
     public async Task<IActionResult> Atualizar(int empresaId, int clienteId, AtualizarClienteRequest request)
     {
@@ -168,6 +215,9 @@ public class ClientesController : TenantControllerBase
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do cliente é obrigatório." });
 
+        if (!Aniversario.TentarLer(request.Aniversario, out var dia, out var mes))
+            return BadRequest(new { mensagem = "Escreva o aniversário como dia/mês, por exemplo 25/03." });
+
         var cliente = await Context.Clientes.FirstOrDefaultAsync(c => c.Id == clienteId);
         if (cliente is null)
             return NotFound(new { mensagem = "Cliente não encontrado." });
@@ -175,6 +225,12 @@ public class ClientesController : TenantControllerBase
         cliente.Nome = request.Nome;
         cliente.Telefone = request.Telefone;
         cliente.Email = request.Email;
+        // Formulários antigos não mandam o campo: só mexe no aniversário quando ele vem.
+        if (request.Aniversario is not null)
+        {
+            cliente.AniversarioDia = dia;
+            cliente.AniversarioMes = mes;
+        }
 
         await Context.SaveChangesAsync();
 

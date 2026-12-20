@@ -41,7 +41,8 @@ export default function ClientesComSaudade() {
   const [lista, setLista] = useState<Sumido[]>([]);
   const [aberto, setAberto] = useState(false);
   const [chamados, setChamados] = useState<Set<number>>(new Set());
-  const tem = empresa?.modulos.includes("Clientes");
+  // Módulo próprio, ligado por empresa (o salão com agenda cheia não precisa).
+  const tem = empresa?.modulos.includes("ChamarDeVolta");
 
   useEffect(() => {
     if (!empresa || !tem) return;

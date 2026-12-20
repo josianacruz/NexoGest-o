@@ -28,6 +28,8 @@ public class ClientesSumidosTests
         db.Empresas.Add(new Empresa { Id = 1, Nome = "Studio" });
         db.Empresas.Add(new Empresa { Id = 2, Nome = "Outra" });
         db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "dona", EmpresaId = 1, Papel = PapelUsuario.Dono });
+        db.ModulosEmpresa.Add(new ModuloEmpresa { EmpresaId = 1, Modulo = Modulo.Clientes, Habilitado = true });
+        db.ModulosEmpresa.Add(new ModuloEmpresa { EmpresaId = 1, Modulo = Modulo.ChamarDeVolta, Habilitado = true });
         await db.SaveChangesAsync();
         return db;
     }

@@ -226,6 +226,15 @@ public class EmpresasController : ControllerBase
         if (!EhAdminMaster && (membro is null || membro.Papel != PapelUsuario.Dono))
             return Forbid();
 
+        // Empresa antiga sem configuração tem "tudo liberado". Ao ligar ou desligar um módulo só, primeiro grava esse
+        // "tudo liberado" em linhas, senão a primeira linha faria todos os outros módulos sumirem.
+        if (!await _context.ModulosEmpresa.AnyAsync(m => m.EmpresaId == empresaId))
+        {
+            foreach (var m in ModulosPadrao.LiberadosSemConfiguracao)
+                _context.ModulosEmpresa.Add(new ModuloEmpresa { EmpresaId = empresaId, Modulo = m, Habilitado = true });
+            await _context.SaveChangesAsync();
+        }
+
         foreach (var item in request.Modulos)
         {
             if (!Enum.TryParse<Modulo>(item.Modulo, ignoreCase: true, out var modulo))

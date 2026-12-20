@@ -44,9 +44,10 @@ public class ModulosEAcessoTests
         var db = await Cenario(d => d.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "dono", EmpresaId = 1, Papel = PapelUsuario.Dono }));
         var c = new ControladorDeTeste(db, "dono");
 
-        foreach (var m in Enum.GetValues<Modulo>().Where(x => x != Modulo.Afiliados))
+        foreach (var m in Enum.GetValues<Modulo>().Where(x => !ModulosPadrao.EhDeLigacaoExplicita(x)))
             Assert.Equal(1, await c.Autorizada(1, m)); // nada do que já existia muda
         Assert.Null(await c.Autorizada(1, Modulo.Afiliados));
+        Assert.Null(await c.Autorizada(1, Modulo.ChamarDeVolta)); // módulo novo: só ligando de propósito
         Assert.Null(await c.ComoDono(1, Modulo.Afiliados));
     }
 

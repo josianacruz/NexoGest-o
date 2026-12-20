@@ -16,6 +16,9 @@ export default function MarketingPage() {
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
   const [temCardapio, setTemCardapio] = useState(false);
   const [temServicos, setTemServicos] = useState(false);
+  const [ehSalao, setEhSalao] = useState(false);
+  const [temClientes, setTemClientes] = useState(false);
+  const [temChamarDeVolta, setTemChamarDeVolta] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -38,6 +41,10 @@ export default function MarketingPage() {
         const ativa = escolherEmpresa(empresas);
         setTemCardapio(temModulo(ativa.modulos ?? [], "Produtos") && ativa.nicho === "Alimentos");
         setTemServicos(temModulo(escolherEmpresa(empresas).modulos ?? [], "Servicos"));
+        // Aniversariantes e "Chamar de volta" são do salão (perfil Beleza).
+        setEhSalao(ativa.tipoNegocio === "Beleza");
+        setTemClientes(temModulo(ativa.modulos ?? [], "Clientes"));
+        setTemChamarDeVolta(temModulo(ativa.modulos ?? [], "ChamarDeVolta"));
       }
     })();
   }, [router]);
@@ -47,6 +54,30 @@ export default function MarketingPage() {
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
         <PageHeader titulo="Marketing" />
+
+        {ehSalao && temClientes && (
+          <section aria-label="Suas clientes" className="mb-6">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#A8884E]">Suas clientes</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Link href="/marketing/aniversariantes" className={`${cardStyle} flex items-center gap-4 p-5 transition-all hover:border-[#C9A96E] hover:shadow-md`}>
+                <span className="text-3xl" aria-hidden="true">🎂</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold">Aniversariantes do mês</span>
+                  <span className="block text-sm text-black/60 dark:text-white/60">Parabéns com um mimo, pronto no WhatsApp.</span>
+                </span>
+              </Link>
+              {temChamarDeVolta && (
+                <Link href="/marketing/chamar-de-volta" className={`${cardStyle} flex items-center gap-4 p-5 transition-all hover:border-[#C9A96E] hover:shadow-md`}>
+                  <span className="text-3xl" aria-hidden="true">💌</span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Chamar de volta</span>
+                    <span className="block text-sm text-black/60 dark:text-white/60">Quem não vem há 30, 60 ou 90 dias.</span>
+                  </span>
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Link

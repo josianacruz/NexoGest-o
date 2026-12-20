@@ -12,7 +12,10 @@ public static class ModulosPadrao
     // Empresa sem nenhuma linha em ModulosEmpresa (criada antes da configuração de módulos) mantém tudo liberado,
     // EXCETO módulos que precisam ser ligados de propósito. Afiliados é um deles: nunca aparece sozinho para
     // empresas de clientes; o Dono liga explicitamente (PUT /api/empresas/{id}/modulos).
-    public static readonly Modulo[] SoComLigacaoExplicita = { Modulo.Afiliados };
+    public static readonly Modulo[] SoComLigacaoExplicita = { Modulo.Afiliados, Modulo.ChamarDeVolta };
+
+    // Sem usar o campo acima: os perfis chamam isto enquanto as listas estáticas ainda estão sendo montadas.
+    public static bool EhDeLigacaoExplicita(Modulo m) => m is Modulo.Afiliados or Modulo.ChamarDeVolta;
 
     public static IEnumerable<Modulo> LiberadosSemConfiguracao => TodosOsModulos.Where(m => !SoComLigacaoExplicita.Contains(m));
 
