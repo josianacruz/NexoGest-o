@@ -9,6 +9,7 @@ import { diaLongo, diaSemanaCurto, proximosDias } from "../../_dados";
 import { agendarAvaliacao, horariosDaAvaliacao, obterAvaliacao, type AvaliacaoPublica } from "../../_avaliacao";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { avisoDaVerificacao } from "../../../../lib/avisoDaAvaliacao";
+import { passosDaVisita, textoParaCombinarVisita } from "../../../../lib/proximoPassoAvaliacao";
 
 const horasEMinutos = (min: number) => (min % 60 === 0 ? `${min / 60} h` : min > 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
 
@@ -96,7 +97,9 @@ export default function AvaliacaoPage() {
   if (!a) return <main className="mx-auto max-w-md px-5 py-16 text-center text-[#66666E]">Carregando…</main>;
 
   const loja = separarNomeEslogan(a.empresaNome).nome;
-  const zap = a.empresaWhatsApp ? `https://wa.me/${a.empresaWhatsApp}?text=${encodeURIComponent(`Oi! É sobre a minha avaliação de ${a.servicoNome} 😊`)}` : null;
+  const verPessoalmente = a.status === "Recusada";
+  const textoZap = verPessoalmente ? textoParaCombinarVisita(a.servicoNome) : `Oi! É sobre a minha avaliação de ${a.servicoNome} 😊`;
+  const zap = a.empresaWhatsApp ? `https://wa.me/${a.empresaWhatsApp}?text=${encodeURIComponent(textoZap)}` : null;
 
   return (
     <main className="mx-auto w-full max-w-md px-5 pb-16 pt-8">
@@ -192,8 +195,14 @@ export default function AvaliacaoPage() {
 
       {a.status === "Recusada" && (
         <div className={`${E.cartao} p-5 text-center`}>
-          <p className={`${E.titulo} text-xl font-semibold`}>Precisamos conversar</p>
+          <p className={`${E.titulo} text-xl font-semibold`}>Vamos ver seu cabelo pessoalmente</p>
           <p className="mt-2 whitespace-pre-line text-sm">{a.resposta ?? "Precisamos ver pessoalmente antes de passar o valor."}</p>
+          <p className="mt-4 text-left text-sm font-semibold">Próximos passos</p>
+          <ol className={`mt-2 grid list-decimal gap-1.5 pl-5 text-left text-sm ${E.suave}`}>
+            {passosDaVisita(!!zap).map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ol>
         </div>
       )}
 
@@ -206,7 +215,7 @@ export default function AvaliacaoPage() {
 
       {zap && (
         <a href={zap} target="_blank" rel="noopener noreferrer" className={`${E.botaoVerde} mt-6`}>
-          💬 Falar no WhatsApp
+          💬 {verPessoalmente ? "Combinar a visita no WhatsApp" : "Falar no WhatsApp"}
         </a>
       )}
     </main>

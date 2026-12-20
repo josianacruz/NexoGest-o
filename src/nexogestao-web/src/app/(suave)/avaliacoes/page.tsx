@@ -5,6 +5,7 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } fro
 import { criarLinkWhatsApp } from "../../../lib/whatsapp";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
+import { RESPOSTA_PADRAO_VER_PESSOALMENTE, mensagemVerPessoalmente } from "../../../lib/proximoPassoAvaliacao";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 
@@ -120,7 +121,7 @@ export default function AvaliacoesPage() {
     const nome = a.clienteNome.split(" ")[0];
     const texto =
       a.status === "Recusada"
-        ? `Oi, ${nome}! Vi suas fotos para ${a.servicoNome}. ${a.respostaDona ?? "Preciso ver pessoalmente antes de passar o valor."} ${linkDaCliente(a)}`
+        ? mensagemVerPessoalmente(nome, a.servicoNome, a.respostaDona, linkDaCliente(a))
         : `Oi, ${nome}! Vi suas fotos para ${a.servicoNome}. O valor fica ${brl(v ?? a.valorProposto ?? 0)}. Escolha o melhor horário por aqui: ${linkDaCliente(a)}`;
     const link = criarLinkWhatsApp(a.clienteTelefone, texto);
     if (link) window.open(link, "_blank", "noopener,noreferrer");
@@ -160,7 +161,7 @@ export default function AvaliacoesPage() {
         const d = await res.json().catch(() => null);
         return setErroForm(d?.mensagem ?? "Não consegui salvar.");
       }
-      const atualizada: Avaliacao = { ...aberta, status: "Recusada", respostaDona: mensagem.trim() || "Preciso ver pessoalmente antes de passar o valor." };
+      const atualizada: Avaliacao = { ...aberta, status: "Recusada", respostaDona: mensagem.trim() || RESPOSTA_PADRAO_VER_PESSOALMENTE };
       setAberta(null);
       await carregar();
       avisarNoWhatsApp(atualizada);
