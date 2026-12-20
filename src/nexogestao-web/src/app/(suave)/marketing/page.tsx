@@ -123,21 +123,12 @@ export default function MarketingPage() {
                 className={`${cardStyle} p-6 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all`}
               >
                 <div className="text-3xl mb-2">✨</div>
-                <h2 className="font-semibold mb-1">Criar promoção</h2>
+                <h2 className="font-semibold mb-1">Divulgar</h2>
                 <p className="text-sm text-black/60 dark:text-white/60">
-                  Escolha o serviço e o preço especial: a arte fica pronta e a promoção aparece no seu link.
+                  Promoção de um serviço ou horário que vagou: a arte fica pronta para mandar.
                 </p>
               </Link>
-              <Link
-                href="/marketing/horario-disponivel"
-                className={`${cardStyle} p-6 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all`}
-              >
-                <div className="text-3xl mb-2">📅</div>
-                <h2 className="font-semibold mb-1">Divulgar horário disponível</h2>
-                <p className="text-sm text-black/60 dark:text-white/60">
-                  Avise que vagou um horário, com link/QR pro cliente agendar direto.
-                </p>
-              </Link>
+              
             </>
           )}
         </div>

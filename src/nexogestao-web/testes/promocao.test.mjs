@@ -31,3 +31,17 @@ test("logo guardada por loja e lida com segurança", () => {
   assert.equal(lerIdDoLogo("abc"), null);
   assert.equal(lerIdDoLogo("-3"), null);
 });
+
+import { chamadaDaArte, textoDoHorario } from "../src/lib/promocao.ts";
+
+test("sem preço especial a arte não diz promoção", () => {
+  assert.equal(chamadaDaArte("Promoção da semana", false), "Agenda aberta");
+  assert.equal(chamadaDaArte("Promoção da semana", true), "Promoção da semana");
+  assert.equal(chamadaDaArte("Novidade", false), "Novidade");
+});
+
+test("horário vago escrito por extenso", () => {
+  assert.equal(textoDoHorario("2026-12-26", "14:00"), "Sábado, 26/12 às 14h");
+  assert.equal(textoDoHorario("2026-12-28", "09:30"), "Segunda, 28/12 às 9h30");
+  assert.equal(textoDoHorario("", ""), "Escolha o dia e a hora");
+});
