@@ -12,3 +12,8 @@ export const ROTULO_ACAO: Record<AcaoCardapio, { icone: string; texto: string }>
 export function maisOpcoes(podeCompartilhar: boolean): AcaoCardapio[] {
   return podeCompartilhar ? ["imagem", "pdf", "compartilhar", "copiar"] : ["imagem", "pdf", "copiar"];
 }
+
+// Arte da tabela de serviços: sem QR Code. Quem vê no celular não tem como apontar a câmera, e quem está no salão agenda ali mesmo.
+export function dadosDaArteDeServicos<S>(d: { nomeSalao: string; slogan?: string | null; logoUrl?: string | null; servicos: S[]; mostrarDuracao: boolean; link: string; instagram?: string }) {
+  return { nomeSalao: d.nomeSalao, slogan: d.slogan, logoUrl: d.logoUrl, servicos: d.servicos, mostrarDuracao: d.mostrarDuracao, link: d.link, instagram: d.instagram };
+}

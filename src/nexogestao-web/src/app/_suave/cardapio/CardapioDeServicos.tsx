@@ -7,12 +7,12 @@ import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { baixarBlob, gerarPdfCardapio } from "../../../lib/pdfCardapio";
 import ArteCardapioChic from "../arte-chic/ArteCardapioChic";
-import { PreviewEscalado, useLinksDaLoja, useQr } from "../arte-chic/comum";
+import { PreviewEscalado, useLinksDaLoja } from "../arte-chic/comum";
 import { useLogoDaLoja } from "../arte-chic/useLogoDaLoja";
 import BibliotecaRapida from "../BibliotecaRapida";
 import { useEmpresa } from "../EmpresaContext";
 import { SUAVE } from "../tokens";
-import { ROTULO_ACAO, maisOpcoes, type AcaoCardapio } from "../../../lib/acoesDoCardapio";
+import { ROTULO_ACAO, dadosDaArteDeServicos, maisOpcoes, type AcaoCardapio } from "../../../lib/acoesDoCardapio";
 
 // Cardápio digital de serviços e preços: imagem para o feed/WhatsApp, PDF vertical para celular e link público.
 export default function CardapioDeServicos() {
@@ -22,7 +22,6 @@ export default function CardapioDeServicos() {
   const [carregando, setCarregando] = useState(true);
   const [selecionados, setSelecionados] = useState<number[]>([]);
   const [mostrarDuracao, setMostrarDuracao] = useState(true);
-  const [mostrarQr, setMostrarQr] = useState(true);
   const [instagram, setInstagram] = useState("");
   const { logo, escolher: escolherLogo } = useLogoDaLoja();
   const [ocupado, setOcupado] = useState<null | "imagem" | "pdf">(null);
@@ -30,7 +29,6 @@ export default function CardapioDeServicos() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [podeCompartilhar, setPodeCompartilhar] = useState(false);
   const arteRef = useRef<HTMLDivElement>(null);
-  const qr = useQr(links.agendar || "https://nexogestao");
   const nome = useMemo(() => separarNomeEslogan(empresa?.nome ?? ""), [empresa?.nome]);
 
   useEffect(() => {
@@ -168,9 +166,6 @@ ${links.agendar}`
                 <button type="button" aria-pressed={mostrarDuracao} onClick={() => setMostrarDuracao((v) => !v)} className={`${mostrarDuracao ? SUAVE.chipAtivo : SUAVE.chip} !min-h-9 !py-1 text-sm`}>
                   {mostrarDuracao ? "✓ " : ""}Duração
                 </button>
-                <button type="button" aria-pressed={mostrarQr} onClick={() => setMostrarQr((v) => !v)} className={`${mostrarQr ? SUAVE.chipAtivo : SUAVE.chip} !min-h-9 !py-1 text-sm`}>
-                  {mostrarQr ? "✓ " : ""}QR Code
-                </button>
               </div>
               <details className="group rounded-2xl">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-1 text-sm font-semibold">
@@ -207,16 +202,15 @@ ${links.agendar}`
           <PreviewEscalado larguraArte={360}>
             <ArteCardapioChic
               ref={arteRef}
-              d={{
+              d={dadosDaArteDeServicos({
                 nomeSalao: nome.nome || "Seu salão",
                 slogan: nome.slogan,
                 logoUrl: logo?.url,
                 servicos: escolhidos,
                 mostrarDuracao,
                 link: linkCurto(links.agendar),
-                qrDataUrl: mostrarQr ? qr : null,
                 instagram: instagram.trim() || undefined,
-              }}
+              })}
             />
           </PreviewEscalado>
 

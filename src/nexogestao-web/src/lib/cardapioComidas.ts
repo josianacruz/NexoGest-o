@@ -41,7 +41,7 @@ export function corpoDeAtualizacao(item: ItemDoCardapio, mudancas: { nome?: stri
   };
 }
 
-// Arte do cardápio de comidas: só os itens e o preço. Sem QR Code nem "Agende pelo celular", que são do cardápio de serviços.
+// Arte do cardápio de comidas: só os itens e o preço. Sem QR Code nem "Agende pelo celular".
 export function dadosDaArteDeComidas(itens: ItemDoCardapio[], loja: { nomeSalao: string; slogan?: string | null; logoUrl?: string | null }) {
   return {
     nomeSalao: loja.nomeSalao,
@@ -51,6 +51,5 @@ export function dadosDaArteDeComidas(itens: ItemDoCardapio[], loja: { nomeSalao:
     servicos: itens.map((i) => ({ id: i.id, nome: i.nome, preco: i.preco, duracaoMinutos: 0 })),
     mostrarDuracao: false,
     link: "",
-    qrDataUrl: null,
   };
 }

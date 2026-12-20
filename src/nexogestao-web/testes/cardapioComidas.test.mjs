@@ -35,7 +35,7 @@ test("a aba Cardápio abre para quem tem serviços", () => {
 
 test("arte de comidas não leva QR Code nem link de agendar", () => {
   const d = dadosDaArteDeComidas([{ id: 1, nome: "X-bacon", categoria: "Comida", preco: 21.9, ativo: true }], { nomeSalao: "Salão" });
-  assert.equal(d.qrDataUrl, null);
+  assert.equal("qrDataUrl" in d, false);
   assert.equal(d.link, "");
   assert.equal(d.titulo, "Cardápio");
   assert.deepEqual(d.servicos, [{ id: 1, nome: "X-bacon", preco: 21.9, duracaoMinutos: 0 }]);
