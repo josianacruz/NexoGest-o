@@ -67,7 +67,7 @@ export default function AvaliacaoPage() {
   }
 
   useEffect(() => {
-    if (a?.status !== "Orcada") return;
+    if (a?.status !== "Orcada" && a?.status !== "Recusada") return;
     let vivo = true;
     setHorarios(null);
     horariosDaAvaliacao(token, dia)
@@ -127,8 +127,19 @@ export default function AvaliacaoPage() {
         </div>
       )}
 
-      {a.status === "Orcada" && (
-        <section aria-label="Valor e horário" className="grid gap-4">
+      {(a.status === "Orcada" || a.status === "Recusada") && (
+        <section aria-label={a.status === "Recusada" ? "Horário da visita" : "Valor e horário"} className="grid gap-4">
+          {a.status === "Recusada" ? (
+            <div className={`${E.cartao} p-5 text-center`}>
+              <p className={`${E.titulo} text-xl font-semibold`}>Vamos ver seu cabelo pessoalmente</p>
+              <p className="mt-2 whitespace-pre-line text-sm">{a.resposta ?? "Precisamos ver pessoalmente antes de passar o valor."}</p>
+              <ol className={`mt-4 grid list-decimal gap-1.5 pl-5 text-left text-sm ${E.suave}`}>
+                {passosDaVisita().map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ol>
+            </div>
+          ) : (
           <div className={`${E.cartao} p-5`}>
             <p className={`text-sm ${E.suave}`}>Valor do serviço</p>
             <p className={`${E.titulo} text-3xl font-semibold`}>{a.valor !== null ? brl(a.valor) : "—"}</p>
@@ -136,8 +147,9 @@ export default function AvaliacaoPage() {
             {a.resposta && <p className="mt-3 whitespace-pre-line text-sm">“{a.resposta}”</p>}
             {a.validaAte && <p className={`mt-3 text-xs ${E.suave}`}>Esse valor vale até {new Date(a.validaAte).toLocaleDateString("pt-BR")}. O pagamento é feito no salão, no dia.</p>}
           </div>
+          )}
 
-          <h2 className={`${E.titulo} text-xl font-semibold`}>Quando fica bom para você?</h2>
+          <h2 className={`${E.titulo} text-xl font-semibold`}>{a.status === "Recusada" ? "Quando você pode passar aqui?" : "Quando fica bom para você?"}</h2>
           <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-2" role="radiogroup" aria-label="Dia">
             {dias.map((d, i) => (
               <button key={d} type="button" role="radio" aria-checked={dia === d} onClick={() => { setDia(d); setHora(null); }} className={`${dia === d ? E.chipAtivo : E.chip} w-[68px] py-2`}>
@@ -182,27 +194,18 @@ export default function AvaliacaoPage() {
           <p className="text-3xl" aria-hidden="true">
             ✅
           </p>
-          <p className={`${E.titulo} mt-2 text-xl font-semibold`}>Horário marcado!</p>
+          <p className={`${E.titulo} mt-2 text-xl font-semibold`}>{a.valor === null ? "Visita de avaliação marcada!" : "Horário marcado!"}</p>
           {a.agendadoPara && (
             <p className="mt-2">
               {new Date(a.agendadoPara).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })} às{" "}
               {new Date(a.agendadoPara).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}
             </p>
           )}
-          {a.valor !== null && <p className={`mt-1 text-sm ${E.suave}`}>Valor: {brl(a.valor)}, pago no salão.</p>}
-        </div>
-      )}
-
-      {a.status === "Recusada" && (
-        <div className={`${E.cartao} p-5 text-center`}>
-          <p className={`${E.titulo} text-xl font-semibold`}>Vamos ver seu cabelo pessoalmente</p>
-          <p className="mt-2 whitespace-pre-line text-sm">{a.resposta ?? "Precisamos ver pessoalmente antes de passar o valor."}</p>
-          <p className="mt-4 text-left text-sm font-semibold">Próximos passos</p>
-          <ol className={`mt-2 grid list-decimal gap-1.5 pl-5 text-left text-sm ${E.suave}`}>
-            {passosDaVisita(!!zap).map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ol>
+          {a.valor !== null ? (
+            <p className={`mt-1 text-sm ${E.suave}`}>Valor: {brl(a.valor)}, pago no salão.</p>
+          ) : (
+            <p className={`mt-1 text-sm ${E.suave}`}>Venha com o cabelo solto, seco e sem creme. Lá a gente passa o valor e marca o seu horário.</p>
+          )}
         </div>
       )}
 
@@ -215,7 +218,7 @@ export default function AvaliacaoPage() {
 
       {zap && (
         <a href={zap} target="_blank" rel="noopener noreferrer" className={`${E.botaoVerde} mt-6`}>
-          💬 {verPessoalmente ? "Combinar a visita no WhatsApp" : "Falar no WhatsApp"}
+          💬 {verPessoalmente ? "Prefere combinar pelo WhatsApp?" : "Falar no WhatsApp"}
         </a>
       )}
     </main>

@@ -7,17 +7,17 @@ import { criarLinkWhatsAppComTexto } from "../src/lib/whatsapp.ts";
 test("mensagem do WhatsApp diz o que fazer e leva o link", () => {
   const m = mensagemVerPessoalmente("Ana", "Escova e hidratação", null, "https://x/avaliacao/abc");
   assert.match(m, /Preciso ver pessoalmente/);
-  assert.match(m, /qual dia e horário/);
+  assert.match(m, /Escolha o melhor dia e horário/);
   assert.match(m, /cabelo solto/);
   assert.match(m, /\nhttps:\/\/x\/avaliacao\/abc\n/);
   assert.ok(m.endsWith("Te espero!")); // termina em texto, não no link
-  assert.match(mensagemVerPessoalmente("Ana", "Corte", "Tem química?", "l"), /Tem química\?\n\nMe responde/);
+  assert.match(mensagemVerPessoalmente("Ana", "Corte", "Tem química?", "l"), /Tem química\?\n\nEscolha/);
 });
 
-test("página da cliente mostra os passos, com ou sem WhatsApp do salão", () => {
-  assert.equal(passosDaVisita(true).length, 3);
-  assert.match(passosDaVisita(true)[0], /WhatsApp/);
-  assert.doesNotMatch(passosDaVisita(false)[0], /WhatsApp/);
+test("página da cliente mostra os passos e manda escolher o horário ali mesmo", () => {
+  const p = passosDaVisita();
+  assert.equal(p.length, 3);
+  assert.match(p[0], /Escolha abaixo o dia e o horário/);
   assert.match(textoParaCombinarVisita("Escova"), /Qual dia e horário/);
 });
 
