@@ -7,6 +7,8 @@ import { separarNomeEslogan } from "../../../../lib/modulos";
 import { E } from "../../_estilo";
 import { diaLongo, diaSemanaCurto, proximosDias } from "../../_dados";
 import { agendarAvaliacao, horariosDaAvaliacao, obterAvaliacao, type AvaliacaoPublica } from "../../_avaliacao";
+import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
+import { avisoDaVerificacao } from "../../../../lib/avisoDaAvaliacao";
 
 const horasEMinutos = (min: number) => (min % 60 === 0 ? `${min / 60} h` : min > 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
 
@@ -23,6 +25,8 @@ export default function AvaliacaoPage() {
   const [hora, setHora] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [erroAgendar, setErroAgendar] = useState<string | null>(null);
+  const [verificando, setVerificando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const carregar = useCallback(() => {
     obterAvaliacao(token)
@@ -37,6 +41,29 @@ export default function AvaliacaoPage() {
     setAcabouDeEnviar(new URLSearchParams(window.location.search).get("novo") === "1");
     carregar();
   }, [carregar]);
+
+  // Enquanto espera a resposta, confere sozinha a cada minuto (só com a tela à vista).
+  const esperando = a?.status === "AguardandoAvaliacao";
+  useEffect(() => {
+    if (!esperando) return;
+    return iniciarAtualizacao(carregar);
+  }, [esperando, carregar]);
+
+  async function verSeResponderam() {
+    if (verificando) return;
+    setVerificando(true);
+    setAviso(null);
+    try {
+      const x = await obterAvaliacao(token);
+      setA(x);
+      setErro(null);
+      setAviso(avisoDaVerificacao(x.status));
+    } catch {
+      setAviso("Não consegui conferir agora. Tente de novo daqui a pouco.");
+    } finally {
+      setVerificando(false);
+    }
+  }
 
   useEffect(() => {
     if (a?.status !== "Orcada") return;
@@ -86,9 +113,14 @@ export default function AvaliacaoPage() {
           </p>
           <p className={`${E.titulo} mt-2 text-xl font-semibold`}>{acabouDeEnviar ? "Recebemos suas fotos!" : "Suas fotos estão com a gente"}</p>
           <p className={`mt-2 text-sm ${E.suave}`}>A {loja} vai olhar e te responder com o valor. Guarde este link: é por aqui que você acompanha e escolhe o horário.</p>
-          <button type="button" onClick={carregar} className={`${E.botaoContorno} mt-4`}>
-            Ver se já responderam
+          <button type="button" onClick={verSeResponderam} disabled={verificando} className={`${E.botaoContorno} mt-4`}>
+            {verificando ? "Conferindo…" : "Ver se já responderam"}
           </button>
+          {aviso && (
+            <p role="status" className={`mt-3 text-sm ${E.suave}`}>
+              {aviso}
+            </p>
+          )}
         </div>
       )}
 

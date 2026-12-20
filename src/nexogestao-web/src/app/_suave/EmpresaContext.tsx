@@ -6,6 +6,7 @@ import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { definirEmpresaAtiva, escolherEmpresa } from "../../lib/empresaAtiva";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
+import { iniciarAtualizacao } from "../../lib/atualizarSozinho";
 
 export interface EmpresaAtual {
   id: number;
@@ -148,7 +149,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
     const base = `${API_URL}/api/empresas/${empresa.id}`;
     const m = empresa.modulos;
     let vivo = true;
-    (async () => {
+    const buscar = async () => {
       const [n, i, c, a] = await Promise.all([
         m.includes("Agenda") ? fetch(`${base}/notificacoes/nao-lidas`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
         m.includes("Interesses") ? fetch(`${base}/interesses?status=Novo`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
@@ -156,9 +157,13 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
         m.includes("Agenda") ? fetch(`${base}/avaliacoes/aguardando`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
       ]);
       if (vivo) setAvisos({ naoLidas: n?.quantidade ?? 0, interessesNovos: Array.isArray(i) ? i.length : 0, vencidas: c?.quantidadeVencidas ?? 0, avaliacoesNovas: a?.quantidade ?? 0 });
-    })();
+    };
+    buscar();
+    // Os números do menu (avisos, avaliações, interesses) se atualizam sozinhos a cada minuto.
+    const parar = iniciarAtualizacao(() => void buscar());
     return () => {
       vivo = false;
+      parar();
     };
   }, [empresa?.id]);
 
