@@ -31,6 +31,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
       { chave: "Agenda", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas" },
       { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
       { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
+      { chave: "Servicos", rotulo: "Cardápio", href: "/cardapio", icone: "📋" },
     ],
   },
   {
@@ -68,7 +69,9 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
   return (
     <nav aria-label="Menu principal" className="flex-1 overflow-y-auto px-3 pb-4">
       {GRUPOS.map((g) => {
-        const itens = g.itens.filter((i) => i.chave === null || (modulos.includes(i.chave) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas)));
+        // No salão, comidas e bebidas ficam na aba Cardápio: o item "Produtos" (estoque de loja) não aparece.
+        const ehSalao = empresa?.tipoNegocio === "Beleza";
+        const itens = g.itens.filter((i) => (i.chave === null || (modulos.includes(i.chave) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos"));
         if (itens.length === 0) return null;
         return (
           <div key={g.titulo}>

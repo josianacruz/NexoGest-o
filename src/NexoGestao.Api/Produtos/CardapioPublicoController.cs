@@ -29,6 +29,7 @@ public class CardapioPublicoController : ControllerBase
             .Select(e => new
             {
                 Existe = true,
+                Salao = e.TipoNegocio == TipoNegocio.Beleza,
                 TemConfiguracao = e.Modulos.Any(),
                 Agenda = e.Modulos.Any(m => m.Modulo == Modulo.Agenda && m.Habilitado),
                 Produtos = e.Modulos.Any(m => m.Modulo == Modulo.Produtos && m.Habilitado),
@@ -42,8 +43,12 @@ public class CardapioPublicoController : ControllerBase
             return Ok(Array.Empty<object>()); // sem geladeira: a página só não mostra a seção
 
         Context.EmpresaAtualId = empresaId;
-        var itens = await Context.Produtos.AsNoTracking()
-            .Where(p => p.Ativo && p.Estoque > 0)
+        // Salão: o cardápio é de comidas e bebidas e não controla estoque. Outros: só o que tem em estoque.
+        var consulta = Context.Produtos.AsNoTracking().Where(p => p.Ativo);
+        consulta = modulos.Salao
+            ? consulta.Where(p => CardapioDoSalao.Categorias.Contains(p.Categoria!))
+            : consulta.Where(p => p.Estoque > 0);
+        var itens = await consulta
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(100)
             .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl })
@@ -52,4 +57,12 @@ public class CardapioPublicoController : ControllerBase
         Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=300";
         return Ok(itens);
     }
+}
+
+public static class CardapioDoSalao
+{
+    public const string Comida = "Comida";
+    public const string Bebida = "Bebida";
+    // Aceita o plural e a primeira letra minúscula, que já existem em cadastros antigos.
+    public static readonly string[] Categorias = { "Comida", "Comidas", "comida", "comidas", "Bebida", "Bebidas", "bebida", "bebidas" };
 }

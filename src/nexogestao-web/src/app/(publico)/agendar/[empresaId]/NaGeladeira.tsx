@@ -27,8 +27,8 @@ export default function NaGeladeira({ empresaId }: { empresaId: number }) {
   }
 
   return (
-    <section aria-label="Na geladeira" className="mt-8">
-      <h2 className={`${E.titulo} mb-1 text-xl font-semibold`}>Na geladeira</h2>
+    <section aria-label="Cardápio" className="mt-8">
+      <h2 className={`${E.titulo} mb-1 text-xl font-semibold`}>Cardápio</h2>
       <p className={`mb-3 text-sm ${E.suave}`}>Para curtir enquanto é atendida. É só pedir lá no salão.</p>
       {[...grupos.entries()].map(([grupo, lista]) => (
         <div key={grupo} className="mb-4">
