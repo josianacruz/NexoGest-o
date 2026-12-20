@@ -88,6 +88,8 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
 // Monitor da administradora (tela Administração > Monitor): tempos e erros dos pedidos, guardados só na memória.
 builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
+// E-mail do "Esqueci minha senha" (SMTP; só envia com Email__Usuario e Email__Senha no Render).
+builder.Services.AddSingleton<NexoGestao.Api.Shared.IEnvioDeEmail, NexoGestao.Api.Shared.SmtpEnvioDeEmail>();
 // Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Dados enviados pelo Render no mês: só consulta se existirem Render__ApiKey e Render__ServicoId.

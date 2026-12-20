@@ -17,6 +17,8 @@ public record RegisterRequest(string Email, string Senha);
 public record LoginRequest(string Email, string Senha);
 public record RefreshRequest(string RefreshToken);
 public record LogoutRequest(string RefreshToken);
+public record EsqueciSenhaRequest(string Email);
+public record NovaSenhaRequest(string Codigo, string NovaSenha);
 
 [ApiController]
 [Route("api/auth")]
@@ -25,12 +27,14 @@ public class AuthController : ControllerBase
     private readonly UserManager<IdentityUser> _userManager;
     private readonly IConfiguration _configuration;
     private readonly AppDbContext _context;
+    private readonly IEnvioDeEmail? _email;
 
-    public AuthController(UserManager<IdentityUser> userManager, IConfiguration configuration, AppDbContext context)
+    public AuthController(UserManager<IdentityUser> userManager, IConfiguration configuration, AppDbContext context, IEnvioDeEmail? email = null)
     {
         _userManager = userManager;
         _configuration = configuration;
         _context = context;
+        _email = email;
     }
 
     [HttpPost("registrar")]
@@ -117,6 +121,85 @@ public class AuthController : ControllerBase
         }
 
         return Ok();
+    }
+
+    // "Esqueci minha senha": manda por e-mail um link para criar uma senha nova. A resposta é sempre a mesma, exista a
+    // conta ou não, para ninguém usar esta tela para descobrir quem tem cadastro. O link aponta só para os endereços
+    // do próprio site (lista de CORS), nunca para um endereço que venha no pedido.
+    public const string RespostaEsqueci = "Se esse e-mail tiver conta no NexoGestão, mandamos um link para criar uma senha nova. Confira a caixa de entrada e o spam. O link vale 30 minutos.";
+
+    [HttpPost("esqueci-senha")]
+    [EnableRateLimiting("autenticacao")]
+    public async Task<IActionResult> EsqueciSenha(EsqueciSenhaRequest request)
+    {
+        if (_email is null || !_email.Configurado)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { mensagem = "O envio de e-mail ainda não está ligado. Fale com o suporte do NexoGestão para trocar a senha." });
+
+        var email = request.Email?.Trim() ?? "";
+        var usuario = email.Length is > 3 and < 256 ? await _userManager.FindByEmailAsync(email) : null;
+        if (usuario?.Email is not null)
+        {
+            var codigo = LinkDeNovaSenha.Gerar(usuario.Id, usuario.SecurityStamp, _configuration["Jwt:Key"]!, DateTime.UtcNow);
+            var link = $"{EnderecoDoSite()}/nova-senha?codigo={Uri.EscapeDataString(codigo)}";
+            var para = usuario.Email;
+            var envio = _email;
+            // Em segundo plano: a resposta não pode demorar mais quando a conta existe.
+            _ = Task.Run(() => envio.EnviarAsync(
+                para,
+                "NexoGestão: criar uma senha nova",
+                $"Olá!\n\nPara criar uma senha nova no NexoGestão, abra este link (vale 30 minutos):\n{link}\n\nSe não foi você que pediu, ignore este e-mail. Sua senha continua a mesma.",
+                $"<p>Olá!</p><p>Para criar uma senha nova no NexoGestão, toque no botão abaixo. O link vale 30 minutos.</p><p><a href=\"{link}\" style=\"display:inline-block;padding:12px 20px;background:#7c3aed;color:#fff;border-radius:12px;text-decoration:none\">Criar senha nova</a></p><p>Se não foi você que pediu, ignore este e-mail. Sua senha continua a mesma.</p>"));
+        }
+
+        return Ok(new { mensagem = RespostaEsqueci });
+    }
+
+    [HttpPost("nova-senha")]
+    [EnableRateLimiting("autenticacao")]
+    public async Task<IActionResult> NovaSenha(NovaSenhaRequest request)
+    {
+        var usuarioId = await LinkDeNovaSenha.ValidarAsync(request.Codigo, _configuration["Jwt:Key"]!, DateTime.UtcNow, async id =>
+        {
+            var u = await _userManager.FindByIdAsync(id);
+            return u is null ? null : u.SecurityStamp ?? "";
+        });
+        if (usuarioId is null)
+            return BadRequest(new { mensagem = "Este link venceu ou já foi usado. Peça um novo em \"Esqueci minha senha\"." });
+
+        var usuario = (await _userManager.FindByIdAsync(usuarioId))!;
+        var novaSenha = request.NovaSenha ?? "";
+        foreach (var validador in _userManager.PasswordValidators)
+        {
+            var r = await validador.ValidateAsync(_userManager, usuario, novaSenha);
+            if (!r.Succeeded)
+                return BadRequest(new { mensagem = "A senha precisa ter 6 ou mais caracteres, com letra maiúscula, letra minúscula, número e um símbolo (ex.: ! @ #)." });
+        }
+
+        if (await _userManager.HasPasswordAsync(usuario))
+            await _userManager.RemovePasswordAsync(usuario);   // também troca o carimbo: o link deixa de valer
+        var resultado = await _userManager.AddPasswordAsync(usuario, novaSenha);
+        if (!resultado.Succeeded)
+            return BadRequest(new { mensagem = "Não consegui trocar a senha. Peça um link novo e tente de novo." });
+
+        // Encerra as sessões abertas dessa conta em todos os aparelhos.
+        var agora = DateTime.UtcNow;
+        foreach (var sessao in await _context.RefreshTokens.Where(r => r.UsuarioId == usuario.Id && r.RevogadoEm == null).ToListAsync())
+            sessao.RevogadoEm = agora;
+        await _context.SaveChangesAsync();
+
+        return Ok(new { mensagem = "Senha trocada. Agora é só entrar com a senha nova." });
+    }
+
+    // Endereço do site para o link do e-mail: Site__Url se existir; senão, o endereço de onde veio o pedido, se for um
+    // dos endereços do próprio site; senão, o principal.
+    private string EnderecoDoSite()
+    {
+        var configurado = _configuration["Site:Url"]?.Trim().TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(configurado))
+            return configurado;
+        var permitidas = OrigensPermitidas.Montar(_configuration["Cors:AllowedOrigins"]);
+        var origem = Request?.Headers.Origin.ToString().Trim().TrimEnd('/');
+        return !string.IsNullOrEmpty(origem) && permitidas.Contains(origem, StringComparer.OrdinalIgnoreCase) ? origem : OrigensPermitidas.Producao[0];
     }
 
     private static string HashDoToken(string token) =>
