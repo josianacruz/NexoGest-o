@@ -90,6 +90,14 @@ export function buscarPorCodigoOuNome<T extends ProdutoComCodigo>(produtos: T[],
   return { tipo: "nada" };
 }
 
+/** Outro produto que já usa esse código (o produto em edição não conta). Undefined quando o código está livre. */
+export function produtoComMesmoCodigo<T extends ProdutoComCodigo>(produtos: T[], codigo: string | null | undefined, ignorarId?: number | null): T | undefined {
+  return acharPorCodigo(
+    produtos.filter((p) => p.id !== ignorarId),
+    codigo ?? "",
+  );
+}
+
 export interface LinhaCarrinho {
   produtoId: number;
   nome: string;
