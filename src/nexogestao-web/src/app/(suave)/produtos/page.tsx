@@ -19,7 +19,7 @@ import LeitorDeCodigo from "../../_components/LeitorDeCodigo";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import StoryDoProduto from "../../_suave/StoryDoProduto";
 import { linkDoProduto } from "../../../lib/storyProduto";
-import { acharPorCodigo, erroDoCodigo, normalizarCodigo } from "../../../lib/codigoBarras";
+import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
 import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
@@ -218,6 +218,11 @@ export default function ProdutosPage() {
     else setCodigoNovo(codigo);
   }
 
+  // Código lido ou digitado que já é de outro produto: avisa na hora e não deixa salvar (a API também barra).
+  const donoDoCodigo = modalAberto
+    ? produtoComMesmoCodigo(produtos, form.codigoBarras, modalAberto === "editar" ? produtoEditando?.id : null)
+    : undefined;
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (salvando || !empresaId) return;
@@ -226,6 +231,10 @@ export default function ProdutosPage() {
     const codigoDigitado = normalizarCodigo(form.codigoBarras);
     if (codigoDigitado && erroDoCodigo(codigoDigitado)) {
       setErro(erroDoCodigo(codigoDigitado));
+      return;
+    }
+    if (donoDoCodigo) {
+      setErro(`Esse código já está no produto "${donoDoCodigo.nome}". Use outro código ou abra esse produto.`);
       return;
     }
 
@@ -674,6 +683,16 @@ export default function ProdutosPage() {
                   📷
                 </button>
               </div>
+              {donoDoCodigo && (
+                <div role="alert" className="flex flex-wrap items-center gap-x-2 rounded-2xl bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-400/20 dark:text-amber-100">
+                  <span className="flex-1">
+                    Esse código já está no produto <strong>{donoDoCodigo.nome}</strong>.
+                  </span>
+                  <button type="button" onClick={() => abrirEdicao(donoDoCodigo)} className="font-semibold underline">
+                    Abrir esse produto
+                  </button>
+                </div>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>
@@ -829,7 +848,7 @@ export default function ProdutosPage() {
               <button type="button" onClick={fecharModal} className="h-10 px-3 text-sm rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
                 Cancelar
               </button>
-              <button type="submit" disabled={salvando} className={botaoPrimario}>
+              <button type="submit" disabled={salvando || !!donoDoCodigo} className={botaoPrimario}>
                 {salvando ? "Salvando..." : "Salvar produto"}
               </button>
             </div>

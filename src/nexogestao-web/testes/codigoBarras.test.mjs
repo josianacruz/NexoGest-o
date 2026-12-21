@@ -116,3 +116,16 @@ test("nome digitado no campo do código acha o produto pelo nome, e não vira c�
   assert.equal(pareceCodigo("JESUS"), false);
   assert.equal(pareceCodigo("12"), false);
 });
+
+test("código que já é de outro produto é apontado; o próprio produto em edição não conta", async () => {
+  const { produtoComMesmoCodigo } = await import("../src/lib/codigoBarras.ts");
+  const produtos = [
+    { id: 1, nome: "Jesus", preco: 15, codigoBarras: "7894900011517" },
+    { id: 2, nome: "Folha", preco: 2 },
+  ];
+  assert.equal(produtoComMesmoCodigo(produtos, " 7894900011517 ", null)?.nome, "Jesus"); // digitado com espaço
+  assert.equal(produtoComMesmoCodigo(produtos, "7894900011517", 1), undefined); // editando o próprio Jesus
+  assert.equal(produtoComMesmoCodigo(produtos, "7894900011517", 2)?.nome, "Jesus"); // Folha tentando pegar o código
+  assert.equal(produtoComMesmoCodigo(produtos, "", null), undefined);
+  assert.equal(produtoComMesmoCodigo(produtos, undefined, null), undefined);
+});
