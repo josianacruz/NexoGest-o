@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { definirEmpresaAtiva } from "../../lib/empresaAtiva";
 import { TIPOS_DE_NEGOCIO } from "../../lib/tiposDeNegocio";
+import { perfilDoParametro } from "../../lib/landing";
 import { salvarSessao } from "../../lib/auth";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
@@ -30,9 +31,30 @@ const ERROS_SENHA: Record<string, string> = {
   DuplicateUserName: "Já existe uma conta com esse e-mail. Tente entrar em vez de criar outra.",
 };
 
+// Quem chega da página inicial pelo botão de um tipo de negócio (/cadastro?tipo=salao) já encontra o tipo escolhido.
+function tipoDoEndereco(valor: string | null): number | null {
+  const perfil = perfilDoParametro(valor);
+  return TIPOS_DE_NEGOCIO.find((t) => t.perfil === perfil)?.tipoNegocio ?? null;
+}
+
 export default function CadastroPage() {
+  // useSearchParams precisa de Suspense para a página continuar pronta de antemão (carrega rápido). Enquanto o
+  // navegador não lê o endereço, aparece o mesmo formulário sem tipo escolhido.
+  return (
+    <Suspense fallback={<FormularioDeCadastro tipoInicial={null} />}>
+      <CadastroComTipoDoEndereco />
+    </Suspense>
+  );
+}
+
+function CadastroComTipoDoEndereco() {
+  const parametros = useSearchParams();
+  return <FormularioDeCadastro tipoInicial={tipoDoEndereco(parametros.get("tipo"))} />;
+}
+
+function FormularioDeCadastro({ tipoInicial }: { tipoInicial: number | null }) {
   const [nomeNegocio, setNomeNegocio] = useState("");
-  const [tipo, setTipo] = useState<number | null>(null);
+  const [tipo, setTipo] = useState<number | null>(tipoInicial);
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
