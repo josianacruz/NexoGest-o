@@ -272,3 +272,18 @@ export function ladoDaFotoNoStory(d: { nome: string; descricao?: string; ofertas
   if (d.ofertas > 0) lado -= d.ofertas > 2 ? 84 : 44;
   return Math.max(160, lado);
 }
+
+// ---------- Página do link (quando a cliente toca no link do Story) ----------
+
+// Mensagem que já vai escrita quando a cliente toca em "Quero o meu pelo WhatsApp", com a opção que ela escolheu.
+export function mensagemDeInteresse(nome: string, opcao: { quantidade: number; preco: number }): string {
+  const item = nome.trim();
+  const qual = opcao.quantidade > 1 ? `${opcao.quantidade} ${item} por ${precoBr(opcao.preco)}` : `o ${item} (${precoBr(opcao.preco)})`;
+  return `Oi! Vi no seu Story e quero ${qual}. Ainda tem?`;
+}
+
+// Opções que a cliente escolhe na página do link: 1 unidade pelo preço normal e cada oferta ("2 por R$ 25").
+export function opcoesDeCompra(preco: number, faixas?: { quantidade: number; preco: number }[] | null) {
+  const extras = (faixas ?? []).filter((f) => f.quantidade >= 2 && f.preco > 0).sort((a, b) => a.quantidade - b.quantidade);
+  return [{ quantidade: 1, preco }, ...extras];
+}

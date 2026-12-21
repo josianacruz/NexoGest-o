@@ -86,7 +86,7 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
     >
       {d.foto ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={d.foto} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img src={d.foto} alt="" data-foto-desenhada data-raio={story ? 26 : 18} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       ) : (
         <span style={{ fontSize: story ? 90 : 56 }}>{d.ehCombo ? "🎁" : "🛍️"}</span>
       )}

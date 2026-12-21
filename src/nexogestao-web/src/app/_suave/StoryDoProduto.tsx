@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../lib/exportarArte";
+import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem, salvarImagem } from "../../lib/exportarArte";
 import { familiaCorpo, familiaTitulo, fonteCorpo, fonteTitulo } from "../../lib/chic";
 import {
   FRASE_DO_STORY,
@@ -86,7 +86,7 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
       >
         {d.foto ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={d.foto} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={d.foto} alt="" data-foto-desenhada data-raio={29} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           <span style={{ fontSize: 84 }}>💎</span>
         )}
@@ -213,7 +213,7 @@ export default function StoryDoProduto({
     const espera = setTimeout(async () => {
       if (!arteRef.current) return;
       try {
-        const blob = await artePng(arteRef.current, 1080);
+        const blob = await artePng(arteRef.current, 1080, "jpeg");
         if (vivo) setImagem(blob);
       } catch {
         /* gera de novo no toque */
@@ -228,7 +228,7 @@ export default function StoryDoProduto({
   async function pegarImagem() {
     if (imagem) return imagem;
     if (!arteRef.current) throw new Error("Não consegui gerar a imagem.");
-    const blob = await artePng(arteRef.current, 1080);
+    const blob = await artePng(arteRef.current, 1080, "jpeg");
     setImagem(blob);
     return blob;
   }
@@ -275,9 +275,11 @@ export default function StoryDoProduto({
     setAviso(null);
     setGerando(true);
     try {
-      baixarPng(await pegarImagem(), nomeArquivo);
-      setAviso("Imagem baixada.");
+      // No iPhone abre a lista de compartilhar: é lá que aparece "Salvar Imagem" (vai direto para as Fotos).
+      const abriuLista = await salvarImagem(await pegarImagem(), nomeArquivo);
+      setAviso(abriuLista ? "Se ainda não salvou, toque em Salvar Imagem para guardar nas suas fotos." : "Imagem baixada.");
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       setErro(e instanceof Error ? e.message : "Não consegui gerar a imagem.");
     } finally {
       setGerando(false);

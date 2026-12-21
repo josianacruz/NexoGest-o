@@ -1,5 +1,6 @@
 import { baixarBlob } from "./pdfCardapio";
 import { ehMotorSafari } from "./navegador";
+import { caixaNaImagem, recorteCover } from "./desenhoDeFoto";
 
 // Converte uma arte (elemento da tela) em PNG na largura exata pedida — ex.: Story 360x640 na tela vira 1080x1920.
 // A conta é feita pelo "pixelRatio": largura final ÷ largura do elemento. Tudo acontece no navegador (nada vai ao servidor).
@@ -90,8 +91,30 @@ function esperarFoto(img: HTMLImageElement): Promise<void> {
   });
 }
 
-export async function artePng(no: HTMLElement, larguraFinal: number): Promise<Blob> {
-  const { toBlob } = await import("html-to-image");
+// Fotos marcadas com data-foto-desenhada (Story e promoção de produto) NÃO passam pela biblioteca de imagem:
+// o Safari do iPhone muitas vezes entrega a arte sem a foto quando ela vai por dentro do desenho. Então a arte é
+// gerada sem a foto e a foto é pintada por cima, direto no quadro final, no lugar exato e com os cantos arredondados.
+function pintarFoto(ctx: CanvasRenderingContext2D, img: HTMLImageElement, no: HTMLElement, razao: number) {
+  const caixa = caixaNaImagem(no.getBoundingClientRect(), img.getBoundingClientRect(), no.offsetWidth, razao);
+  const raio = (Number(img.dataset.raio) || 0) * razao;
+  const { sx, sy, sw, sh } = recorteCover(img.naturalWidth, img.naturalHeight, caixa.w, caixa.h);
+  ctx.save();
+  ctx.beginPath();
+  if (raio > 0 && typeof ctx.roundRect === "function") ctx.roundRect(caixa.x, caixa.y, caixa.w, caixa.h, raio);
+  else ctx.rect(caixa.x, caixa.y, caixa.w, caixa.h);
+  ctx.clip();
+  ctx.drawImage(img, sx, sy, sw, sh, caixa.x, caixa.y, caixa.w, caixa.h);
+  ctx.restore();
+}
+
+function quadroParaBlob(quadro: HTMLCanvasElement, tipo: string): Promise<Blob | null> {
+  return new Promise((ok) => quadro.toBlob((b) => ok(b), tipo, 0.9));
+}
+
+// "jpeg" deixa o arquivo bem menor (uns 300 KB em vez de quase 2 MB) e é o que o Story e o Status usam.
+export async function artePng(no: HTMLElement, larguraFinal: number, formato: "png" | "jpeg" = "png"): Promise<Blob> {
+  const { toCanvas } = await import("html-to-image");
+  const tipo = formato === "jpeg" ? "image/jpeg" : "image/png";
   const razao = larguraFinal / no.offsetWidth;
   // Aguarda as fontes do site carregarem antes de "fotografar", senão a arte sai com a letra padrão.
   if (document.fonts?.ready) await document.fonts.ready;
@@ -100,22 +123,51 @@ export async function artePng(no: HTMLElement, larguraFinal: number): Promise<Bl
   const fotos = Array.from(no.querySelectorAll("img"));
   await Promise.all(fotos.map(esperarFoto));
   const opcoes = { ...(fontEmbedCSS ? { fontEmbedCSS } : {}), backgroundColor: "#FAF7F4" };
-  // iPhone/Safari: as primeiras imagens geradas saem sem as fotos (o Safari ainda não "pintou" a foto por dentro).
-  // Gera duas vezes pequeno, só para aquecer, e a terceira, que sai completa, é a que vale.
-  if (fotos.length && typeof navigator !== "undefined" && ehMotorSafari(navigator.userAgent)) {
-    for (let i = 0; i < 2; i++) await toBlob(no, { ...opcoes, pixelRatio: 1 }).catch(() => null);
+  const pintadas = fotos.filter((f) => f.hasAttribute("data-foto-desenhada") && f.naturalWidth > 0);
+  const outras = fotos.filter((f) => !pintadas.includes(f));
+
+  // iPhone/Safari: as fotos que vão por dentro do desenho às vezes saem em branco nas primeiras vezes. Aquece antes.
+  const aquecer = async () => {
+    if (outras.length && typeof navigator !== "undefined" && ehMotorSafari(navigator.userAgent)) {
+      for (let i = 0; i < 2; i++) await toCanvas(no, { ...opcoes, pixelRatio: 1 }).catch(() => null);
+    }
+  };
+
+  if (pintadas.length) {
+    try {
+      await aquecer();
+      const quadro = await toCanvas(no, {
+        ...opcoes,
+        pixelRatio: razao,
+        filter: (n: HTMLElement) => !(n instanceof HTMLImageElement && pintadas.includes(n)),
+      });
+      const ctx = quadro.getContext("2d");
+      if (ctx) {
+        for (const img of pintadas) pintarFoto(ctx, img, no, razao);
+        const blob = await quadroParaBlob(quadro, tipo);
+        if (blob) return blob;
+      }
+    } catch {
+      /* foto de outro endereço que o navegador não deixa pintar: cai no jeito de antes */
+    }
   }
-  const blob = await toBlob(no, { ...opcoes, pixelRatio: razao });
+
+  await aquecer();
+  const quadro = await toCanvas(no, { ...opcoes, pixelRatio: razao });
+  const blob = await quadroParaBlob(quadro, tipo);
   if (!blob) throw new Error("Não consegui gerar a imagem. Tente de novo.");
   return blob;
 }
 
-export const baixarPng = (blob: Blob, nome: string) => baixarBlob(blob, nome.endsWith(".png") ? nome : `${nome}.png`);
+const extensao = (blob: Blob) => (blob.type === "image/jpeg" ? "jpg" : "png");
+const comExtensao = (nome: string, blob: Blob) => `${nome.replace(/\.(png|jpe?g)$/i, "")}.${extensao(blob)}`;
+
+export const baixarPng = (blob: Blob, nome: string) => baixarBlob(blob, comExtensao(nome, blob));
 
 // Em celulares com compartilhamento nativo, abre a lista de apps (Instagram, WhatsApp…) com a imagem pronta.
 export function podeCompartilharImagem(blob: Blob, nome: string) {
   try {
-    const arquivo = new File([blob], nome, { type: "image/png" });
+    const arquivo = new File([blob], comExtensao(nome, blob), { type: blob.type || "image/png" });
     return typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [arquivo] });
   } catch {
     return false;
@@ -123,6 +175,19 @@ export function podeCompartilharImagem(blob: Blob, nome: string) {
 }
 
 export async function compartilharImagem(blob: Blob, nome: string, texto?: string) {
-  const arquivo = new File([blob], nome.endsWith(".png") ? nome : `${nome}.png`, { type: "image/png" });
-  await navigator.share({ files: [arquivo], text: texto });
+  const arquivo = new File([blob], comExtensao(nome, blob), { type: blob.type || "image/png" });
+  await navigator.share({ files: [arquivo], ...(texto ? { text: texto } : {}) });
+}
+
+// "Baixar imagem": no iPhone/iPad, baixar abre uma tela de arquivo em vez de ir para as Fotos. Lá, o caminho certo é a
+// lista de compartilhar só com a imagem, onde aparece "Salvar Imagem". Nos outros aparelhos, baixa o arquivo.
+// Devolve true quando abriu a lista (a pessoa escolhe "Salvar Imagem").
+export async function salvarImagem(blob: Blob, nome: string): Promise<boolean> {
+  const ehIphone = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (ehIphone && podeCompartilharImagem(blob, nome)) {
+    await compartilharImagem(blob, nome);
+    return true;
+  }
+  baixarPng(blob, nome);
+  return false;
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../../../lib/exportarArte";
+import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem, salvarImagem } from "../../../../lib/exportarArte";
 import { lerPreco, rotaDaPromocao } from "../../../../lib/promocao";
 import { precoSeparado, resumoDoCombo, type FaixaPreco, type ItemDoCombo } from "../../../../lib/combos";
 import {
@@ -142,7 +142,7 @@ export default function CriarPromocaoPage() {
     const espera = setTimeout(async () => {
       if (!arteRef.current) return;
       try {
-        const blob = await artePng(arteRef.current, 1080);
+        const blob = await artePng(arteRef.current, 1080, "jpeg");
         if (vivo) setImagem(blob);
       } catch {
         /* gera de novo no toque */
@@ -157,7 +157,7 @@ export default function CriarPromocaoPage() {
   async function pegarImagem() {
     if (imagem) return imagem;
     if (!arteRef.current) throw new Error("Não consegui gerar a imagem.");
-    const blob = await artePng(arteRef.current, 1080);
+    const blob = await artePng(arteRef.current, 1080, "jpeg");
     setImagem(blob);
     return blob;
   }
@@ -200,9 +200,11 @@ export default function CriarPromocaoPage() {
     setAviso(null);
     setGerando(true);
     try {
-      baixarPng(await pegarImagem(), nomeArquivo);
-      setAviso("Imagem baixada.");
+      // No iPhone abre a lista de compartilhar: é lá que aparece "Salvar Imagem" (vai direto para as Fotos).
+      const abriuLista = await salvarImagem(await pegarImagem(), nomeArquivo);
+      setAviso(abriuLista ? "Se ainda não salvou, toque em Salvar Imagem para guardar nas suas fotos." : "Imagem baixada.");
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       setErro(e instanceof Error ? e.message : "Não consegui gerar a imagem.");
     } finally {
       setGerando(false);

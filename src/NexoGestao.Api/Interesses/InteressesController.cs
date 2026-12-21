@@ -50,6 +50,7 @@ public class InteressesController : TenantControllerBase
                 i.ProdutoId,
                 i.ProdutoNome,
                 i.ProdutoPreco,
+                i.Quantidade,
                 ProdutoFotoUrl = i.Produto.FotoUrl,
                 Status = i.Status.ToString(),
                 i.VendaId,
@@ -125,7 +126,7 @@ public class InteressesController : TenantControllerBase
         var criarVendaRequest = new CriarVendaRequest(
             interesse.ClienteId,
             request.FormaPagamento,
-            new List<ItemVendaRequest> { new(interesse.ProdutoId, 1) },
+            new List<ItemVendaRequest> { new(interesse.ProdutoId, Math.Max(1, interesse.Quantidade)) },
             request.ValorRecebido,
             request.Parcelas,
             request.DataVencimento,
