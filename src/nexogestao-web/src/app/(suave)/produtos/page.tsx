@@ -39,6 +39,7 @@ interface Produto {
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
   mostrarItensCombo?: boolean;
+  frase?: string | null; // frase curta embaixo do nome no Story e no link
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -54,7 +55,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
@@ -197,6 +198,7 @@ export default function ProdutosPage() {
       estoqueMinimo: String(p.estoqueMinimo),
       fotoUrl: p.fotoUrl ?? "",
       codigoBarras: p.codigoBarras ?? "",
+      frase: p.frase ?? "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
@@ -275,6 +277,8 @@ export default function ProdutosPage() {
           estoque: combo.ligado ? 0 : Number(form.estoque),
           estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
           fotoUrl: form.fotoUrl || null,
+          // Frase embaixo do nome: texto vazio apaga; rascunho antigo sem o campo não manda nada.
+          frase: form.frase === undefined ? undefined : form.frase.trim(),
           // Lista com itens = combo; lista vazia = produto comum (desfaz um combo que existia).
           itensCombo: combo.ligado ? itensDoCombo : editando && produtoEditando?.ehCombo ? [] : undefined,
           // Texto vazio apaga o código; rascunho antigo sem o campo não manda nada e a API mantém o que tinha.
@@ -549,6 +553,18 @@ export default function ProdutosPage() {
                 autoFocus
                 className={inputStyle}
               />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
+              <input
+                id="produto-frase"
+                value={form.frase ?? ""}
+                onChange={(e) => setForm({ ...form, frase: e.target.value })}
+                maxLength={100}
+                placeholder="Ex.: Uma mensagem especial para quem você ama"
+                className={inputStyle}
+              />
+              <span className="text-xs text-black/60 dark:text-white/55">Aparece no Story e na página do link, embaixo do nome.</span>
             </div>
             <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
               <label className="flex items-center gap-2 text-sm font-semibold">
@@ -862,7 +878,7 @@ export default function ProdutosPage() {
             nome={storyProduto.nome}
             preco={storyProduto.preco}
             faixas={storyProduto.faixasPreco ?? []}
-            detalhe={storyProduto.ehCombo && storyProduto.mostrarItensCombo !== false ? resumoDoCombo(storyProduto.itensCombo) : undefined}
+            detalhe={storyProduto.frase?.trim() || (storyProduto.ehCombo && storyProduto.mostrarItensCombo !== false ? resumoDoCombo(storyProduto.itensCombo) : undefined)}
             foto={storyFoto}
             link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
             preparandoLink={storyPreparandoLink}

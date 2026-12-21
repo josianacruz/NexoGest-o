@@ -8,10 +8,10 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null);
 // ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
 // CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null);
 // FaixasPreco na edição: null mantém, lista vazia apaga.
 // Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
@@ -80,6 +80,7 @@ public class ProdutosController : TenantControllerBase
             EhCombo = itensCombo is not null,
             FaixasPrecoJson = faixasJson,
             MostrarItensCombo = request.MostrarItensCombo ?? true,
+            Frase = FraseDoProduto.Limpar(request.Frase),
             ItensCombo = itensCombo ?? new(),
             AtributosJson = atributosJson,
             CodigoBarras = codigo,
@@ -103,7 +104,7 @@ public class ProdutosController : TenantControllerBase
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase,
             })
             .ToListAsync();
 
@@ -134,6 +135,7 @@ public class ProdutosController : TenantControllerBase
                 ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade }),
                 FaixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),
                 p.MostrarItensCombo,
+                p.Frase,
             };
         }));
     }
@@ -202,6 +204,9 @@ public class ProdutosController : TenantControllerBase
             produto.FaixasPrecoJson = faixasJson;
         if (request.MostrarItensCombo is { } mostrar)
             produto.MostrarItensCombo = mostrar;
+        // Frase: só muda quando a tela manda (texto vazio apaga).
+        if (request.Frase is not null)
+            produto.Frase = FraseDoProduto.Limpar(request.Frase);
         if (novosItensCombo is not null)
         {
             // Troca a lista inteira: o que a tela mandou é o combo como ele fica.

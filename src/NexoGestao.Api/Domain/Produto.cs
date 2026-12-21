@@ -22,6 +22,8 @@ public class Produto
     public string? LinkStoryToken { get; set; }
     public bool LinkStoryAtivo { get; set; } = true;
     public string? FotoUrl { get; set; }
+    // Frase curta que aparece embaixo do nome no Story e na página do link (ex.: "Uma mensagem especial para quem você ama").
+    public string? Frase { get; set; }
 
     // Combo (promoção com preço fechado): vende pelo próprio Preco, mas quem perde estoque são os itens de dentro.
     // O Estoque do combo em si não é usado (fica 0); o disponível vem dos itens (ver Produtos/Combos.cs).

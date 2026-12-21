@@ -233,6 +233,37 @@ public class NichosSemMisturaTests
         Assert.Equal(15m, interesse.ProdutoPreco); // 2 por R$ 15, não 2 x R$ 8
     }
 
+    [Fact]
+    public async Task Link_de_interesse_mostra_a_frase_e_esconde_os_itens_quando_a_dona_escolhe()
+    {
+        var db = await ProdutoComLink("Loja");
+        var jesus = new Produto { EmpresaId = 1, Nome = "Jesus", Preco = 10, Estoque = 5, Ativo = true };
+        db.Produtos.Add(jesus);
+        await db.SaveChangesAsync();
+        var combo = new Produto
+        {
+            EmpresaId = 1, Nome = "Mini Jesus", Preco = 15, Ativo = true, EhCombo = true, MostrarItensCombo = false,
+            LinkStoryToken = "mini1", LinkStoryAtivo = true, Frase = "Na embalagem, com uma mensagem especial",
+        };
+        db.Produtos.Add(combo);
+        await db.SaveChangesAsync();
+        db.ItensCombo.Add(new ItemCombo { EmpresaId = 1, ComboId = combo.Id, ProdutoId = jesus.Id, Quantidade = 1 });
+        await db.SaveChangesAsync();
+
+        var r = Assert.IsType<OkObjectResult>(await new InteressePublicoController(db).Obter("mini1"));
+        var raiz = JsonDocument.Parse(JsonSerializer.Serialize(r.Value)).RootElement;
+        Assert.Equal("Na embalagem, com uma mensagem especial", raiz.GetProperty("frase").GetString());
+        Assert.Equal(JsonValueKind.Null, raiz.GetProperty("itensDoCombo").ValueKind);
+    }
+
+    [Fact]
+    public void Frase_do_produto_tira_espacos_e_vazio_vira_sem_frase()
+    {
+        Assert.Null(FraseDoProduto.Limpar("   "));
+        Assert.Equal("Oi", FraseDoProduto.Limpar("  Oi "));
+        Assert.Equal(FraseDoProduto.Maximo, FraseDoProduto.Limpar(new string('a', 300))!.Length);
+    }
+
     // ---------- "Na geladeira" (cardápio público do salão) ----------
 
     private static CardapioPublicoController Cardapio(AppDbContext db) => new(db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
