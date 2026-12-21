@@ -114,9 +114,15 @@ test("cada tela mostrada em 'Veja por dentro' existe nos tipos de negócio que e
   assert.deepEqual(TELAS_DO_SISTEMA.find((t) => t.chave === "comandas").perfis, ["Alimentacao"]);
 });
 
-test("as telas de exemplo não usam roxo forte na página", () => {
+test("a página usa as cores do sistema por dentro, sem fundo roxo forte", () => {
   const pagina = readFileSync(new URL("../src/app/_landing/LandingPage.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(pagina, /violet-(5|6|7|8|9)00/);
+  const estilos = readFileSync(new URL("../src/app/_landing/estilos.ts", import.meta.url), "utf8");
+  // Botões e cartões vêm dos mesmos tokens das telas de dentro (tema Claro).
+  assert.match(estilos, /from "\.\.\/_suave\/tokens"/);
+  assert.match(estilos, /SUAVE\.botaoPrimario/);
+  // Lilás só em tons claros de fundo; nada de roxo forte nem verde no lugar do lilás.
+  assert.doesNotMatch(pagina, /bg-violet-(5|6|7|8|9)00/);
+  assert.doesNotMatch(pagina, /emerald/);
 });
 
 test("o endereço do cadastro já leva o tipo escolhido", () => {
