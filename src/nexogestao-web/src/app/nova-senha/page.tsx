@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
+import { API_URL, FalhaDeRede, apiFetch } from "../../lib/api";
 import { codigoDoEndereco, oQueFaltaNaSenha } from "../../lib/senha";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
@@ -38,12 +38,12 @@ export default function NovaSenhaPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ codigo, novaSenha: senha }),
-      });
+      }, { timeoutMs: 90_000 }); // o servidor grátis pode levar cerca de 1 minuto para acordar
       const d = await res.json().catch(() => null);
       if (res.ok) setPronto(d?.mensagem ?? "Senha trocada.");
       else setErro(d?.mensagem ?? "Não foi possível trocar a senha.");
     } catch (err) {
-      setErro(textoDoErro(err, "Não foi possível trocar a senha. Tente de novo."));
+      setErro(err instanceof FalhaDeRede ? "O servidor estava dormindo e não respondeu a tempo. Espere 1 minuto e tente de novo." : "Não foi possível trocar a senha. Tente de novo.");
     } finally {
       setSalvando(false);
     }

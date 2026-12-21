@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
+import { API_URL, FalhaDeRede, apiFetch } from "../../lib/api";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
@@ -25,12 +25,12 @@ export default function EsqueciSenhaPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
-      });
+      }, { timeoutMs: 90_000 }); // o servidor grátis pode levar cerca de 1 minuto para acordar
       const d = await res.json().catch(() => null);
       if (res.ok) setAviso(d?.mensagem ?? "Se esse e-mail tiver conta, mandamos um link.");
       else setErro(d?.mensagem ?? "Não foi possível enviar agora. Tente de novo em alguns minutos.");
     } catch (err) {
-      setErro(textoDoErro(err, "Não foi possível enviar agora. Tente de novo."));
+      setErro(err instanceof FalhaDeRede ? "O servidor estava dormindo e não respondeu a tempo. Espere 1 minuto e tente de novo." : "Não foi possível enviar. Tente de novo.");
     } finally {
       setEnviando(false);
     }
