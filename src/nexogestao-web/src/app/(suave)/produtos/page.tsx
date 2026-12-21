@@ -347,7 +347,7 @@ export default function ProdutosPage() {
         <PageHeader
           titulo="Produtos"
           acao={
-            <button onClick={abrirNovo} className={botaoPrimario}>
+            <button data-ajuda="produto-novo" onClick={abrirNovo} className={botaoPrimario}>
               + Novo produto
             </button>
           }

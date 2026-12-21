@@ -232,7 +232,7 @@ export function BotaoTutorial() {
   const { abrir, aberto } = useTour();
   return (
     <button type="button" onClick={abrir} disabled={aberto} aria-label="Ver o tutorial" className={`${SUAVE.botaoSecundario} min-h-11 !gap-1.5 !px-3 !py-2`}>
-      <span aria-hidden="true">❓</span>
+      <span aria-hidden="true">🎓</span>
       <span className="hidden min-[400px]:inline">Tutorial</span>
     </button>
   );
