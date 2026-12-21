@@ -8,6 +8,8 @@ public class Venda
     public int? ClienteId { get; set; }
     public Cliente? Cliente { get; set; }
     public decimal Total { get; set; }
+    // Desconto dado na hora (preço combinado num item e/ou desconto no total). Total já vem com ele descontado.
+    public decimal Desconto { get; set; }
     public string FormaPagamento { get; set; } = string.Empty;
     public decimal? ValorRecebido { get; set; }
     public decimal? Troco { get; set; }

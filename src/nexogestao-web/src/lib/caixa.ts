@@ -16,6 +16,8 @@ export interface ResumoDoCaixa {
   dinheiroEsperado: number;
   totalEntradas: number;
   totalSaidas: number;
+  // Descontos dados nas vendas do caixa (versão antiga da API não manda).
+  descontos?: number;
 }
 
 export interface MovimentoDoCaixa {

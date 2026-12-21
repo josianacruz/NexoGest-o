@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
@@ -17,7 +17,9 @@ public sealed record ResumoDoCaixa(
     decimal Sangrias,
     decimal DinheiroEsperado,
     decimal TotalEntradas,
-    decimal TotalSaidas);
+    decimal TotalSaidas,
+    // Descontos dados nas vendas deste caixa (preço combinado e desconto no total).
+    decimal Descontos = 0);
 
 // Regras do caixa num lugar só: qual está aberto, se a venda pode passar e as contas do resumo.
 public static class CaixaUtil
@@ -56,7 +58,7 @@ public static class CaixaUtil
     {
         var vendas = await context.Vendas.IgnoreQueryFilters()
             .Where(v => v.EmpresaId == caixa.EmpresaId && v.CaixaId == caixa.Id)
-            .Select(v => new { v.Id, v.Total })
+            .Select(v => new { v.Id, v.Total, v.Desconto })
             .ToListAsync();
         var pagamentos = await context.Pagamentos.IgnoreQueryFilters()
             .Where(p => p.EmpresaId == caixa.EmpresaId && p.CaixaId == caixa.Id)
@@ -93,6 +95,7 @@ public static class CaixaUtil
             Sangrias: sangrias,
             DinheiroEsperado: caixa.ValorAbertura + dinheiro + suprimentos - sangrias,
             TotalEntradas: recebido + suprimentos,
-            TotalSaidas: sangrias);
+            TotalSaidas: sangrias,
+            Descontos: vendas.Sum(v => v.Desconto));
     }
 }

@@ -1827,6 +1827,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<DateTime>("Data")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("Desconto")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 
