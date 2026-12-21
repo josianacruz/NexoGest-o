@@ -56,13 +56,13 @@ export default function LandingPage() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-10 sm:px-6 sm:pt-16 lg:grid-cols-[1.1fr_1fr]">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-violet-800 ring-1 ring-violet-200 dark:bg-slate-800 dark:text-violet-200 dark:ring-violet-300/20">
-              Para salões, lanchonetes, lojas e autônomos
+              Para lanchonetes, lojas, salões, autônomos e outros negócios
             </span>
             <h1 className="mt-5 text-[2.1rem] font-bold leading-[1.1] tracking-tight sm:text-5xl">
               Vendas, agenda, clientes e divulgação <span className="text-violet-700 dark:text-violet-300">num lugar só, no celular</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg text-slate-600 dark:text-slate-300">
-              Seus clientes marcam horário pelo celular. Você anota as vendas, cobra quem deve e divulga no WhatsApp.
+              Seus clientes marcam horário ou fazem pedidos pelo celular. Você anota as vendas, cobra quem deve e divulga no WhatsApp.
               Tudo com poucos toques.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

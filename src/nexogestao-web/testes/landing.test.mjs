@@ -15,10 +15,10 @@ const PERFIS = {
 
 const titulosDo = (perfil) => NICHOS_DA_LANDING.find((n) => n.perfil === perfil).recursos.map((r) => r.titulo);
 
-test("os quatro tipos do cadastro aparecem, com o salão primeiro", () => {
+test("os quatro tipos do cadastro aparecem em ordem alfabética, sem destaque para nenhum", () => {
   assert.deepEqual(
     NICHOS_DA_LANDING.map((n) => n.perfil),
-    ["Salao", "Alimentacao", "Loja", "ServicosGerais"]
+    ["Alimentacao", "Loja", "Salao", "ServicosGerais"]
   );
 });
 
@@ -92,6 +92,9 @@ test("a página apresenta todos os tipos com o mesmo peso, sem virar página só
   assert.ok((pagina.match(/sal[aã]o|sal[õo]es/gi) ?? []).length <= 1, "salão aparece demais na página");
   // A seção "Para quem é" mostra os quatro tipos lado a lado, lendo da mesma lista.
   assert.match(pagina, /NICHOS_DA_LANDING\.map/);
+  // As abas abrem no primeiro tipo da lista, e não no salão.
+  const seletor = readFileSync(new URL("../src/app/_landing/SeletorDeNicho.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(seletor, /useState<PerfilDaLanding>\("Salao"\)/);
 });
 
 test("o endereço do cadastro já leva o tipo escolhido", () => {

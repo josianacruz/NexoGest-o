@@ -7,7 +7,8 @@ import { NICHOS_DA_LANDING, linkDeCadastro, type PerfilDaLanding } from "../../l
 
 // Abas com os tipos de negócio: cada uma mostra o que aquele tipo recebe ao criar a conta.
 export default function SeletorDeNicho() {
-  const [perfil, setPerfil] = useState<PerfilDaLanding>("Salao");
+  // Abre no primeiro tipo da lista (em ordem alfabética), sem dar destaque a nenhum ramo.
+  const [perfil, setPerfil] = useState<PerfilDaLanding>(NICHOS_DA_LANDING[0].perfil);
   const nicho = NICHOS_DA_LANDING.find((n) => n.perfil === perfil) ?? NICHOS_DA_LANDING[0];
 
   return (
