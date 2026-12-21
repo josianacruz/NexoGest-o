@@ -23,6 +23,11 @@ public class Produto
     public bool LinkStoryAtivo { get; set; } = true;
     public string? FotoUrl { get; set; }
 
+    // Combo (promoção com preço fechado): vende pelo próprio Preco, mas quem perde estoque são os itens de dentro.
+    // O Estoque do combo em si não é usado (fica 0); o disponível vem dos itens (ver Produtos/Combos.cs).
+    public bool EhCombo { get; set; }
+    public List<ItemCombo> ItensCombo { get; set; } = new();
+
     // Detalhes que dependem do nicho (adicionais e tamanhos, cores e grade, duração), em JSON validado pela API.
     public string? AtributosJson { get; set; }
 }

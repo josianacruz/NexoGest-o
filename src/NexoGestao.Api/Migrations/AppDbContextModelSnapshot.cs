@@ -924,6 +924,36 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("ItensComanda");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.ItemCombo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComboId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.HasIndex("ComboId", "ProdutoId")
+                        .IsUnique();
+
+                    b.ToTable("ItensCombo");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.ItemConta", b =>
                 {
                     b.Property<int>("Id")
@@ -1252,6 +1282,9 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<decimal>("Custo")
                         .HasColumnType("numeric");
+
+                    b.Property<bool>("EhCombo")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
@@ -2311,6 +2344,25 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Produto");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.ItemCombo", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Produto", "Combo")
+                        .WithMany("ItensCombo")
+                        .HasForeignKey("ComboId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NexoGestao.Api.Domain.Produto", "Produto")
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Combo");
+
+                    b.Navigation("Produto");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.ItemConta", b =>
                 {
                     b.HasOne("NexoGestao.Api.Domain.ContaAtendimento", "Conta")
@@ -2658,6 +2710,11 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Membros");
 
                     b.Navigation("Modulos");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.Produto", b =>
+                {
+                    b.Navigation("ItensCombo");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.Venda", b =>

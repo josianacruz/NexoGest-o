@@ -1,8 +1,9 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 using NexoGestao.Api.Vendas;
 
@@ -117,7 +118,7 @@ public class InteressesController : TenantControllerBase
             return BadRequest(new { mensagem = "Esse interesse não pode mais ser convertido." });
 
         var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == interesse.ProdutoId);
-        if (produto is null || produto.Estoque <= 0)
+        if (produto is null || await Combos.EstoqueParaVenderAsync(Context, produto) <= 0)
             return BadRequest(new { mensagem = "Produto sem estoque disponível para converter em venda." });
 
         var vendasController = new VendasController(Context) { ControllerContext = ControllerContext };

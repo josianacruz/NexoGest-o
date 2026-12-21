@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Caixas;
@@ -174,10 +174,13 @@ public class ContasController : TenantControllerBase
             conta.Venda = venda;
 
             // Baixa no estoque: o salão não controla estoque das comidas, então nunca fica negativo.
-            var ids = conta.Itens.Select(i => i.ProdutoId).Distinct().ToList();
+            // Combo baixa os itens de dentro.
+            var combos = await Combos.CarregarAsync(Context, conta.Itens.Select(i => i.ProdutoId));
+            var baixas = Combos.BaixasDeEstoque(conta.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos);
+            var ids = baixas.Select(b => b.ProdutoId).ToList();
             var produtos = await Context.Produtos.Where(p => ids.Contains(p.Id)).ToListAsync();
             foreach (var p in produtos)
-                p.Estoque = Math.Max(0, p.Estoque - conta.Itens.Where(i => i.ProdutoId == p.Id).Sum(i => i.Quantidade));
+                p.Estoque = Math.Max(0, p.Estoque - baixas.Where(b => b.ProdutoId == p.Id).Sum(b => b.Quantidade));
         }
 
         conta.FechadaEm = DateTime.UtcNow;

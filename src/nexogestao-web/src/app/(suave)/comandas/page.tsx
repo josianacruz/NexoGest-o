@@ -17,12 +17,15 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo } from "../../../lib/codigoBarras";
+import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
   id: number;
   nome: string;
   preco: number;
   codigoBarras?: string | null;
+  ehCombo?: boolean;
+  itensCombo?: ItemDoCombo[] | null;
 }
 
 interface Cliente {
@@ -611,7 +614,7 @@ export default function ComandasPage() {
                   <option value="">Selecione um produto</option>
                   {produtos.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nome} — R$ {p.preco}
+                      {rotuloParaVenda(p)}
                     </option>
                   ))}
                 </select>

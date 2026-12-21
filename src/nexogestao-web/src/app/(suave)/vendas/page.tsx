@@ -17,12 +17,15 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, mudarQuantidadeNoCarrinho, somarNoCarrinho } from "../../../lib/codigoBarras";
+import { filtrarParaVenda, rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
   id: number;
   nome: string;
   preco: number;
   codigoBarras?: string | null;
+  ehCombo?: boolean;
+  itensCombo?: ItemDoCombo[] | null;
 }
 
 interface Cliente {
@@ -113,6 +116,8 @@ function VendasConteudo() {
   const [salvando, setSalvando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
+  // Busca do produto na nova venda: digitar "jesus" mostra o Jesus e os combos que têm Jesus.
+  const [buscaProduto, setBuscaProduto] = useState("");
   const [filtroPagamento, setFiltroPagamento] = useState("");
   const [vendaDetalhe, setVendaDetalhe] = useState<Venda | null>(null);
   const [itensSemEstoque, setItensSemEstoque] = useState<ItemSemEstoque[]>([]);
@@ -237,6 +242,7 @@ function VendasConteudo() {
 
     setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
     setProdutoSelecionado("");
+    setBuscaProduto("");
     setQuantidade("1");
   }
 
@@ -502,16 +508,34 @@ function VendasConteudo() {
           {!interesseId && (
             <div className="flex flex-wrap gap-3 items-end mb-4">
               <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
-                <label className={labelStyle}>Ou escolha pelo nome</label>
+                <label className={labelStyle} htmlFor="venda-busca-produto">Ou escolha pelo nome</label>
+                <input
+                  id="venda-busca-produto"
+                  type="search"
+                  value={buscaProduto}
+                  onChange={(e) => {
+                    const termo = e.target.value;
+                    setBuscaProduto(termo);
+                    // Já deixa escolhido o primeiro que aparece (combo primeiro), para vender com um toque.
+                    const achados = filtrarParaVenda(produtos, termo);
+                    setProdutoSelecionado(termo.trim() && achados.length > 0 ? String(achados[0].id) : "");
+                  }}
+                  placeholder="Digite o nome (ex.: Jesus)"
+                  autoComplete="off"
+                  className={inputStyle}
+                />
                 <select data-ajuda="venda-produto"
+                  aria-label="Produto"
                   value={produtoSelecionado}
                   onChange={(e) => setProdutoSelecionado(e.target.value)}
                   className={inputStyle}
                 >
-                  <option value="">Selecione um produto</option>
-                  {produtos.map((p) => (
+                  <option value="">
+                    {buscaProduto.trim() && filtrarParaVenda(produtos, buscaProduto).length === 0 ? "Nenhum produto com esse nome" : "Selecione um produto"}
+                  </option>
+                  {filtrarParaVenda(produtos, buscaProduto).map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nome} — R$ {p.preco}
+                      {rotuloParaVenda(p)}
                     </option>
                   ))}
                 </select>
