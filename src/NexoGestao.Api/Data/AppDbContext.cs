@@ -17,6 +17,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MembroEmpresa> MembrosEmpresa => Set<MembroEmpresa>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Produto> Produtos => Set<Produto>();
+    public DbSet<ItemCombo> ItensCombo => Set<ItemCombo>();
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
     public DbSet<Comanda> Comandas => Set<Comanda>();
@@ -110,6 +111,11 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             .HasFilter("\"CodigoBarras\" IS NOT NULL");
         // O índice acima só tem produtos COM código: o índice simples por empresa continua para listar todos.
         builder.Entity<Produto>().HasIndex(p => p.EmpresaId);
+        // Combo: apagar o combo leva junto a lista de itens; um produto que está dentro de um combo não pode ser apagado.
+        builder.Entity<ItemCombo>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
+        builder.Entity<ItemCombo>().HasOne(i => i.Combo).WithMany(p => p.ItensCombo).HasForeignKey(i => i.ComboId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ItemCombo>().HasOne(i => i.Produto).WithMany().HasForeignKey(i => i.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ItemCombo>().HasIndex(i => new { i.ComboId, i.ProdutoId }).IsUnique();
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         // Mesmo link não pode ser cadastrado duas vezes na mesma empresa (evita
         // duplicação do item 1 dos requisitos); empresas diferentes podem

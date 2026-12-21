@@ -1,9 +1,10 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Comandas;
@@ -232,16 +233,8 @@ public class ComandasController : TenantControllerBase
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
         decimal total = 0;
-        var estoqueFinalPorProduto = new Dictionary<int, int>();
         foreach (var item in comanda.Itens)
         {
-            var estoqueAtual = estoqueFinalPorProduto.TryGetValue(item.ProdutoId, out var jaLido)
-                ? jaLido
-                : await EstoqueUtil.TravarEObterEstoqueAsync(Context, item.ProdutoId);
-
-            if (estoqueAtual < item.Quantidade)
-                return BadRequest(new { mensagem = $"Estoque insuficiente de {item.Produto.Nome}." });
-
             venda.Itens.Add(new ItemVenda
             {
                 ProdutoId = item.ProdutoId,
@@ -249,9 +242,23 @@ public class ComandasController : TenantControllerBase
                 PrecoUnitario = item.Produto.Preco,
             });
             total += item.Produto.Preco * item.Quantidade;
-            estoqueFinalPorProduto[item.ProdutoId] = estoqueAtual - item.Quantidade;
         }
         venda.Total = total;
+
+        // Combo baixa o estoque dos itens de dentro; produto comum baixa ele mesmo.
+        var combos = await Combos.CarregarAsync(Context, comanda.Itens.Select(i => i.ProdutoId));
+        var baixas = Combos.BaixasDeEstoque(comanda.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos);
+        var estoqueFinalPorProduto = new Dictionary<int, int>();
+        foreach (var (produtoId, quantidade) in baixas)
+        {
+            var estoqueAtual = await EstoqueUtil.TravarEObterEstoqueAsync(Context, produtoId);
+            if (estoqueAtual < quantidade)
+            {
+                var nome = await Context.Produtos.AsNoTracking().Where(p => p.Id == produtoId).Select(p => p.Nome).FirstOrDefaultAsync();
+                return BadRequest(new { mensagem = $"Estoque insuficiente de {nome}." });
+            }
+            estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
+        }
 
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
         {

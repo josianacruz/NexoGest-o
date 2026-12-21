@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -49,7 +49,10 @@ public class CardapioPublicoController : ControllerBase
         var consulta = Context.Produtos.AsNoTracking().Where(p => p.Ativo);
         consulta = modulos.Salao
             ? consulta.Where(p => CardapioDoSalao.Categorias.Contains(p.Categoria!))
-            : consulta.Where(p => p.Estoque > 0);
+            : consulta.Where(p => p.EhCombo
+                // Combo aparece enquanto der pra montar pelo menos um com o estoque dos itens.
+                ? p.ItensCombo.Any() && p.ItensCombo.All(i => i.Produto.Estoque >= i.Quantidade)
+                : p.Estoque > 0);
         var itens = await consulta
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(100)

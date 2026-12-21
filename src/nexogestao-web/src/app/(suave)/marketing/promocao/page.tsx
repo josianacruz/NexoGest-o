@@ -8,6 +8,7 @@ import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle, ARTE
 import { API_URL } from "../../../../lib/api";
 import { temModulo } from "../../../../lib/modulos";
 import { rotaDaPromocao } from "../../../../lib/promocao";
+import { precoSeparado, resumoDoCombo, type ItemDoCombo } from "../../../../lib/combos";
 import { escolherEmpresa } from "../../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../../lib/minhasEmpresas";
 
@@ -15,6 +16,8 @@ interface Produto {
   id: number;
   nome: string;
   preco: number;
+  ehCombo?: boolean;
+  itensCombo?: ItemDoCombo[] | null;
 }
 
 interface Paleta {
@@ -130,7 +133,16 @@ export default function CriarPromocaoPage() {
     const produto = produtos.find((p) => p.id === Number(id));
     if (produto) {
       setNomeProduto(produto.nome);
-      setPrecoNormal(String(produto.preco));
+      // O preço do produto já entra na arte (antes ficava R$ 0,00 até digitar o preço promocional).
+      setPrecoPromo(String(produto.preco));
+      if (produto.ehCombo && produto.itensCombo?.length) {
+        // Combo: a descrição diz o que vem dentro e o "de" mostra quanto sairia comprando separado.
+        setDescricao(resumoDoCombo(produto.itensCombo));
+        const separado = precoSeparado(produto.itensCombo, new Map(produtos.map((p) => [p.id, p.preco])));
+        setPrecoNormal(separado > produto.preco ? String(separado) : "");
+      } else {
+        setPrecoNormal(String(produto.preco));
+      }
     }
   }
 
@@ -403,7 +415,7 @@ export default function CriarPromocaoPage() {
                       </span>
                     )}
                   <span className="text-3xl font-extrabold" style={{ color: paleta.accent }}>
-                    {formatarPrecoBr(precoPromo) ?? "R$ 0,00"}
+                    {formatarPrecoBr(precoPromo) ?? "R$ --,--"}
                   </span>
                 </div>
               </div>

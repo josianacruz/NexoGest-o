@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Vendas;
@@ -83,13 +84,11 @@ public class VendasController : TenantControllerBase
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
         decimal total = 0;
-        var registrosSemEstoque = new List<RegistroVendaSemEstoque>();
-        var estoqueFinalPorProduto = new Dictionary<int, int>();
         foreach (var itemReq in request.Itens)
         {
             var produto = produtos.First(p => p.Id == itemReq.ProdutoId);
 
-            // O preço nunca vem do frontend — sempre o preço atual do produto no banco
+            // O preço nunca vem do frontend — sempre o preço atual do produto no banco (no combo, o preço fechado dele)
             var item = new ItemVenda
             {
                 ProdutoId = produto.Id,
@@ -98,28 +97,34 @@ public class VendasController : TenantControllerBase
             };
             venda.Itens.Add(item);
             total += produto.Preco * itemReq.Quantidade;
+        }
+        venda.Total = total;
 
-            var estoqueAtual = estoqueFinalPorProduto.TryGetValue(produto.Id, out var jaLido)
-                ? jaLido
-                : await EstoqueUtil.TravarEObterEstoqueAsync(Context, produto.Id);
+        // Combo baixa o estoque dos itens de dentro (ex.: 1 saquinho + 2 Jesus + 1 folha); produto comum baixa ele mesmo.
+        var combos = await Combos.CarregarAsync(Context, produtoIds);
+        var baixas = Combos.BaixasDeEstoque(request.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos);
+        var registrosSemEstoque = new List<RegistroVendaSemEstoque>();
+        var estoqueFinalPorProduto = new Dictionary<int, int>();
+        foreach (var (produtoId, quantidade) in baixas)
+        {
+            var estoqueAtual = await EstoqueUtil.TravarEObterEstoqueAsync(Context, produtoId);
 
             // Quanto dessa venda não tinha estoque disponível (pra registrar no relatório).
             var disponivel = Math.Max(0, estoqueAtual);
-            var semEstoque = Math.Max(0, itemReq.Quantidade - disponivel);
+            var semEstoque = Math.Max(0, quantidade - disponivel);
             if (semEstoque > 0)
             {
                 registrosSemEstoque.Add(new RegistroVendaSemEstoque
                 {
                     EmpresaId = empresaAutorizada.Value,
-                    ProdutoId = produto.Id,
+                    ProdutoId = produtoId,
                     Venda = venda,
                     Quantidade = semEstoque,
                 });
             }
 
-            estoqueFinalPorProduto[produto.Id] = estoqueAtual - itemReq.Quantidade;
+            estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
         }
-        venda.Total = total;
 
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
         {
@@ -199,10 +204,10 @@ public class VendasController : TenantControllerBase
 
         await transacao.CommitAsync();
 
-        var estoqueNegativo = produtos
-            .Where(p => estoqueFinalPorProduto.TryGetValue(p.Id, out var e) && e < 0)
-            .Select(p => p.Nome)
-            .ToList();
+        var idsNegativos = estoqueFinalPorProduto.Where(e => e.Value < 0).Select(e => e.Key).ToList();
+        var estoqueNegativo = idsNegativos.Count == 0
+            ? new List<string>()
+            : await Context.Produtos.AsNoTracking().Where(p => idsNegativos.Contains(p.Id)).Select(p => p.Nome).ToListAsync();
 
         return Ok(new
         {

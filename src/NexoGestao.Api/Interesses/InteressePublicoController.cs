@@ -1,8 +1,9 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Interesses;
@@ -50,7 +51,7 @@ public class InteressePublicoController : ControllerBase
             return NotFound(new { mensagem = "Link inválido." });
 
         var empresa = await Context.Empresas.FirstOrDefaultAsync(e => e.Id == produto.EmpresaId);
-        var disponivel = produto.Ativo && produto.LinkStoryAtivo && produto.Estoque > 0 && await InteressesLigadoAsync(produto.EmpresaId);
+        var disponivel = produto.Ativo && produto.LinkStoryAtivo && await Combos.EstoqueParaVenderAsync(Context, produto) > 0 && await InteressesLigadoAsync(produto.EmpresaId);
 
         return Ok(new
         {
@@ -70,7 +71,7 @@ public class InteressePublicoController : ControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Link inválido." });
 
-        if (!produto.Ativo || !produto.LinkStoryAtivo || produto.Estoque <= 0 || !await InteressesLigadoAsync(produto.EmpresaId))
+        if (!produto.Ativo || !produto.LinkStoryAtivo || await Combos.EstoqueParaVenderAsync(Context, produto) <= 0 || !await InteressesLigadoAsync(produto.EmpresaId))
             return Conflict(new { mensagem = "Essa peça não está mais disponível." });
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
