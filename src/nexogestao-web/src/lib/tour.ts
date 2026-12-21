@@ -2,6 +2,8 @@
 // Cada passo abre a tela de verdade (href) e destaca o item do menu. Só entram telas que a empresa tem ligadas,
 // seguindo as mesmas regras do menu lateral (ShellSuave): Produtos some no salão, Contas é só do salão e
 // Comandas depende do interruptor das Configurações.
+// Nenhum passo leva a uma tela trancada: além das regras do menu, cada tela passa pela mesma trava de porta que o
+// sistema usa ao abrir um endereço (podeAbrirRota, em lib/modulos.ts, que o TourGuiado passa em podeAbrir).
 // O "já vi o tour" fica guardado neste aparelho (localStorage), por empresa. Não vai para o servidor.
 
 export interface PassoDoTour {
@@ -17,6 +19,7 @@ export interface PassoDoTour {
 export interface EmpresaDoTour {
   modulos: string[];
   comandasHabilitadas: boolean;
+  nicho?: string;
   tipoNegocio: string | null; // Beleza, Alimentacao, Comercio, Servicos, Saude (ou null em empresa antiga)
 }
 
@@ -191,20 +194,21 @@ const ORDEM: Record<Tipo, string[]> = {
 };
 
 // O passo aparece só se a tela aparece no menu desta empresa (mesmas regras do ShellSuave).
-function telaLigada(passo: PassoDoTour, empresa: EmpresaDoTour): boolean {
+function telaLigada(passo: PassoDoTour, empresa: EmpresaDoTour, podeAbrir: (href: string) => boolean): boolean {
   const ehSalao = empresa.tipoNegocio === "Beleza";
   if (passo.href === "/produtos" && ehSalao) return false;
   if (passo.href === "/contas" && !ehSalao) return false;
+  if (!podeAbrir(passo.href)) return false;
   if (passo.modulo === null) return true;
   if (!empresa.modulos.includes(passo.modulo)) return false;
   if (passo.modulo === "Comandas" && !empresa.comandasHabilitadas) return false;
   return true;
 }
 
-export function passosDoTour(empresa: EmpresaDoTour): PassoDoTour[] {
+export function passosDoTour(empresa: EmpresaDoTour, podeAbrir: (href: string) => boolean = () => true): PassoDoTour[] {
   const tipo = tipoDe(empresa.tipoNegocio);
   const todos = todosOsPassos(tipo);
-  const passos = ORDEM[tipo].map((id) => todos[id]).filter((p) => telaLigada(p, empresa));
+  const passos = ORDEM[tipo].map((id) => todos[id]).filter((p) => telaLigada(p, empresa, podeAbrir));
   // O último passo lembra por quais telas a pessoa passou.
   const vistas = passos.filter((p) => p.id !== "inicio" && p.id !== "fim").map((p) => ROTULO_NO_MENU[p.href]);
   return passos.map((p) => (p.id === "fim" && vistas.length > 0 ? { ...p, dica: `Você conheceu: ${vistas.join(", ")}.` } : p));

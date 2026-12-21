@@ -7,7 +7,7 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import PagamentoConfirmado from "../_components/PagamentoConfirmado";
 import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
-import { podeAbrirRota, separarNomeEslogan, temCaixa } from "../../lib/modulos";
+import { destinoSeFechada, separarNomeEslogan, temCaixa } from "../../lib/modulos";
 import { encerrarSessao } from "../../lib/auth";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
@@ -156,22 +156,6 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
   );
 }
 
-// Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço.
-function TelaFechada() {
-  return (
-    <main className="mx-auto max-w-xl px-4 py-12 text-center">
-      <p className="text-4xl" aria-hidden="true">
-        🔒
-      </p>
-      <h1 className="mt-3 text-xl font-bold">Essa parte não está ligada no seu negócio</h1>
-      <p className={`mt-2 text-sm ${SUAVE.textoSuave}`}>Ela é de outro tipo de negócio. Se quiser usar, fale com o suporte para ligar.</p>
-      <Link href="/inicio" className={`${SUAVE.botaoSecundario} mt-6 inline-flex`}>
-        Voltar para o início
-      </Link>
-    </main>
-  );
-}
-
 function Estrutura({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -207,6 +191,13 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   }
 
   const nome = empresa ? separarNomeEslogan(empresa.nome) : null;
+
+  // Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço. Em vez de mostrar uma
+  // tela trancada, vai direto para o Início (também quando a administradora marca "Ver como a cliente").
+  const destino = empresa ? destinoSeFechada(pathname, empresa, ehAdmin && !verComoCliente) : null;
+  useEffect(() => {
+    if (destino) router.replace(destino);
+  }, [destino, router]);
 
   return (
     <div className={`flex min-h-screen ${SUAVE.pagina}`}>
@@ -307,7 +298,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
         )}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
-          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : empresa && !podeAbrirRota(pathname, empresa, ehAdmin && !verComoCliente) ? <TelaFechada /> : children}
+          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : destino ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main> : children}
         </div>
       </div>
     </div>
