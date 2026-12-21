@@ -96,6 +96,24 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       texto: "Cada atendimento do dia vira uma conta. Ponha o que a cliente consumiu e toque em Fechar conta quando ela for pagar.",
       dica: "Chegou alguém sem horário? Use Nova conta.",
     },
+    caixa: {
+      id: "caixa",
+      href: "/caixa",
+      modulo: "Caixa",
+      icone: "💵",
+      titulo: "Caixa",
+      texto: "Comece o dia aqui: toque em Abrir caixa e diga quanto tem de troco na gaveta. Durante o dia, registre o dinheiro que entra ou sai sem ser venda.",
+      dica: "No fim do dia, toque em Fechar caixa e conte a gaveta. O sistema mostra se sobrou ou faltou dinheiro.",
+    },
+    historicoCaixa: {
+      id: "historicoCaixa",
+      href: "/caixa/historico",
+      modulo: "Caixa",
+      icone: "🗂️",
+      titulo: "Histórico de caixas",
+      texto: "Cada caixa fechado fica guardado aqui. Toque em um para ver o que entrou, o que saiu e a conta do dinheiro.",
+      dica: "Para chegar aqui, toque em Histórico na tela do Caixa.",
+    },
     produtos: {
       id: "produtos",
       href: "/produtos",
@@ -186,11 +204,11 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
 
 // Ordem das telas por tipo de negócio: primeiro o que a pessoa faz para começar a usar.
 const ORDEM: Record<Tipo, string[]> = {
-  Beleza: ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
-  Alimentacao: ["inicio", "produtos", "comandas", "vendas", "cobrancas", "clientes", "marketing", "relatorios", "configuracoes", "fim"],
-  Comercio: ["inicio", "produtos", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
-  Servicos: ["inicio", "servicos", "agenda", "clientes", "vendas", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
-  Outro: ["inicio", "servicos", "agenda", "produtos", "comandas", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
+  Beleza: ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "caixa", "historicoCaixa", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
+  Alimentacao: ["inicio", "produtos", "caixa", "historicoCaixa", "comandas", "vendas", "cobrancas", "clientes", "marketing", "relatorios", "configuracoes", "fim"],
+  Comercio: ["inicio", "produtos", "caixa", "historicoCaixa", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
+  Servicos: ["inicio", "servicos", "agenda", "clientes", "caixa", "historicoCaixa", "vendas", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
+  Outro: ["inicio", "servicos", "agenda", "produtos", "caixa", "historicoCaixa", "comandas", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
 };
 
 // O passo aparece só se a tela aparece no menu desta empresa (mesmas regras do ShellSuave).
@@ -200,6 +218,8 @@ function telaLigada(passo: PassoDoTour, empresa: EmpresaDoTour, podeAbrir: (href
   if (passo.href === "/contas" && !ehSalao) return false;
   if (!podeAbrir(passo.href)) return false;
   if (passo.modulo === null) return true;
+  // Caixa não é um módulo próprio: aparece para quem recebe no balcão (mesma regra de temCaixa em lib/modulos.ts).
+  if (passo.modulo === "Caixa") return ["Vendas", "Comandas", "Agenda"].some((m) => empresa.modulos.includes(m));
   if (!empresa.modulos.includes(passo.modulo)) return false;
   if (passo.modulo === "Comandas" && !empresa.comandasHabilitadas) return false;
   return true;
@@ -210,7 +230,7 @@ export function passosDoTour(empresa: EmpresaDoTour, podeAbrir: (href: string) =
   const todos = todosOsPassos(tipo);
   const passos = ORDEM[tipo].map((id) => todos[id]).filter((p) => telaLigada(p, empresa, podeAbrir));
   // O último passo lembra por quais telas a pessoa passou.
-  const vistas = passos.filter((p) => p.id !== "inicio" && p.id !== "fim").map((p) => ROTULO_NO_MENU[p.href]);
+  const vistas = telasDoTreino(passos).map((p) => ROTULO_NO_MENU[p.href]);
   return passos.map((p) => (p.id === "fim" && vistas.length > 0 ? { ...p, dica: `Você conheceu: ${vistas.join(", ")}.` } : p));
 }
 
@@ -233,6 +253,8 @@ const ROTULO_NO_MENU: Record<string, string> = {
   "/vendas": "Vendas",
   "/comandas": "Comandas",
   "/contas": "Contas",
+  "/caixa": "Caixa",
+  "/caixa/historico": "Caixa › Histórico",
   "/cobrancas": "Cobranças",
   "/interesses": "Interesses",
   "/produtos": "Produtos",
@@ -249,8 +271,10 @@ export function rotuloNoMenu(passo: PassoDoTour): string | null {
 
 // Treinamento por tela: cada tela do menu tem o seu tutorial curto (o botão ▶ ao lado do item). O que já foi visto
 // ganha um ✓ e conta em "Treinamento: X/Y concluídos". Início e o passo final não contam, porque não são telas de trabalho.
+// O histórico de caixas não tem item no menu (abre pelo botão Histórico do Caixa), então não tem ▶ e não conta.
+const FORA_DO_TREINO = new Set(["inicio", "fim", "historicoCaixa"]);
 export function telasDoTreino(passos: PassoDoTour[]): PassoDoTour[] {
-  return passos.filter((p) => p.id !== "inicio" && p.id !== "fim");
+  return passos.filter((p) => !FORA_DO_TREINO.has(p.id));
 }
 
 export const chaveTreino = (empresaId: number) => `nexo_treino_${empresaId}`;

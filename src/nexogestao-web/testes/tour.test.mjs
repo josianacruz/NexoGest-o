@@ -12,11 +12,11 @@ const SERVICOS = { modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobran
 const ids = (e) => passosDoTour(e).map((p) => p.id);
 
 test("salão: agenda, serviços, fotos e contas; sem produtos nem comandas", () => {
-  assert.deepEqual(ids(SALAO), ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+  assert.deepEqual(ids(SALAO), ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "caixa", "historicoCaixa", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
 });
 
 test("lanchonete: produtos, comandas e vendas; sem agenda nem contas do salão", () => {
-  assert.deepEqual(ids(COMIDA), ["inicio", "produtos", "comandas", "vendas", "cobrancas", "clientes", "marketing", "relatorios", "configuracoes", "fim"]);
+  assert.deepEqual(ids(COMIDA), ["inicio", "produtos", "caixa", "historicoCaixa", "comandas", "vendas", "cobrancas", "clientes", "marketing", "relatorios", "configuracoes", "fim"]);
 });
 
 test("lanchonete com comandas desligadas não vê o passo de comandas", () => {
@@ -24,16 +24,16 @@ test("lanchonete com comandas desligadas não vê o passo de comandas", () => {
 });
 
 test("loja: produtos, vendas e interesses", () => {
-  assert.deepEqual(ids(LOJA), ["inicio", "produtos", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+  assert.deepEqual(ids(LOJA), ["inicio", "produtos", "caixa", "historicoCaixa", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
 });
 
 test("serviços gerais: serviços e agenda primeiro; sem avaliações por foto nem contas do salão", () => {
-  assert.deepEqual(ids(SERVICOS), ["inicio", "servicos", "agenda", "clientes", "vendas", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+  assert.deepEqual(ids(SERVICOS), ["inicio", "servicos", "agenda", "clientes", "caixa", "historicoCaixa", "vendas", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
 });
 
 test("empresa antiga sem tipo mostra só o que tem ligado, sem as telas exclusivas do salão", () => {
   const passos = ids({ modulos: ["Clientes", "Produtos", "Vendas"], comandasHabilitadas: true, tipoNegocio: null });
-  assert.deepEqual(passos, ["inicio", "produtos", "vendas", "clientes", "configuracoes", "fim"]);
+  assert.deepEqual(passos, ["inicio", "produtos", "caixa", "historicoCaixa", "vendas", "clientes", "configuracoes", "fim"]);
 });
 
 test("todo passo começa no Início e termina no fim, e cada tela aparece uma vez", () => {
@@ -89,13 +89,14 @@ test("no celular cada passo diz o nome do item no menu (menos o último)", () =>
 
 test("o último passo resume as telas vistas", () => {
   const fim = passosDoTour(COMIDA).at(-1);
-  assert.equal(fim.dica, "Você conheceu: Produtos, Comandas, Vendas, Cobranças, Clientes, Marketing, Relatórios, Configurações.");
+  assert.equal(fim.dica, "Você conheceu: Produtos, Caixa, Comandas, Vendas, Cobranças, Clientes, Marketing, Relatórios, Configurações.");
 });
 
 test("treinamento: uma tela por item do menu, sem Início nem o passo final", () => {
   const telas = telasDoTreino(passosDoTour(SALAO)).map((p) => p.id);
   assert.ok(!telas.includes("inicio") && !telas.includes("fim"));
-  assert.equal(telas.length, 10);
+  assert.equal(telas.length, 11);
+  assert.ok(telas.includes("caixa") && !telas.includes("historicoCaixa"), "o histórico não tem ▶ no menu");
 });
 
 test("treinamento: conta só as telas desta empresa e não repete", () => {
@@ -103,7 +104,7 @@ test("treinamento: conta só as telas desta empresa e não repete", () => {
   let feitos = marcarFeito([], "produtos");
   feitos = marcarFeito(feitos, "produtos");
   feitos = marcarFeito(feitos, "agenda"); // tela de outro tipo de negócio não conta
-  assert.deepEqual(resumoDoTreino(passos, feitos), { feitos: 1, total: 8, porcento: 13 });
+  assert.deepEqual(resumoDoTreino(passos, feitos), { feitos: 1, total: 9, porcento: 11 });
 });
 
 test("treinamento: valor guardado estragado vira lista vazia", () => {
@@ -149,4 +150,11 @@ test("tela que a empresa não tem volta para o Início em vez de mostrar tela tr
   assert.equal(destinoSeFechada("/configuracoes", salao), null);
   // Administradora fora do "Ver como a cliente" abre tudo.
   assert.equal(destinoSeFechada("/vendas", salao, true), null);
+});
+
+test("caixa: só aparece para quem recebe no balcão (vendas, comandas ou agenda)", () => {
+  assert.ok(!ids({ modulos: ["Clientes", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio" }).includes("caixa"));
+  for (const m of ["Vendas", "Comandas", "Agenda"]) assert.ok(ids({ modulos: [m], comandasHabilitadas: true, tipoNegocio: null }).includes("caixa"), m);
+  const caixa = passosDoTour(SALAO).find((p) => p.id === "caixa");
+  assert.equal(rotuloNoMenu(caixa), "Caixa");
 });

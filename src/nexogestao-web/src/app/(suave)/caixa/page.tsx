@@ -49,7 +49,7 @@ export default function CaixaPage() {
         </div>
         <div className="flex items-center gap-2">
           {!carregando && <span className={`${SUAVE.selo} ${caixa ? SUAVE.seloOk : SUAVE.seloNeutro}`}>{caixa ? "Aberto" : "Fechado"}</span>}
-          <Link href="/caixa/historico" className={`${SUAVE.botaoSecundario} !py-2`}>
+          <Link data-ajuda="caixa-historico" href="/caixa/historico" className={`${SUAVE.botaoSecundario} !py-2`}>
             Histórico
           </Link>
         </div>
@@ -72,7 +72,7 @@ export default function CaixaPage() {
           <p className={`mx-auto mt-1 max-w-sm text-sm ${SUAVE.textoSuave}`}>
             {estado?.exigirCaixaAberto === false ? "Hoje dá para vender sem abrir o caixa, mas abrindo você confere o dinheiro no fim do dia." : "Para registrar vendas, abra o caixa informando quanto tem de troco na gaveta."}
           </p>
-          <button type="button" onClick={() => setAbrindo(true)} className={`${SUAVE.botaoPrimario} mt-4 w-full sm:w-auto`}>
+          <button data-ajuda="caixa-abrir" type="button" onClick={() => setAbrindo(true)} className={`${SUAVE.botaoPrimario} mt-4 w-full sm:w-auto`}>
             Abrir caixa
           </button>
         </section>
@@ -99,13 +99,13 @@ export default function CaixaPage() {
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <button type="button" onClick={() => setMovimento("suprimento")} className={SUAVE.botaoSucesso}>
+              <button data-ajuda="caixa-entrada" type="button" onClick={() => setMovimento("suprimento")} className={SUAVE.botaoSucesso}>
                 + Entrada
               </button>
-              <button type="button" onClick={() => setMovimento("sangria")} className={SUAVE.botaoSecundario}>
+              <button data-ajuda="caixa-retirada" type="button" onClick={() => setMovimento("sangria")} className={SUAVE.botaoSecundario}>
                 − Retirada
               </button>
-              <button type="button" onClick={() => setFechando(true)} className={`${SUAVE.botaoPrimario} col-span-2 sm:col-span-1`}>
+              <button data-ajuda="caixa-fechar" type="button" onClick={() => setFechando(true)} className={`${SUAVE.botaoPrimario} col-span-2 sm:col-span-1`}>
                 Fechar caixa
               </button>
             </div>
@@ -116,7 +116,7 @@ export default function CaixaPage() {
       )}
 
       {estado?.podeConfigurar && (
-        <label className={`${SUAVE.cartao} mt-4 flex min-h-11 cursor-pointer items-start gap-3 p-4`}>
+        <label data-ajuda="caixa-regra" className={`${SUAVE.cartao} mt-4 flex min-h-11 cursor-pointer items-start gap-3 p-4`}>
           <input type="checkbox" className="mt-0.5 h-5 w-5 accent-violet-500" checked={estado.exigirCaixaAberto} onChange={(e) => mudarRegra(e.target.checked)} />
           <span>
             <span className="block text-sm font-semibold">Só vender com o caixa aberto</span>
@@ -244,8 +244,8 @@ function FecharFolha({ caixa, aoFechar, aoConcluir }: { caixa: DetalheDoCaixa; a
     <Folha titulo="Fechar caixa" subtitulo="Conte o dinheiro da gaveta" aoFechar={aoFechar}>
       <form onSubmit={fechar} className="grid gap-4">
         <ResumoDoCaixa caixa={caixa} />
-        <CampoDinheiro id="valor-contado" rotulo="Dinheiro contado na gaveta" valor={contado} aoMudar={setContado} />
-        <p>
+        <CampoDinheiro id="valor-contado" rotulo="Dinheiro contado na gaveta" valor={contado} aoMudar={setContado} ajuda="caixa-contado" />
+        <p data-ajuda="caixa-diferenca">
           <SeloDiferenca diferenca={diferenca} />
         </p>
         <div>

@@ -46,6 +46,18 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
     { alvo: "produto-ler-codigo", titulo: "Ler código", texto: "Leia o código com a câmera: produto novo abre o cadastro, o que já existe abre para editar." },
     { alvo: "produto-novo", titulo: "Novo produto", texto: "Cadastre nome, preço, foto e quanto tem em estoque." },
   ],
+  "/caixa": [
+    { alvo: "caixa-abrir", titulo: "Abrir caixa", texto: "Comece o dia aqui: toque e diga quanto tem de troco na gaveta." },
+    { alvo: "caixa-entrada", titulo: "Entrada", texto: "Para dinheiro que entra sem ser venda, como mais troco." },
+    { alvo: "caixa-retirada", titulo: "Retirada", texto: "Para dinheiro que sai da gaveta, como pagar um fornecedor ou levar ao banco." },
+    { alvo: "caixa-fechar", titulo: "Fechar caixa", texto: "No fim do dia, toque aqui e conte o dinheiro da gaveta." },
+    { alvo: "caixa-historico", titulo: "Histórico", texto: "Os caixas já fechados ficam guardados aqui." },
+    { alvo: "caixa-regra", titulo: "Só vender com o caixa aberto", texto: "Ligado, Vendas, Comandas e Contas pedem para abrir o caixa antes de receber." },
+    { alvo: "caixa-troco", titulo: "Dinheiro para troco", texto: "Quanto de dinheiro já tem na gaveta agora, antes da primeira venda." },
+    { alvo: "caixa-contado", titulo: "Dinheiro contado", texto: "Conte as notas e moedas da gaveta e digite o total." },
+    { alvo: "caixa-diferenca", titulo: "Sobrou ou faltou", texto: "O sistema compara o que você contou com o que devia ter na gaveta." },
+  ],
+  "/caixa/historico": [{ alvo: "historico-lista", titulo: "Caixas fechados", texto: "Toque em um caixa para ver o que entrou, o que saiu e a conta do dinheiro." }],
   "/cobrancas": [
     { alvo: "cobranca-vencidas", titulo: "Vencidas", texto: "Quanto já passou do dia de pagar e ainda não entrou." },
     { alvo: "cobranca-whatsapp", titulo: "Cobrar no WhatsApp", texto: "Abre o WhatsApp com a mensagem de cobrança pronta." },
