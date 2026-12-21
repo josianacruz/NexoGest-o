@@ -204,7 +204,10 @@ function telaLigada(passo: PassoDoTour, empresa: EmpresaDoTour): boolean {
 export function passosDoTour(empresa: EmpresaDoTour): PassoDoTour[] {
   const tipo = tipoDe(empresa.tipoNegocio);
   const todos = todosOsPassos(tipo);
-  return ORDEM[tipo].map((id) => todos[id]).filter((p) => telaLigada(p, empresa));
+  const passos = ORDEM[tipo].map((id) => todos[id]).filter((p) => telaLigada(p, empresa));
+  // O último passo lembra por quais telas a pessoa passou.
+  const vistas = passos.filter((p) => p.id !== "inicio" && p.id !== "fim").map((p) => ROTULO_NO_MENU[p.href]);
+  return passos.map((p) => (p.id === "fim" && vistas.length > 0 ? { ...p, dica: `Você conheceu: ${vistas.join(", ")}.` } : p));
 }
 
 // Guardado por empresa, neste aparelho.

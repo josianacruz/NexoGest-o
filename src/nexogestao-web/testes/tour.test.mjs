@@ -86,3 +86,8 @@ test("no celular cada passo diz o nome do item no menu (menos o último)", () =>
     else assert.ok(rotuloNoMenu(p), p.id);
   }
 });
+
+test("o último passo resume as telas vistas", () => {
+  const fim = passosDoTour(COMIDA).at(-1);
+  assert.equal(fim.dica, "Você conheceu: Produtos, Comandas, Vendas, Cobranças, Clientes, Marketing, Relatórios, Configurações.");
+});
