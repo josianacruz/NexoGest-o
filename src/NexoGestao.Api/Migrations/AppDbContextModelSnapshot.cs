@@ -1295,6 +1295,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("EstoqueMinimo")
                         .HasColumnType("integer");
 
+                    b.Property<string>("FaixasPrecoJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("FotoUrl")
                         .HasColumnType("text");
 

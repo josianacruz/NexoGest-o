@@ -176,4 +176,91 @@ public class CombosTests
         await l.Db.SaveChangesAsync();
         Assert.Equal(0, await Combos.EstoqueParaVenderAsync(l.Db, combo));
     }
+    [Fact]
+    public async Task Custo_do_combo_e_a_soma_dos_itens_e_acompanha_mudanca()
+    {
+        var l = await Lojinha();
+        var saq = await l.Db.Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == l.Saquinho);
+        saq.Custo = 2.5m;
+        (await l.Db.Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == l.Folha)).Custo = 1.8m;
+        await l.Db.SaveChangesAsync();
+
+        // Digitou 4,99 (só o Jesus), mas o combo custa saquinho + Jesus + folha.
+        var r = await Produtos(l.Db).Criar(1, new CriarProdutoRequest("Kit Jesus", null, 15m, 4.99m, 0, 0,
+            ItensCombo: new() { new(l.Saquinho, 1), new(l.Jesus, 1), new(l.Folha, 1) }));
+        var id = Json(Assert.IsType<OkObjectResult>(r).Value).GetProperty("Id").GetInt32();
+        Assert.Equal(9.29m, (await l.Db.Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == id)).Custo);
+        Assert.Equal(9.29m, (await NaLista(l.Db, id)).GetProperty("Custo").GetDecimal());
+
+        saq.Custo = 3m;
+        await l.Db.SaveChangesAsync();
+        Assert.Equal(9.79m, (await NaLista(l.Db, id)).GetProperty("Custo").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Produto_com_estoque_proprio_nao_vira_combo_mas_sem_estoque_vira()
+    {
+        var l = await Lojinha();
+        var virarJesus = new AtualizarProdutoRequest("Jesus", null, 15m, 4.99m, 20, 0, ItensCombo: new() { new(l.Saquinho, 1), new(l.Folha, 1) });
+        var erro = Assert.IsType<BadRequestObjectResult>(await Produtos(l.Db).Atualizar(1, l.Jesus, virarJesus));
+        Assert.Contains("estoque próprio", Json(erro.Value).GetProperty("mensagem").GetString());
+        var jesus = await l.Db.Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == l.Jesus);
+        Assert.False(jesus.EhCombo);
+        Assert.Equal(20, jesus.Estoque);
+
+        var vazio = new Produto { EmpresaId = 1, Nome = "Kit", Preco = 15m, Estoque = 0 };
+        l.Db.Produtos.Add(vazio);
+        await l.Db.SaveChangesAsync();
+        var virarKit = new AtualizarProdutoRequest("Kit", null, 15m, 0m, 0, 0, ItensCombo: new() { new(l.Saquinho, 1), new(l.Jesus, 1) });
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, vazio.Id, virarKit));
+        Assert.True((await l.Db.Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == vazio.Id)).EhCombo);
+    }
+    [Fact]
+    public void Preco_por_quantidade_usa_o_pacote_maior_e_fecha_os_centavos()
+    {
+        var faixas = new List<FaixaPreco> { new(2, 25m) };
+        Assert.Equal(15m, PrecoPorQuantidade.Total(15m, faixas, 1));
+        Assert.Equal(25m, PrecoPorQuantidade.Total(15m, faixas, 2));
+        Assert.Equal(40m, PrecoPorQuantidade.Total(15m, faixas, 3));
+        Assert.Equal(50m, PrecoPorQuantidade.Total(15m, faixas, 4));
+        Assert.Equal(30m, PrecoPorQuantidade.Total(15m, new List<FaixaPreco>(), 2));
+
+        // 3 por R$ 10: as linhas somam 10,00 certinho (2 x 3,33 + 1 x 3,34).
+        var linhas = PrecoPorQuantidade.Linhas(4m, new List<FaixaPreco> { new(3, 10m) }, 3);
+        Assert.Equal(10m, linhas.Sum(l => l.Quantidade * l.PrecoUnitario));
+        Assert.Equal(3, linhas.Sum(l => l.Quantidade));
+    }
+
+    [Fact]
+    public void Faixas_invalidas_sao_recusadas()
+    {
+        Assert.NotNull(PrecoPorQuantidade.Sanitizar(new List<FaixaPreco> { new(1, 15m) }).Erro);
+        Assert.NotNull(PrecoPorQuantidade.Sanitizar(new List<FaixaPreco> { new(2, 0m) }).Erro);
+        Assert.NotNull(PrecoPorQuantidade.Sanitizar(new List<FaixaPreco> { new(2, 25m), new(2, 20m) }).Erro);
+        var (erro, json) = PrecoPorQuantidade.Sanitizar(new List<FaixaPreco> { new(3, 35m), new(2, 25m) });
+        Assert.Null(erro);
+        Assert.Equal(new[] { 2, 3 }, PrecoPorQuantidade.Ler(json).Select(f => f.Quantidade));
+        Assert.Null(PrecoPorQuantidade.Sanitizar(null).Json);
+    }
+
+    [Fact]
+    public async Task Combo_guarda_o_preco_por_quantidade_e_a_lista_devolve()
+    {
+        var l = await Lojinha();
+        var r = await Produtos(l.Db).Criar(1, new CriarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0,
+            ItensCombo: new() { new(l.Saquinho, 1), new(l.Jesus, 1), new(l.Folha, 1) },
+            FaixasPreco: new() { new(2, 25m) }));
+        var id = Json(Assert.IsType<OkObjectResult>(r).Value).GetProperty("Id").GetInt32();
+        var faixa = Assert.Single((await NaLista(l.Db, id)).GetProperty("FaixasPreco").EnumerateArray());
+        Assert.Equal(2, faixa.GetProperty("Quantidade").GetInt32());
+        Assert.Equal(25m, faixa.GetProperty("Preco").GetDecimal());
+
+        // Editar sem mandar faixas (tela antiga, foto do Story) mantém; lista vazia apaga.
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0)));
+        Assert.Single((await NaLista(l.Db, id)).GetProperty("FaixasPreco").EnumerateArray());
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0, FaixasPreco: new())));
+        Assert.Empty((await NaLista(l.Db, id)).GetProperty("FaixasPreco").EnumerateArray());
+
+        Assert.IsType<BadRequestObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0, FaixasPreco: new() { new(1, 10m) })));
+    }
 }

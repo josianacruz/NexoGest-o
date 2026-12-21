@@ -76,3 +76,46 @@ export function erroDoCombo(itens: ItemDoCombo[]): string | null {
 export function precoSeparado(itens: ItemDoCombo[], precos: Map<number, number>): number {
   return Math.round(itens.reduce((s, i) => s + (precos.get(i.produtoId) ?? 0) * i.quantidade, 0) * 100) / 100;
 }
+
+// ---------- Preço por quantidade ("1 por R$ 15, 2 por R$ 25") ----------
+
+export interface FaixaPreco {
+  quantidade: number;
+  preco: number;
+}
+
+const reais = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
+
+/** Custo do combo: soma do custo de cada item vezes a quantidade (saquinho + Jesus + folha). */
+export function custoDoCombo(itens: ItemDoCombo[], custos: Map<number, number>): number {
+  return Math.round(itens.reduce((s, i) => s + (custos.get(i.produtoId) ?? 0) * i.quantidade, 0) * 100) / 100;
+}
+
+/** Quanto cobra por N unidades: pacote maior primeiro, o resto pelo preço de 1. Mesma conta da API. */
+export function totalComFaixas(precoUnitario: number, faixas: FaixaPreco[] | null | undefined, quantidade: number): number {
+  let resta = quantidade;
+  let total = 0;
+  for (const f of [...(faixas ?? [])].filter((f) => f.quantidade >= 2).sort((a, b) => b.quantidade - a.quantidade)) {
+    const pacotes = Math.floor(resta / f.quantidade);
+    resta -= pacotes * f.quantidade;
+    total += pacotes * f.preco;
+  }
+  return Math.round((total + resta * precoUnitario) * 100) / 100;
+}
+
+/** "1 por R$ 15,00 · 2 por R$ 25,00" para a venda, a comanda e a arte. Sem faixa: só o preço. */
+export function textoDasFaixas(precoUnitario: number, faixas: FaixaPreco[] | null | undefined): string {
+  const lista = [...(faixas ?? [])].filter((f) => f.quantidade >= 2).sort((a, b) => a.quantidade - b.quantidade);
+  if (lista.length === 0) return reais(precoUnitario);
+  return [`1 por ${reais(precoUnitario)}`, ...lista.map((f) => `${f.quantidade} por ${reais(f.preco)}`)].join(" · ");
+}
+
+/** Confere as faixas do formulário: mesmas regras da API. */
+export function erroDasFaixas(faixas: FaixaPreco[]): string | null {
+  if (faixas.length > 5) return "Coloque no máximo 5 preços por quantidade.";
+  if (faixas.some((f) => !Number.isInteger(f.quantidade) || f.quantidade < 2 || f.quantidade > 999))
+    return "O preço por quantidade vale a partir de 2 unidades. O preço de 1 unidade é o campo Preço.";
+  if (faixas.some((f) => !(f.preco > 0))) return "Cada preço por quantidade precisa ser maior que zero.";
+  if (new Set(faixas.map((f) => f.quantidade)).size !== faixas.length) return "A mesma quantidade apareceu duas vezes.";
+  return null;
+}

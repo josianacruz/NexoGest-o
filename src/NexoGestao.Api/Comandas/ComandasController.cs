@@ -64,11 +64,23 @@ public class ComandasController : TenantControllerBase
                 c.Numero,
                 c.NomeCliente,
                 c.DataAbertura,
-                Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco })
+                Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
 
-        return Ok(comandas);
+        // Subtotal já com o preço por quantidade ("2 por R$ 25"), igual ao que o fechamento cobra.
+        return Ok(comandas.Select(c => new
+        {
+            c.Id,
+            c.Numero,
+            c.NomeCliente,
+            c.DataAbertura,
+            Itens = c.Itens.Select(i => new
+            {
+                i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,
+                Subtotal = PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade),
+            }),
+        }));
     }
 
     [HttpPost("{comandaId:int}/itens")]
@@ -233,15 +245,15 @@ public class ComandasController : TenantControllerBase
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
         decimal total = 0;
-        foreach (var item in comanda.Itens)
+        foreach (var grupo in comanda.Itens.GroupBy(i => i.ProdutoId))
         {
-            venda.Itens.Add(new ItemVenda
+            var produto = grupo.First().Produto;
+            var quantidade = grupo.Sum(i => i.Quantidade);
+            foreach (var (qtd, unitario) in PrecoPorQuantidade.Linhas(produto.Preco, PrecoPorQuantidade.Ler(produto.FaixasPrecoJson), quantidade))
             {
-                ProdutoId = item.ProdutoId,
-                Quantidade = item.Quantidade,
-                PrecoUnitario = item.Produto.Preco,
-            });
-            total += item.Produto.Preco * item.Quantidade;
+                venda.Itens.Add(new ItemVenda { ProdutoId = produto.Id, Quantidade = qtd, PrecoUnitario = unitario });
+                total += unitario * qtd;
+            }
         }
         venda.Total = total;
 

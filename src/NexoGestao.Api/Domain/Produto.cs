@@ -28,6 +28,9 @@ public class Produto
     public bool EhCombo { get; set; }
     public List<ItemCombo> ItensCombo { get; set; } = new();
 
+    // Preço por quantidade ("2 por R$ 25"), em JSON validado pela API (Produtos/PrecoPorQuantidade.cs). Nulo = sem faixa.
+    public string? FaixasPrecoJson { get; set; }
+
     // Detalhes que dependem do nicho (adicionais e tamanhos, cores e grade, duração), em JSON validado pela API.
     public string? AtributosJson { get; set; }
 }
