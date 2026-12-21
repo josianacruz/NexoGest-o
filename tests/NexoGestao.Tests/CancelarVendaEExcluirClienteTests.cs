@@ -121,7 +121,7 @@ public class CancelarVendaEExcluirClienteTests
     public async Task Excluir_cliente_esconde_da_lista_e_ela_volta_se_pedir_de_novo_pelo_link()
     {
         var c = await Cenario();
-        var ana = await c.Db.Clientes.FirstAsync();
+        var ana = c.Interesse.Cliente; // o filtro por empresa só liga depois da primeira chamada
         Assert.IsType<OkObjectResult>(await Clientes(c.Db).Excluir(1, ana.Id));
 
         Assert.DoesNotContain("Ana", Json(Assert.IsType<OkObjectResult>(await Clientes(c.Db).Listar(1)).Value));
