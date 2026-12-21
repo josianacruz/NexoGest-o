@@ -558,7 +558,7 @@ function VendasConteudo() {
                     const achados = filtrarParaVenda(produtos, termo);
                     setProdutoSelecionado(termo.trim() && achados.length > 0 ? String(achados[0].id) : "");
                   }}
-                  placeholder="Digite o nome (ex.: Jesus)"
+                  placeholder="Digite o nome do produto"
                   autoComplete="off"
                   className={inputStyle}
                 />
