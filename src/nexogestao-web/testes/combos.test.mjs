@@ -63,3 +63,23 @@ test("preço separado para o 'de R$ X por R$ Y' da arte", () => {
   assert.equal(precoSeparado(combo2.itensCombo, precos), 33.3);
   assert.equal(precoSeparado(combo1.itensCombo, precos), 18.3);
 });
+
+test("custo do combo soma saquinho, Jesus e folha", async () => {
+  const { custoDoCombo } = await import("../src/lib/combos.ts");
+  const custos = new Map([[16, 2.5], [17, 4.99], [18, 1.8]]);
+  assert.equal(custoDoCombo(combo1.itensCombo, custos), 9.29);
+  assert.equal(custoDoCombo(combo2.itensCombo, custos), 14.28);
+});
+
+test("1 por R$ 15, 2 por R$ 25: 2 cobra 25 e 3 cobra 40", async () => {
+  const { totalComFaixas, textoDasFaixas, erroDasFaixas } = await import("../src/lib/combos.ts");
+  const faixas = [{ quantidade: 2, preco: 25 }];
+  assert.equal(totalComFaixas(15, faixas, 1), 15);
+  assert.equal(totalComFaixas(15, faixas, 2), 25);
+  assert.equal(totalComFaixas(15, faixas, 3), 40);
+  assert.equal(totalComFaixas(15, [], 2), 30);
+  assert.equal(textoDasFaixas(15, faixas), "1 por R$ 15,00 · 2 por R$ 25,00");
+  assert.equal(textoDasFaixas(15, null), "R$ 15,00");
+  assert.equal(erroDasFaixas(faixas), null);
+  assert.match(erroDasFaixas([{ quantidade: 1, preco: 10 }]), /2 unidades/);
+});

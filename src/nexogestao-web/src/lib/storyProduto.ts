@@ -124,9 +124,27 @@ export const precoBr = (v: number) => v.toLocaleString("pt-BR", { style: "curren
 export const linkDoProduto = (origem: string, token: string) => `${origem.replace(/\/$/, "")}/interesse/${token}`;
 
 // Texto que vai junto com a imagem e no WhatsApp: com o link no fim, para virar clicável.
-export function mensagemDoProduto(nome: string, preco: number, link: string): string {
-  return `✨ ${nome.trim()} por ${precoBr(preco)}\nGostou? Toque no link e garanta o seu:\n${link}`;
+export function mensagemDoProduto(nome: string, preco: number, link: string, precos?: PrecoDaArte[]): string {
+  const valor = precos && (precos.length > 1 || precos[0]?.quantidade > 1) ? textoDosPrecos(precos) : `por ${precoBr(preco)}`;
+  return `✨ ${nome.trim()} ${valor}\nGostou? Toque no link e garanta o seu:\n${link}`;
 }
+
+// Preços que aparecem na arte: só o de 1 unidade, ou também o "2 por R$ 25" (preço por quantidade).
+export interface PrecoDaArte {
+  quantidade: number;
+  preco: number;
+}
+
+/** Lista de preços da arte a partir do preço e das faixas. "todos" mostra todos; um número mostra só aquela quantidade. */
+export function precosDaArte(preco: number, faixas: PrecoDaArte[] | null | undefined, escolha: "todos" | number): PrecoDaArte[] {
+  const todos = [{ quantidade: 1, preco }, ...[...(faixas ?? [])].filter((f) => f.quantidade >= 2).sort((a, b) => a.quantidade - b.quantidade)];
+  if (escolha === "todos") return todos;
+  const escolhido = todos.find((f) => f.quantidade === escolha);
+  return [escolhido ?? todos[0]];
+}
+
+/** "1 por R$ 15,00 · 2 por R$ 25,00" */
+export const textoDosPrecos = (precos: PrecoDaArte[]) => precos.map((p) => `${p.quantidade} por ${precoBr(p.preco)}`).join(" · ");
 
 export const linkDoWhatsApp = (mensagem: string) => `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
 

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../../../lib/exportarArte";
 import { lerPreco, rotaDaPromocao } from "../../../../lib/promocao";
-import { precoSeparado, resumoDoCombo, type ItemDoCombo } from "../../../../lib/combos";
+import { precoSeparado, resumoDoCombo, type FaixaPreco, type ItemDoCombo } from "../../../../lib/combos";
 import {
   FRASES_DE_PROMOCAO,
   exemplosDaPromocao,
@@ -31,6 +31,7 @@ interface Produto {
   linkStoryAtivo?: boolean;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
+  faixasPreco?: FaixaPreco[] | null; // preço por quantidade ("2 por R$ 25")
 }
 
 type Formato = "quadrado" | "story";
@@ -105,6 +106,14 @@ export default function CriarPromocaoPage() {
       setDescricao("");
       setPrecoDe("");
     }
+    // Preço por quantidade cadastrado no produto vira as ofertas da arte ("Leve 2 por R$ 25").
+    setOfertas(
+      [...(p.faixasPreco ?? [])]
+        .filter((f) => f.quantidade >= 2)
+        .sort((a, b) => a.quantidade - b.quantidade)
+        .slice(0, 3)
+        .map((f) => ({ quantidade: String(f.quantidade), preco: precoTexto(f.preco) }))
+    );
     if (p.fotoUrl) {
       setFoto(p.fotoUrl);
       setFotoId(null);

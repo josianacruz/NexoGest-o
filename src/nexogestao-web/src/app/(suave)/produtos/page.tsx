@@ -20,7 +20,7 @@ import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import StoryDoProduto from "../../_suave/StoryDoProduto";
 import { linkDoProduto } from "../../../lib/storyProduto";
 import { acharPorCodigo, erroDoCodigo, normalizarCodigo } from "../../../lib/codigoBarras";
-import { combosDisponiveis, erroDoCombo, precoSeparado, resumoDoCombo, type ItemDoCombo } from "../../../lib/combos";
+import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
   id: number;
@@ -37,6 +37,7 @@ interface Produto {
   codigoBarras?: string | null;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
+  faixasPreco?: FaixaPreco[] | null;
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -57,7 +58,14 @@ const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[] };
 const comboVazio: ComboForm = { ligado: false, itens: [] };
-type Rascunho = { form: typeof formVazio; atrib: AtributosForm; combo?: ComboForm };
+// Preço por quantidade no formulário ("2" por "25"), em texto para o campo poder ficar vazio enquanto digita.
+type FaixaForm = { quantidade: string; preco: string };
+type Rascunho = { form: typeof formVazio; atrib: AtributosForm; combo?: ComboForm; faixas?: FaixaForm[] };
+const faixasDoProduto = (p: Produto): FaixaForm[] => (p.faixasPreco ?? []).map((f) => ({ quantidade: String(f.quantidade), preco: String(f.preco) }));
+const faixasParaApi = (faixas: FaixaForm[]): FaixaPreco[] =>
+  faixas
+    .filter((f) => f.quantidade.trim() || f.preco.trim())
+    .map((f) => ({ quantidade: Math.trunc(Number(f.quantidade)), preco: Number(f.preco.replace(",", ".")) }));
 
 export default function ProdutosPage() {
   const { api } = useEmpresa();
@@ -80,6 +88,7 @@ export default function ProdutosPage() {
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null);
   const [form, setForm] = useState(formVazio);
   const [combo, setCombo] = useState<ComboForm>(comboVazio);
+  const [faixas, setFaixas] = useState<FaixaForm[]>([]);
   const [storyProduto, setStoryProduto] = useState<Produto | null>(null);
   const [storyFoto, setStoryFoto] = useState<string | null>(null);
   const [storyToken, setStoryToken] = useState<string | null>(null);
@@ -144,7 +153,7 @@ export default function ProdutosPage() {
   // Rascunho automático: se o celular fechar o app no meio do cadastro, o que foi digitado volta ao reabrir.
   const [recuperado, setRecuperado] = useState(false);
   const chaveRascunho = modalAberto === "editar" && produtoEditando ? `produto-${produtoEditando.id}` : "produto-novo";
-  useRascunho(chaveRascunho, { form, atrib, combo }, modalAberto !== null, (v) => modalAberto === "novo" && !v.form.nome.trim() && !v.form.preco.trim() && !v.form.fotoUrl);
+  useRascunho(chaveRascunho, { form, atrib, combo, faixas }, modalAberto !== null, (v) => modalAberto === "novo" && !v.form.nome.trim() && !v.form.preco.trim() && !v.form.fotoUrl);
 
   function restaurar(r: Rascunho | null) {
     setRecuperado(!!r);
@@ -157,6 +166,7 @@ export default function ProdutosPage() {
     setForm(r?.form ?? formVazio);
     setAtrib(r?.atrib ?? atributosVazios());
     setCombo(r?.combo ?? comboVazio);
+    setFaixas(r?.faixas ?? []);
     setFotoMidiaId(null);
     setModalAberto("novo");
   }
@@ -169,6 +179,7 @@ export default function ProdutosPage() {
       setForm(formVazio);
       setAtrib(atributosVazios());
       setCombo(comboVazio);
+      setFaixas([]);
     }
   }
 
@@ -187,6 +198,7 @@ export default function ProdutosPage() {
       codigoBarras: p.codigoBarras ?? "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
+    setFaixas(r?.faixas ?? faixasDoProduto(p));
     setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
     setFotoMidiaId(null);
     setModalAberto("editar");
@@ -222,6 +234,12 @@ export default function ProdutosPage() {
       return;
     }
 
+    const faixasApi = faixasParaApi(faixas);
+    if (erroDasFaixas(faixasApi)) {
+      setErro(erroDasFaixas(faixasApi));
+      return;
+    }
+
     const editando = modalAberto === "editar" && produtoEditando;
     const url = editando
       ? `${API_URL}/api/empresas/${empresaId}/produtos/${produtoEditando!.id}`
@@ -239,7 +257,9 @@ export default function ProdutosPage() {
           nome: form.nome,
           categoria: form.categoria,
           preco: Number(form.preco),
-          custo: Number(form.custo),
+          // Combo: o custo é a soma dos itens (a API calcula do mesmo jeito).
+          custo: combo.ligado ? custoCombo : Number(form.custo),
+          faixasPreco: faixasApi,
           // Combo não tem estoque próprio: quem baixa são os produtos de dentro.
           estoque: combo.ligado ? 0 : Number(form.estoque),
           estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
@@ -353,6 +373,11 @@ export default function ProdutosPage() {
     new Set(produtos.map((p) => p.categoria).filter((c): c is string => !!c))
   ).sort();
 
+  // Custo do combo que está no formulário: soma do custo de cada item vezes a quantidade.
+  const custoCombo = custoDoCombo(combo.itens.filter((i) => i.produtoId > 0), new Map(produtos.map((o) => [o.id, o.custo])));
+  // Produto com estoque próprio (ex.: a figura Jesus) não vira combo, senão o estoque dele some das vendas.
+  const comboBloqueado = modalAberto === "editar" && !!produtoEditando && !produtoEditando.ehCombo && produtoEditando.estoque !== 0;
+
   const produtosFiltrados = produtos.filter((p) => {
     const termo = busca.trim().toLowerCase();
     if (termo && !p.nome.toLowerCase().includes(termo) && !(p.codigoBarras ?? "").toLowerCase().includes(termo)) return false;
@@ -444,7 +469,12 @@ export default function ProdutosPage() {
                       )}
                     </td>
                     <td className="py-2.5 px-4">{p.categoria}</td>
-                    <td className="py-2.5 px-4">R$ {p.preco.toFixed(2)}</td>
+                    <td className="py-2.5 px-4">
+                      R$ {p.preco.toFixed(2)}
+                      {(p.faixasPreco?.length ?? 0) > 0 && (
+                        <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{textoDasFaixas(p.preco, p.faixasPreco)}</div>
+                      )}
+                    </td>
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-2">
                         <span className={p.estoque < 0 ? "text-red-600 font-medium" : ""}>{p.estoque}</span>
@@ -513,6 +543,7 @@ export default function ProdutosPage() {
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input
                   type="checkbox"
+                  disabled={comboBloqueado}
                   checked={combo.ligado}
                   onChange={(e) =>
                     setCombo((c) => ({
@@ -524,6 +555,12 @@ export default function ProdutosPage() {
                 />
                 🎁 É um combo (vários produtos por um preço só)
               </label>
+              {comboBloqueado && produtoEditando && (
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {produtoEditando.nome} tem estoque próprio ({produtoEditando.estoque}), então ele não vira combo. Para o combo, crie
+                  um produto novo (ex.: Kit {produtoEditando.nome}) e coloque {produtoEditando.nome} dentro dele.
+                </p>
+              )}
               {combo.ligado && (
                 <>
                   <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -679,16 +716,64 @@ export default function ProdutosPage() {
                 />
               </div>
               <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Custo</label>
+                <label className={labelStyle}>{combo.ligado ? "Custo (soma dos itens)" : "Custo"}</label>
                 <input
                   type="number"
                   step="0.01"
-                  value={form.custo}
+                  value={combo.ligado ? String(custoCombo) : form.custo}
                   onChange={(e) => setForm({ ...form, custo: e.target.value })}
+                  readOnly={combo.ligado}
                   required
-                  className={inputStyle}
+                  className={`${inputStyle} ${combo.ligado ? "opacity-70" : ""}`}
                 />
               </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className={labelStyle}>Preço por quantidade (opcional)</span>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Ex.: 2 por R$ 25. Na venda de 2, cobra R$ 25 em vez de 2 vezes o preço.
+                {faixas.length > 0 && form.preco && ` Fica: ${textoDasFaixas(Number(form.preco), faixasParaApi(faixas).filter((f) => f.quantidade >= 2 && f.preco > 0))}.`}
+              </p>
+              {faixas.map((f, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="2"
+                    inputMode="numeric"
+                    aria-label={`Quantidade da faixa ${idx + 1}`}
+                    value={f.quantidade}
+                    onChange={(e) => setFaixas((l) => l.map((x, j) => (j === idx ? { ...x, quantidade: e.target.value } : x)))}
+                    className={`${inputStyle} w-20`}
+                  />
+                  <span className="text-sm">por R$</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    inputMode="decimal"
+                    aria-label={`Preço da faixa ${idx + 1}`}
+                    value={f.preco}
+                    onChange={(e) => setFaixas((l) => l.map((x, j) => (j === idx ? { ...x, preco: e.target.value } : x)))}
+                    className={`${inputStyle} min-w-0 flex-1`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Tirar este preço por quantidade"
+                    onClick={() => setFaixas((l) => l.filter((_, j) => j !== idx))}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold dark:bg-slate-700"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {faixas.length < 5 && (
+                <button
+                  type="button"
+                  onClick={() => setFaixas((l) => [...l, { quantidade: String(Math.max(2, ...l.map((x) => (Number(x.quantidade) || 1) + 1))), preco: "" }])}
+                  className={`${botaoTexto} self-start`}
+                >
+                  + Preço por quantidade
+                </button>
+              )}
             </div>
             {!combo.ligado && (
             <div className="flex gap-3">
@@ -732,6 +817,8 @@ export default function ProdutosPage() {
           <StoryDoProduto
             nome={storyProduto.nome}
             preco={storyProduto.preco}
+            faixas={storyProduto.faixasPreco ?? []}
+            detalhe={storyProduto.ehCombo ? resumoDoCombo(storyProduto.itensCombo) : undefined}
             foto={storyFoto}
             link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
             preparandoLink={storyPreparandoLink}

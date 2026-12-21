@@ -79,35 +79,38 @@ public static class Combos
     }
 
     // Confere os itens pedidos para um combo: tem que ter item, quantidade válida, produto da empresa e não pode ser outro combo.
-    public static async Task<(string? Erro, List<ItemCombo> Itens)> ValidarAsync(
+    // Custo também volta calculado: soma do custo de cada item vezes a quantidade.
+    public static async Task<(string? Erro, List<ItemCombo> Itens, decimal Custo)> ValidarAsync(
         AppDbContext context, int empresaId, int? comboId, IReadOnlyList<ItemComboRequest> pedidos)
     {
         if (pedidos.Count == 0)
-            return ("Escolha pelo menos um produto para o combo.", new());
+            return ("Escolha pelo menos um produto para o combo.", new(), 0);
         if (pedidos.Count > MaxItens)
-            return ($"O combo pode ter no máximo {MaxItens} produtos diferentes.", new());
+            return ($"O combo pode ter no máximo {MaxItens} produtos diferentes.", new(), 0);
         if (pedidos.Any(p => p.Quantidade < 1 || p.Quantidade > MaxQuantidade))
-            return ($"A quantidade de cada produto do combo vai de 1 a {MaxQuantidade}.", new());
+            return ($"A quantidade de cada produto do combo vai de 1 a {MaxQuantidade}.", new(), 0);
         if (pedidos.Select(p => p.ProdutoId).Distinct().Count() != pedidos.Count)
-            return ("O mesmo produto apareceu duas vezes no combo. Junte numa linha só e mude a quantidade.", new());
+            return ("O mesmo produto apareceu duas vezes no combo. Junte numa linha só e mude a quantidade.", new(), 0);
         if (comboId is not null && pedidos.Any(p => p.ProdutoId == comboId))
-            return ("O combo não pode ter ele mesmo dentro.", new());
+            return ("O combo não pode ter ele mesmo dentro.", new(), 0);
 
         var ids = pedidos.Select(p => p.ProdutoId).ToList();
         var produtos = await context.Produtos
             .Where(p => ids.Contains(p.Id))
-            .Select(p => new { p.Id, p.Nome, p.EhCombo })
+            .Select(p => new { p.Id, p.Nome, p.EhCombo, p.Custo })
             .ToListAsync();
         if (produtos.Count != ids.Count)
-            return ("Um ou mais produtos do combo não foram encontrados nessa empresa.", new());
+            return ("Um ou mais produtos do combo não foram encontrados nessa empresa.", new(), 0);
         if (produtos.FirstOrDefault(p => p.EhCombo) is { } outroCombo)
-            return ($"\"{outroCombo.Nome}\" já é um combo. Monte o combo só com produtos comuns.", new());
+            return ($"\"{outroCombo.Nome}\" já é um combo. Monte o combo só com produtos comuns.", new(), 0);
+
+        var custo = pedidos.Sum(p => produtos.First(x => x.Id == p.ProdutoId).Custo * p.Quantidade);
 
         return (null, pedidos.Select(p => new ItemCombo
         {
             EmpresaId = empresaId,
             ProdutoId = p.ProdutoId,
             Quantidade = p.Quantidade,
-        }).ToList());
+        }).ToList(), custo);
     }
 }

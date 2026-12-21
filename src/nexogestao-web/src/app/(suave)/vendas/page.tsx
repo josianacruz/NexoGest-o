@@ -17,7 +17,7 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
-import { filtrarParaVenda, rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
+import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
   id: number;
@@ -26,6 +26,7 @@ interface Produto {
   codigoBarras?: string | null;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
+  faixasPreco?: FaixaPreco[] | null;
 }
 
 interface Cliente {
@@ -276,8 +277,11 @@ function VendasConteudo() {
     setCarrinho((atual) => atual.filter((i) => i.produtoId !== produtoId));
   }
 
+  // Subtotal com o preço por quantidade ("2 por R$ 25"), igual ao que a API cobra.
+  const subtotalDoItem = (item: ItemCarrinho) =>
+    totalComFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco, item.quantidade);
   const totalCarrinho = carrinho.reduce(
-    (soma, item) => soma + item.precoUnitario * item.quantidade,
+    (soma, item) => soma + subtotalDoItem(item),
     0
   );
 
@@ -610,8 +614,10 @@ function VendasConteudo() {
                           </div>
                         )}
                       </td>
-                      <td className="py-2 px-3">R$ {item.precoUnitario.toFixed(2)}</td>
-                      <td className="py-2 px-3 font-medium">R$ {(item.precoUnitario * item.quantidade).toFixed(2)}</td>
+                      <td className="py-2 px-3">
+                        {textoDasFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco)}
+                      </td>
+                      <td className="py-2 px-3 font-medium">R$ {subtotalDoItem(item).toFixed(2)}</td>
                       <td className="py-2 px-3 text-right">
                         {!interesseId && (
                           <button onClick={() => removerDoCarrinho(item.produtoId)} className="text-red-600 hover:underline text-xs font-medium">

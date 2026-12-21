@@ -40,7 +40,11 @@ interface ItemComanda {
   nome: string;
   quantidade: number;
   preco: number;
+  // Já com o preço por quantidade ("2 por R$ 25"); versão antiga da API não manda.
+  subtotal?: number;
 }
+
+const subtotalDoItem = (i: ItemComanda) => i.subtotal ?? i.preco * i.quantidade;
 
 interface Comanda {
   id: number;
@@ -322,7 +326,7 @@ export default function ComandasPage() {
 
   const comandaAberta = comandas.find((c) => c.id === comandaAbertaId) ?? null;
   const totalAberta = comandaAberta
-    ? comandaAberta.itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0)
+    ? comandaAberta.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0)
     : 0;
   const valorPago = Number(valorRecebido || "0");
   const faltante =
@@ -522,7 +526,7 @@ export default function ComandasPage() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {comandasFiltradas.map((c) => {
-              const total = c.itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0);
+              const total = c.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0);
               const qtdItens = c.itens.reduce((soma, i) => soma + i.quantidade, 0);
               const selecionada = selecionadas.includes(c.id);
               return (
@@ -592,7 +596,7 @@ export default function ComandasPage() {
                           </div>
                         </td>
                         <td className="py-2 px-3 text-right font-medium">
-                          R$ {(item.preco * item.quantidade).toFixed(2)}
+                          R$ {subtotalDoItem(item).toFixed(2)}
                         </td>
                         <td className="py-2 px-3 text-right">
                           <button

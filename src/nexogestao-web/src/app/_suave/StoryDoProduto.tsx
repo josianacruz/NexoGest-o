@@ -9,6 +9,8 @@ import {
   mensagemDoProduto,
   paletaDoStory,
   precoBr,
+  precosDaArte,
+  type PrecoDaArte,
   tamanhoDoNome,
   type PaletaStory,
 } from "../../lib/storyProduto";
@@ -19,6 +21,10 @@ import { useCoresDaFoto } from "./useCoresDaFoto";
 export interface DadosArteProduto {
   nome: string;
   preco: number;
+  // Preço por quantidade ("1 por R$ 15 · 2 por R$ 25"). Vazio ou só 1 unidade: mostra o preço normal.
+  precos?: PrecoDaArte[];
+  // Combo: o que vem dentro ("Saquinho + Jesus + Folha").
+  detalhe?: string;
   foto: string | null;
   paleta: PaletaStory;
 }
@@ -102,22 +108,35 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
       >
         {d.nome}
       </div>
+      {d.detalhe && <div style={{ marginTop: 6, fontSize: 14, lineHeight: 1.3, color: p.textoSuave, maxWidth: 290 }}>{d.detalhe}</div>}
 
-      <div
-        style={{
-          marginTop: 14,
-          background: p.destaque,
-          color: p.textoNoDestaque,
-          fontWeight: 700,
-          fontSize: 28,
-          lineHeight: 1,
-          padding: "11px 24px",
-          borderRadius: 999,
-          boxShadow: `0 8px 24px ${p.destaque}55`,
-        }}
-      >
-        {precoBr(d.preco)}
-      </div>
+      {(() => {
+        const lista = d.precos && (d.precos.length > 1 || d.precos[0]?.quantidade > 1) ? d.precos : null;
+        const pilula = (texto: string, chave: string | number, pequena: boolean) => (
+          <div
+            key={chave}
+            style={{
+              marginTop: pequena ? 8 : 14,
+              background: p.destaque,
+              color: p.textoNoDestaque,
+              fontWeight: 700,
+              fontSize: pequena ? 20 : 28,
+              lineHeight: 1,
+              padding: pequena ? "9px 18px" : "11px 24px",
+              borderRadius: 999,
+              boxShadow: `0 8px 24px ${p.destaque}55`,
+            }}
+          >
+            {texto}
+          </div>
+        );
+        if (!lista) return pilula(precoBr(d.preco), "preco", false);
+        return (
+          <div style={{ marginTop: 6, display: "flex", flexDirection: "column", alignItems: "center" }}>
+            {lista.map((f) => pilula(`${f.quantidade} por ${precoBr(f.preco)}`, f.quantidade, lista.length > 1))}
+          </div>
+        );
+      })()}
 
       <div style={{ marginTop: 18, fontSize: 15, lineHeight: 1.35, color: p.textoSuave, maxWidth: 250 }}>{FRASE_DO_STORY}</div>
       <div
@@ -146,6 +165,8 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
 export default function StoryDoProduto({
   nome,
   preco,
+  faixas,
+  detalhe,
   foto,
   link,
   preparandoLink,
@@ -155,6 +176,8 @@ export default function StoryDoProduto({
 }: {
   nome: string;
   preco: number;
+  faixas?: PrecoDaArte[];
+  detalhe?: string;
   foto: string | null;
   link: string | null;
   preparandoLink: boolean;
@@ -171,7 +194,12 @@ export default function StoryDoProduto({
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const nomeArquivo = `story-${nome.trim().replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "produto"}.png`;
-  const mensagem = link ? mensagemDoProduto(nome, preco, link) : "";
+  // Com preço por quantidade, a dona escolhe se a arte mostra todos os preços ou só um.
+  const [qualPreco, setQualPreco] = useState<"todos" | number>("todos");
+  const temFaixas = (faixas ?? []).some((f) => f.quantidade >= 2);
+  const precos = temFaixas ? precosDaArte(preco, faixas, qualPreco) : undefined;
+  const chavePrecos = precos ? precos.map((f) => `${f.quantidade}:${f.preco}`).join("|") : "";
+  const mensagem = link ? mensagemDoProduto(nome, preco, link, precos) : "";
 
   useEffect(() => {
     setPodeCompartilhar(typeof navigator !== "undefined" && typeof navigator.share === "function");
@@ -195,7 +223,7 @@ export default function StoryDoProduto({
       vivo = false;
       clearTimeout(espera);
     };
-  }, [foto, paleta, nome, preco]);
+  }, [foto, paleta, nome, preco, chavePrecos, detalhe]);
 
   async function pegarImagem() {
     if (imagem) return imagem;
@@ -262,9 +290,32 @@ export default function StoryDoProduto({
     <div className="flex flex-col gap-3">
       <div className="mx-auto w-full max-w-[250px]">
         <PreviewEscalado larguraArte={360}>
-          <ArteStoryProduto ref={arteRef} d={{ nome, preco, foto, paleta }} />
+          <ArteStoryProduto ref={arteRef} d={{ nome, preco, precos, detalhe, foto, paleta }} />
         </PreviewEscalado>
       </div>
+
+      {temFaixas && (
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-semibold">Preço na arte</span>
+          <div className="flex flex-wrap gap-2">
+            {(["todos", ...precosDaArte(preco, faixas, "todos").map((f) => f.quantidade)] as ("todos" | number)[]).map((op) => {
+              const rotulo = op === "todos" ? "Todos" : `${op} por ${precoBr(precosDaArte(preco, faixas, op)[0].preco)}`;
+              const ativo = qualPreco === op;
+              return (
+                <button
+                  key={String(op)}
+                  type="button"
+                  aria-pressed={ativo}
+                  onClick={() => setQualPreco(op)}
+                  className={`${ativo ? SUAVE.botaoPrimario : SUAVE.botaoSecundario} !min-h-0 !py-2 text-sm`}
+                >
+                  {rotulo}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {escolherFoto}
 
