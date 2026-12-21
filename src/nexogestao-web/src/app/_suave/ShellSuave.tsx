@@ -7,7 +7,7 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import PagamentoConfirmado from "../_components/PagamentoConfirmado";
 import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
-import { podeAbrirRota, separarNomeEslogan } from "../../lib/modulos";
+import { podeAbrirRota, separarNomeEslogan, temCaixa } from "../../lib/modulos";
 import { encerrarSessao } from "../../lib/auth";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
@@ -37,6 +37,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
   {
     titulo: "Vender",
     itens: [
+      { chave: "Caixa", rotulo: "Caixa", href: "/caixa", icone: "💵" },
       { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
       { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
       { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳" },
@@ -73,7 +74,7 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
         // No salão, comidas e bebidas ficam na aba Cardápio: o item "Produtos" (estoque de loja) não aparece.
         // "Contas" (fechar a conta do atendimento) é só do salão.
         const ehSalao = empresa?.tipoNegocio === "Beleza";
-        const itens = g.itens.filter((i) => (i.chave === null || (modulos.includes(i.chave) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas"));
+        const itens = g.itens.filter((i) => (i.chave === null || ((i.chave === "Caixa" ? temCaixa(modulos) : modulos.includes(i.chave)) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas"));
         if (itens.length === 0) return null;
         return (
           <div key={g.titulo}>

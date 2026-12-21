@@ -14,6 +14,8 @@ public class Venda
     public int? Parcelas { get; set; }
     public decimal? SaldoDevedor { get; set; }
     public DateTime Data { get; set; } = DateTime.UtcNow;
+    // Caixa que estava aberto quando a venda foi registrada (marcado sozinho no AppDbContext).
+    public int? CaixaId { get; set; }
 
     // Venda que veio do "Fechar conta" do salão: o serviço feito e quanto ele valeu (os itens são as comidas e bebidas).
     public string? ServicoNome { get; set; }
