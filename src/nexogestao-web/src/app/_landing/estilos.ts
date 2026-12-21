@@ -3,7 +3,8 @@
 import { SUAVE } from "../_suave/tokens";
 
 export const BOTAO_PRINCIPAL = `${SUAVE.botaoPrimario} px-6`;
-export const BOTAO_SECUNDARIO = `${SUAVE.botaoSecundario} border border-slate-200 bg-white px-6 dark:border-slate-600 dark:bg-slate-800`;
+// Botão branco com borda, como o "Sair" do sistema.
+export const BOTAO_SECUNDARIO = "inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-slate-700 shadow-sm transition cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700";
 // Destaque em texto: cinza médio, como os textos de apoio do sistema (o lilás fica só nos fundos claros).
 export const DESTAQUE = "text-slate-500 dark:text-slate-400";
 // Selo/numeração em lilás claro.
