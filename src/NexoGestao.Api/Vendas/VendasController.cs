@@ -9,7 +9,8 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Vendas;
 
-public record ItemVendaRequest(int ProdutoId, int Quantidade);
+// PrecoUnitario: preço combinado com o cliente (ex.: de R$ 15 por R$ 12,50). Nulo = preço do produto.
+public record ItemVendaRequest(int ProdutoId, int Quantidade, decimal? PrecoUnitario = null);
 public record RegistrarPagamentoRequest(
     decimal Valor,
     FormaPagamentoRecebido FormaPagamento,
@@ -22,7 +23,9 @@ public record CriarVendaRequest(
     decimal? ValorRecebido = null,
     int? Parcelas = null,
     DateTime? DataVencimento = null,
-    FormaPagamentoRecebido? FormaPagamentoRecebimento = null);
+    FormaPagamentoRecebido? FormaPagamentoRecebimento = null,
+    // Desconto no total da venda, em reais (a tela converte a porcentagem).
+    decimal? Desconto = null);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/vendas")]
@@ -49,6 +52,9 @@ public class VendasController : TenantControllerBase
 
         if (request.Itens.Any(i => i.Quantidade <= 0))
             return BadRequest(new { mensagem = "A quantidade de cada item deve ser maior que zero." });
+
+        if (request.Itens.Any(i => i.PrecoUnitario is < 0) || request.Desconto is < 0)
+            return BadRequest(new { mensagem = "Preço e desconto não podem ser negativos." });
 
         if (request.FormaPagamento == "Fiado" && request.ClienteId is null)
             return BadRequest(new { mensagem = "Venda fiado precisa estar vinculada a um cliente." });
@@ -84,21 +90,40 @@ public class VendasController : TenantControllerBase
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
         decimal total = 0;
-        // Mesmo produto em duas linhas conta junto, para o "2 por R$ 25" valer.
-        foreach (var grupo in request.Itens.GroupBy(i => i.ProdutoId))
+        decimal semDesconto = 0;
+        // Mesmo produto em duas linhas conta junto, para o "2 por R$ 25" valer (linhas com preço combinado ficam à parte).
+        foreach (var grupo in request.Itens.GroupBy(i => (i.ProdutoId, Combinado: i.PrecoUnitario is null ? (decimal?)null : Math.Round(i.PrecoUnitario.Value, 2))))
         {
-            var produto = produtos.First(p => p.Id == grupo.Key);
+            var produto = produtos.First(p => p.Id == grupo.Key.ProdutoId);
             var quantidade = grupo.Sum(i => i.Quantidade);
 
-            // O preço nunca vem do frontend — sempre o preço atual do produto no banco (no combo, o preço fechado dele),
-            // com o preço por quantidade quando o produto tem.
-            foreach (var (qtd, unitario) in PrecoPorQuantidade.Linhas(produto.Preco, PrecoPorQuantidade.Ler(produto.FaixasPrecoJson), quantidade))
+            // O preço vem do banco (no combo, o preço fechado dele), com o preço por quantidade quando o produto tem.
+            var linhas = PrecoPorQuantidade.Linhas(produto.Preco, PrecoPorQuantidade.Ler(produto.FaixasPrecoJson), quantidade);
+            var normal = linhas.Sum(l => l.Quantidade * l.PrecoUnitario);
+            semDesconto += normal;
+
+            // Preço combinado na hora só pode baixar o preço (é desconto), nunca subir.
+            if (grupo.Key.Combinado is { } combinado)
+            {
+                if (combinado * quantidade > normal)
+                    return BadRequest(new { mensagem = $"O preço combinado de {produto.Nome} ficou maior que o normal. Para aumentar o preço, mude o cadastro do produto." });
+                linhas = new() { (quantidade, combinado) };
+            }
+
+            foreach (var (qtd, unitario) in linhas)
             {
                 venda.Itens.Add(new ItemVenda { ProdutoId = produto.Id, Quantidade = qtd, PrecoUnitario = unitario });
                 total += unitario * qtd;
             }
         }
+
+        // Desconto no total, depois dos preços combinados.
+        var descontoGeral = Math.Round(request.Desconto ?? 0, 2);
+        if (descontoGeral > total)
+            return BadRequest(new { mensagem = "O desconto ficou maior que o valor da venda." });
+        total -= descontoGeral;
         venda.Total = total;
+        venda.Desconto = semDesconto - total;
 
         // Combo baixa o estoque dos itens de dentro (ex.: 1 saquinho + 2 Jesus + 1 folha); produto comum baixa ele mesmo.
         var combos = await Combos.CarregarAsync(Context, produtoIds);
@@ -234,6 +259,7 @@ public class VendasController : TenantControllerBase
             {
                 v.Id,
                 v.Total,
+                v.Desconto,
                 v.FormaPagamento,
                 v.ValorRecebido,
                 v.Troco,

@@ -51,6 +51,7 @@ export default function ResumoDoCaixa({ caixa }: { caixa: DetalheDoCaixa }) {
         )}
         <p className={`mt-2 text-xs ${SUAVE.textoFraco}`}>
           {r.quantidadeVendas} {r.quantidadeVendas === 1 ? "venda" : "vendas"} somando {brl(r.totalVendas)}
+          {(r.descontos ?? 0) > 0 && `, com ${brl(r.descontos ?? 0)} de desconto dado`}
         </p>
       </section>
       <section className={`${SUAVE.cartao} p-4`}>

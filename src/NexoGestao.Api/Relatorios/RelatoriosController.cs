@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -51,6 +51,10 @@ public class RelatoriosController : TenantControllerBase
         var quantidadeVendas = await Context.Vendas
             .CountAsync(v => v.Data >= dataInicio && v.Data <= dataFim);
 
+        var totalDescontos = await Context.Vendas
+            .Where(v => v.Data >= dataInicio && v.Data <= dataFim)
+            .SumAsync(v => (decimal?)v.Desconto) ?? 0;
+
         var totalRecebido = await Context.Pagamentos
             .Where(p => p.Data >= dataInicio && p.Data <= dataFim)
             .SumAsync(p => (decimal?)p.Valor) ?? 0;
@@ -63,7 +67,7 @@ public class RelatoriosController : TenantControllerBase
 
         var temMovimentacao = quantidadeVendas > 0 || totalRecebido > 0 || faltaReceber > 0;
 
-        return Ok(new { totalVendido, quantidadeVendas, totalRecebido, faltaReceber, temMovimentacao });
+        return Ok(new { totalVendido, quantidadeVendas, totalRecebido, faltaReceber, temMovimentacao, totalDescontos });
     }
 
     [HttpGet("formas-pagamento")]
