@@ -15,10 +15,10 @@ const PERFIS = {
 
 const titulosDo = (perfil) => NICHOS_DA_LANDING.find((n) => n.perfil === perfil).recursos.map((r) => r.titulo);
 
-test("os quatro tipos do cadastro aparecem, com o salão primeiro", () => {
+test("os quatro tipos do cadastro aparecem em ordem alfabética, sem destaque para nenhum", () => {
   assert.deepEqual(
     NICHOS_DA_LANDING.map((n) => n.perfil),
-    ["Salao", "Alimentacao", "Loja", "ServicosGerais"]
+    ["Alimentacao", "Loja", "Salao", "ServicosGerais"]
   );
 });
 
@@ -33,7 +33,7 @@ test("todo recurso anunciado existe no tipo de negócio onde aparece", () => {
 
 test("o salão mostra agenda pelo link, avaliação por foto, cardápio e aniversariantes", () => {
   const salao = titulosDo("Salao").join(" | ");
-  for (const palavra of ["Agenda online", "Avaliação por foto", "Cardápio do salão", "Aniversariantes", "horário vago"]) {
+  for (const palavra of ["Agenda online", "Avaliação por foto", "Tabela de serviços", "Aniversariantes", "horário vago"]) {
     assert.match(salao, new RegExp(palavra), palavra);
   }
 });
@@ -43,8 +43,30 @@ test("recursos de um ramo não aparecem em outro", () => {
   for (const nicho of NICHOS_DA_LANDING) {
     const texto = titulosDo(nicho.perfil).join(" | ");
     if (nicho.perfil !== "Salao") assert.doesNotMatch(texto, /Aniversariantes|Avaliação por foto/, nicho.perfil);
-    if (nicho.perfil !== "Alimentacao") assert.doesNotMatch(texto, /Comandas|Arte do cardápio/, nicho.perfil);
+    if (nicho.perfil !== "Alimentacao") assert.doesNotMatch(texto, /Comandas|Imagem do cardápio/, nicho.perfil);
     if (nicho.perfil !== "Loja") assert.doesNotMatch(texto, /Story com link/, nicho.perfil);
+    // Cardápio, comanda e comida são de lanchonete, bar e restaurante: o salão não pode parecer um bar.
+    if (nicho.perfil !== "Alimentacao") {
+      const tudo = [nicho.resumo, ...nicho.recursos.flatMap((r) => [r.titulo, r.texto])].join(" ");
+      assert.doesNotMatch(tudo, /card[aá]pio|comanda|comida|bebida|lanche/i, nicho.perfil);
+    }
+  }
+});
+
+test("os textos usam palavras simples e frases curtas", () => {
+  // Para qualquer pessoa entender: sem termos de sistema e sem frase comprida.
+  const textos = [
+    ...NICHOS_DA_LANDING.flatMap((n) => [n.resumo, ...n.recursos.map((r) => r.texto)]),
+    ...PERGUNTAS_FREQUENTES.map((f) => f.resposta),
+    ...PASSOS_PARA_COMECAR.map((p) => p.texto),
+  ];
+  const termosDeSistema = /módulo|dashboard|login|interface|plataforma|funcionalidade|integra|bio\b|arte\b/i;
+  for (const t of textos) {
+    assert.doesNotMatch(t, termosDeSistema, t);
+    for (const frase of t.split(/[.!?]\s+/)) {
+      const palavras = frase.split(/\s+/).filter(Boolean).length;
+      assert.ok(palavras <= 18, `frase comprida (${palavras} palavras): ${frase}`);
+    }
   }
 });
 
@@ -64,6 +86,20 @@ test("nenhum texto promete o que o sistema não faz", () => {
     /envi\w* (sozinh|automaticamente)/i, // WhatsApp: a dona confere e envia
   ];
   for (const regra of proibidos) assert.doesNotMatch(todosOsTextos, regra, String(regra));
+});
+
+test("a página apresenta todos os tipos com o mesmo peso, sem virar página só de salão", () => {
+  const pagina = readFileSync(new URL("../src/app/_landing/LandingPage.tsx", import.meta.url), "utf8");
+  // A abertura fala de todos os tipos e o botão principal não escolhe um tipo pela pessoa.
+  const h1 = pagina.slice(pagina.indexOf("<h1"), pagina.indexOf("</h1>"));
+  assert.doesNotMatch(h1, /sal[aã]o|sal[õo]es/i);
+  assert.doesNotMatch(pagina, /linkDeCadastro\("Salao"\)/);
+  assert.ok((pagina.match(/sal[aã]o|sal[õo]es/gi) ?? []).length <= 1, "salão aparece demais na página");
+  // A seção "Para quem é" mostra os quatro tipos lado a lado, lendo da mesma lista.
+  assert.match(pagina, /NICHOS_DA_LANDING\.map/);
+  // As abas abrem no primeiro tipo da lista, e não no salão.
+  const seletor = readFileSync(new URL("../src/app/_landing/SeletorDeNicho.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(seletor, /useState<PerfilDaLanding>\("Salao"\)/);
 });
 
 test("o endereço do cadastro já leva o tipo escolhido", () => {

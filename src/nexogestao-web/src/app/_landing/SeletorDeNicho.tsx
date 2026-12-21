@@ -7,7 +7,8 @@ import { NICHOS_DA_LANDING, linkDeCadastro, type PerfilDaLanding } from "../../l
 
 // Abas com os tipos de negócio: cada uma mostra o que aquele tipo recebe ao criar a conta.
 export default function SeletorDeNicho() {
-  const [perfil, setPerfil] = useState<PerfilDaLanding>("Salao");
+  // Abre no primeiro tipo da lista (em ordem alfabética), sem dar destaque a nenhum ramo.
+  const [perfil, setPerfil] = useState<PerfilDaLanding>(NICHOS_DA_LANDING[0].perfil);
   const nicho = NICHOS_DA_LANDING.find((n) => n.perfil === perfil) ?? NICHOS_DA_LANDING[0];
 
   return (
@@ -40,7 +41,7 @@ export default function SeletorDeNicho() {
       <div id="painel-nicho" role="tabpanel" aria-labelledby={`aba-${nicho.parametro}`} className="mt-8">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold text-violet-700 dark:text-violet-300">{nicho.publico}</p>
-          <p className="mt-2 text-slate-600 dark:text-slate-300">{nicho.resumo}</p>
+          <p className="mt-2 text-lg text-slate-600 dark:text-slate-300">{nicho.resumo}</p>
         </div>
         <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {nicho.recursos.map((r) => (
@@ -49,8 +50,8 @@ export default function SeletorDeNicho() {
                 {r.icone}
               </span>
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold">{r.titulo}</h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{r.texto}</p>
+                <h3 className="text-base font-semibold">{r.titulo}</h3>
+                <p className="mt-1 text-base leading-relaxed text-slate-600 dark:text-slate-300">{r.texto}</p>
               </div>
             </li>
           ))}
@@ -59,7 +60,7 @@ export default function SeletorDeNicho() {
           <Link href={linkDeCadastro(nicho.perfil)} className={`${botaoPrimario} h-12 w-full justify-center px-6 text-base sm:w-auto`}>
             Começar o teste grátis
           </Link>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Esse tipo de negócio já vem escolhido no cadastro.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">No cadastro, esse tipo já vem marcado.</p>
         </div>
       </div>
     </div>
