@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
@@ -9,7 +9,6 @@ import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle, badgeEstoque } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../../lib/api";
 import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho";
-import { separarNomeEslogan } from "../../../lib/modulos";
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
@@ -18,6 +17,8 @@ import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import LeitorDeCodigo from "../../_components/LeitorDeCodigo";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import StoryDoProduto from "../../_suave/StoryDoProduto";
+import { linkDoProduto } from "../../../lib/storyProduto";
 import { acharPorCodigo, erroDoCodigo, normalizarCodigo } from "../../../lib/codigoBarras";
 import { combosDisponiveis, erroDoCombo, precoSeparado, resumoDoCombo, type ItemDoCombo } from "../../../lib/combos";
 
@@ -84,9 +85,6 @@ export default function ProdutosPage() {
   const [storyToken, setStoryToken] = useState<string | null>(null);
   const [storyPreparandoLink, setStoryPreparandoLink] = useState(false);
   const [storySalvandoFoto, setStorySalvandoFoto] = useState(false);
-  const [storyBaixando, setStoryBaixando] = useState(false);
-  const [storyLinkCopiado, setStoryLinkCopiado] = useState(false);
-  const storyPreviewRef = useRef<HTMLDivElement>(null);
   // Câmera: "cadastro" lê e abre o produto (ou o cadastro rápido); "campo" só preenche o código no formulário.
   const [camera, setCamera] = useState<"cadastro" | "campo" | null>(null);
   const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
@@ -302,7 +300,6 @@ export default function ProdutosPage() {
     setStoryProduto(produto);
     setStoryFoto(produto.fotoUrl ?? null);
     setStoryToken(produto.linkStoryToken ?? null);
-    setStoryLinkCopiado(false);
 
     if (!produto.linkStoryToken && empresaId) {
       setStoryPreparandoLink(true);
@@ -350,28 +347,6 @@ export default function ProdutosPage() {
     } finally {
       setStorySalvandoFoto(false);
     }
-  }
-
-  async function baixarStory() {
-    if (!storyPreviewRef.current || storyBaixando) return;
-    setStoryBaixando(true);
-    try {
-      const { toPng } = await import("html-to-image");
-      const dataUrl = await toPng(storyPreviewRef.current, { pixelRatio: 3 });
-      const link = document.createElement("a");
-      link.download = `story-${storyProduto?.nome ?? "produto"}.png`;
-      link.href = dataUrl;
-      link.click();
-    } finally {
-      setStoryBaixando(false);
-    }
-  }
-
-  function copiarStoryLinkAtual() {
-    if (!storyToken) return;
-    navigator.clipboard.writeText(`${window.location.origin}/interesse/${storyToken}`);
-    setStoryLinkCopiado(true);
-    setTimeout(() => setStoryLinkCopiado(false), 2000);
   }
 
   const categorias = Array.from(
@@ -754,75 +729,26 @@ export default function ProdutosPage() {
 
       {storyProduto && (
         <Modal titulo="Criar Story" onFechar={fecharStory}>
-          <div className="flex flex-col items-center gap-3">
-            <div
-              ref={storyPreviewRef}
-              data-arte
-              className="w-full max-w-[220px] aspect-[9/16] rounded-xl overflow-hidden relative flex flex-col justify-end text-center px-5 py-6"
-              style={{ background: "linear-gradient(160deg,#1e1b3a,#0f0d1f)", color: "#fff" }}
-            >
-              {storyFoto ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={storyFoto} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                  <div
-                    className="absolute inset-0"
-                    style={{ background: "linear-gradient(to bottom, transparent 40%, rgba(15,13,31,0.95) 100%)" }}
-                  />
-                </>
-              ) : (
-                <span className="absolute inset-0 flex items-center justify-center text-6xl">💎</span>
-              )}
-              <div className="relative z-10 flex flex-col gap-1">
-                <span className="text-[11px] uppercase tracking-wide opacity-80">{separarNomeEslogan(empresaNome).nome}</span>
-                <span className="text-lg font-bold leading-tight">{storyProduto.nome}</span>
-                <span className="text-2xl font-extrabold text-indigo-300">R$ {storyProduto.preco.toFixed(2)}</span>
-                <span className="text-xs font-medium opacity-90 mt-1">Gostou? 💎 Toque no link para garantir o seu</span>
+          <StoryDoProduto
+            nome={storyProduto.nome}
+            preco={storyProduto.preco}
+            foto={storyFoto}
+            link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
+            preparandoLink={storyPreparandoLink}
+            linkAtivo={storyProduto.linkStoryAtivo}
+            aoAlternarLink={() => alternarLinkStory(storyProduto, !storyProduto.linkStoryAtivo)}
+            escolherFoto={
+              <div className="w-full">
+                <p className={`${labelStyle} mb-1`}>{storySalvandoFoto ? "Salvando foto..." : "Foto do Story — toque em uma recente ou envie outra"}</p>
+                <BibliotecaRapida
+                  aoEscolher={async (m, d) => {
+                    const url = await fotoDaMidia(m, d);
+                    if (url) await salvarStoryFoto(url);
+                  }}
+                />
               </div>
-            </div>
-
-            <div className="w-full">
-              <p className={`${labelStyle} mb-1`}>{storySalvandoFoto ? "Salvando foto..." : "Foto do Story — toque em uma recente ou envie outra"}</p>
-              <BibliotecaRapida
-                aoEscolher={async (m, d) => {
-                  const url = await fotoDaMidia(m, d);
-                  if (url) await salvarStoryFoto(url);
-                }}
-              />
-            </div>
-
-            <ol className="w-full text-sm text-black/70 dark:text-white/70 list-decimal list-inside flex flex-col gap-0.5 bg-black/[0.03] dark:bg-white/5 rounded-lg px-4 py-3 mt-1">
-              <li>Baixe a imagem</li>
-              <li>Publique no seu Story</li>
-              <li>Adicione o link copiado</li>
-            </ol>
-
-            <div className="flex flex-col gap-1 w-full mt-1">
-              <button onClick={baixarStory} disabled={storyBaixando} className={`${botaoPrimario} w-full`}>
-                {storyBaixando ? "Gerando imagem..." : "Baixar imagem"}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-1 w-full">
-              <button
-                onClick={copiarStoryLinkAtual}
-                disabled={storyPreparandoLink || !storyToken}
-                className={`${botaoSecundario} w-full`}
-              >
-                {storyPreparandoLink ? "Preparando link..." : storyLinkCopiado ? "Link copiado!" : "Copiar link"}
-              </button>
-              <span className="text-xs text-black/60 dark:text-white/55 text-center">
-                Cole este link no adesivo de link do Instagram.
-              </span>
-            </div>
-
-            <button
-              onClick={() => alternarLinkStory(storyProduto, !storyProduto.linkStoryAtivo)}
-              className="text-xs text-black/60 dark:text-white/55 underline"
-            >
-              {storyProduto.linkStoryAtivo ? "Desativar este link" : "Ativar este link de novo"}
-            </button>
-          </div>
+            }
+          />
         </Modal>
       )}
       {camera && (
