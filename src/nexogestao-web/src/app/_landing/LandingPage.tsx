@@ -52,7 +52,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16">
           <div className="mx-auto max-w-3xl text-center">
             <h1 className="text-[2.2rem] font-bold leading-[1.1] tracking-tight sm:text-6xl">
-              Um sistema com tudo que o seu negócio precisa. <span className={DESTAQUE}>Use só o que for útil para você.</span>
+              Um sistema com tudo que o seu negócio precisa. <span className={DESTAQUE}>Contrate só as funções que você vai usar.</span>
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-lg text-slate-600 dark:text-slate-300">
               Para lanchonetes, bares, lojas, salões e autônomos. Funciona no celular e no computador, sem instalar nada.
@@ -77,7 +77,7 @@ export default function LandingPage() {
 
           <div className="relative mx-auto mt-12 max-w-4xl pb-6 pr-4 sm:pr-10" aria-hidden="true">
             <JanelaDoSistema tela="caixa" />
-            <MoldiraCelular className="absolute -bottom-4 -right-1 w-[150px] sm:-right-4 sm:w-[190px]">
+            <MoldiraCelular className="absolute -bottom-4 -right-4 hidden w-[190px] sm:block">
               <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Link de agendamento</p>
               <TelaAgendamentoPublico />
             </MoldiraCelular>
@@ -111,13 +111,13 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Use só o que precisa: recursos por tipo de negócio */}
+      {/* Contrate só o que precisa: recursos por tipo de negócio */}
       <section id="recursos" className="scroll-mt-16 border-y border-slate-200 bg-slate-50 py-16 dark:border-slate-700 dark:bg-slate-800/40">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto mb-8 max-w-2xl text-center">
-            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Use só o que o seu negócio precisa</h2>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Contrate só o que o seu negócio precisa</h2>
             <p className="mt-3 text-lg text-slate-600 dark:text-slate-300">
-              Escolha o tipo do seu negócio. O sistema mostra só as funções que servem para você. Precisa de outra função? É só pedir que a gente ativa para você.
+              Cada função tem o seu valor, e você paga só pelo que usar. Veja abaixo as funções de cada tipo de negócio. Precisa de outra depois? É só pedir que a gente ativa.
             </p>
           </div>
           <SeletorDeNicho />
