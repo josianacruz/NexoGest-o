@@ -38,6 +38,7 @@ interface Produto {
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
+  mostrarItensCombo?: boolean;
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -56,8 +57,8 @@ async function mensagemDeErro(res: Response, padrao: string) {
 const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
-type ComboForm = { ligado: boolean; itens: ItemDoCombo[] };
-const comboVazio: ComboForm = { ligado: false, itens: [] };
+type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
+const comboVazio: ComboForm = { ligado: false, itens: [], mostrarItens: true };
 // Preço por quantidade no formulário ("2" por "25"), em texto para o campo poder ficar vazio enquanto digita.
 type FaixaForm = { quantidade: string; preco: string };
 type Rascunho = { form: typeof formVazio; atrib: AtributosForm; combo?: ComboForm; faixas?: FaixaForm[] };
@@ -199,7 +200,7 @@ export default function ProdutosPage() {
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
-    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
+    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
     setFotoMidiaId(null);
     setModalAberto("editar");
   }
@@ -260,6 +261,7 @@ export default function ProdutosPage() {
           // Combo: o custo é a soma dos itens (a API calcula do mesmo jeito).
           custo: combo.ligado ? custoCombo : Number(form.custo),
           faixasPreco: faixasApi,
+          mostrarItensCombo: combo.ligado ? combo.mostrarItens !== false : undefined,
           // Combo não tem estoque próprio: quem baixa são os produtos de dentro.
           estoque: combo.ligado ? 0 : Number(form.estoque),
           estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
@@ -547,6 +549,7 @@ export default function ProdutosPage() {
                   checked={combo.ligado}
                   onChange={(e) =>
                     setCombo((c) => ({
+                      ...c,
                       ligado: e.target.checked,
                       itens: e.target.checked && c.itens.length === 0 ? [{ produtoId: 0, quantidade: 1 }] : c.itens,
                     }))
@@ -578,12 +581,19 @@ export default function ProdutosPage() {
                       >
                         <option value="">Escolha o produto</option>
                         {produtos
-                          .filter((o) => !o.ehCombo && o.id !== produtoEditando?.id)
-                          .map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.nome} (estoque {o.estoque})
-                            </option>
-                          ))}
+                          .filter((o) => o.id !== produtoEditando?.id)
+                          .map((o) =>
+                            // Combo não entra dentro de outro combo: aparece apagado, para a dona entender por que não dá.
+                            o.ehCombo ? (
+                              <option key={o.id} value={o.id} disabled>
+                                {o.nome} (é combo, desmarque o combo nele para usar aqui)
+                              </option>
+                            ) : (
+                              <option key={o.id} value={o.id}>
+                                {o.nome} (estoque {o.estoque})
+                              </option>
+                            )
+                          )}
                       </select>
                       <input
                         type="number"
@@ -606,6 +616,21 @@ export default function ProdutosPage() {
                       </button>
                     </div>
                   ))}
+                  {produtos.some((o) => o.ehCombo && o.id !== produtoEditando?.id) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Produto marcado como combo não entra em outro combo. Para usar ele aqui, abra o produto, desmarque &quot;É um combo&quot; e
+                      ponha o estoque dele.
+                    </p>
+                  )}
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={combo.mostrarItens !== false}
+                      onChange={(e) => setCombo((c) => ({ ...c, mostrarItens: e.target.checked }))}
+                      className="h-5 w-5"
+                    />
+                    Mostrar o que vem dentro (na venda e no Story)
+                  </label>
                   <button
                     type="button"
                     onClick={() => setCombo((c) => ({ ...c, itens: [...c.itens, { produtoId: 0, quantidade: 1 }] }))}
@@ -818,7 +843,7 @@ export default function ProdutosPage() {
             nome={storyProduto.nome}
             preco={storyProduto.preco}
             faixas={storyProduto.faixasPreco ?? []}
-            detalhe={storyProduto.ehCombo ? resumoDoCombo(storyProduto.itensCombo) : undefined}
+            detalhe={storyProduto.ehCombo && storyProduto.mostrarItensCombo !== false ? resumoDoCombo(storyProduto.itensCombo) : undefined}
             foto={storyFoto}
             link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
             preparandoLink={storyPreparandoLink}

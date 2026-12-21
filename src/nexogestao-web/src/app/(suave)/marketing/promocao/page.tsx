@@ -19,6 +19,7 @@ interface Produto {
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
+  mostrarItensCombo?: boolean;
 }
 
 interface Paleta {
@@ -138,7 +139,7 @@ export default function CriarPromocaoPage() {
       setPrecoPromo(String(produto.preco));
       if (produto.ehCombo && produto.itensCombo?.length) {
         // Combo: a descrição diz o que vem dentro e o "de" mostra quanto sairia comprando separado.
-        setDescricao(resumoDoCombo(produto.itensCombo));
+        setDescricao(produto.mostrarItensCombo === false ? "" : resumoDoCombo(produto.itensCombo));
         const separado = precoSeparado(produto.itensCombo, new Map(produtos.map((p) => [p.id, p.preco])));
         setPrecoNormal(separado > produto.preco ? String(separado) : "");
       } else {

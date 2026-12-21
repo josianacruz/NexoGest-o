@@ -1307,6 +1307,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("LinkStoryToken")
                         .HasColumnType("text");
 
+                    b.Property<bool>("MostrarItensCombo")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasColumnType("text");
