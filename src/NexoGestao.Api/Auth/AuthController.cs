@@ -13,7 +13,9 @@ using System.Text;
 
 namespace NexoGestao.Api.Auth;
 
-public record RegisterRequest(string Email, string Senha);
+// Telefone é obrigatório no cadastro: é por ele que a administradora fala com quem acabou de criar conta (aparece na tela
+// Administração). Fica no campo de telefone da própria conta (AspNetUsers.PhoneNumber), sem tabela nova.
+public record RegisterRequest(string Email, string Senha, string? Telefone = null);
 public record LoginRequest(string Email, string Senha);
 public record RefreshRequest(string RefreshToken);
 public record LogoutRequest(string RefreshToken);
@@ -50,7 +52,11 @@ public class AuthController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = "Os cadastros estão temporariamente fechados. Tente novamente em alguns dias." });
         }
 
-        var usuario = new IdentityUser { UserName = request.Email, Email = request.Email };
+        var telefone = WhatsAppUtil.Normalizar(request.Telefone);
+        if (telefone is null)
+            return BadRequest(new { mensagem = "Informe seu telefone com DDD (ex.: 16 99999-9999)." });
+
+        var usuario = new IdentityUser { UserName = request.Email, Email = request.Email, PhoneNumber = telefone };
         var resultado = await _userManager.CreateAsync(usuario, request.Senha);
 
         if (!resultado.Succeeded)

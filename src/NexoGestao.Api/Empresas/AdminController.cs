@@ -49,6 +49,12 @@ public class AdminController : ControllerBase
                     .Where(m => m.EmpresaId == e.Id && m.Papel == PapelUsuario.Dono)
                     .Join(_context.Users, m => m.UsuarioId, u => u.Id, (m, u) => u.Email)
                     .ToList(),
+                // Telefone informado no cadastro (só contas criadas depois que o campo virou obrigatório têm).
+                Telefones = _context.MembrosEmpresa
+                    .Where(m => m.EmpresaId == e.Id && m.Papel == PapelUsuario.Dono)
+                    .Join(_context.Users, m => m.UsuarioId, u => u.Id, (m, u) => u.PhoneNumber)
+                    .Where(t => t != null)
+                    .ToList(),
             })
             .ToListAsync();
 
@@ -65,6 +71,7 @@ public class AdminController : ControllerBase
                 Perfil = PerfisDeAcesso.Inferir(ligados),
                 Modulos = ligados.Select(m => m.ToString()).ToList(),
                 e.Donos,
+                Telefones = e.Telefones.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!).Distinct().ToList(),
             };
         }));
     }
