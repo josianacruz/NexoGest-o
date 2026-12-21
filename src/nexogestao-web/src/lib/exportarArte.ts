@@ -1,4 +1,5 @@
 import { baixarBlob } from "./pdfCardapio";
+import { ehMotorSafari } from "./navegador";
 
 // Converte uma arte (elemento da tela) em PNG na largura exata pedida — ex.: Story 360x640 na tela vira 1080x1920.
 // A conta é feita pelo "pixelRatio": largura final ÷ largura do elemento. Tudo acontece no navegador (nada vai ao servidor).
@@ -79,13 +80,32 @@ export function prepararFontesDasArtes() {
   void montarCssDasFontes();
 }
 
+function esperarFoto(img: HTMLImageElement): Promise<void> {
+  if (img.complete && img.naturalWidth > 0) return img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+  return new Promise((ok) => {
+    const fim = () => ok();
+    img.addEventListener("load", fim, { once: true });
+    img.addEventListener("error", fim, { once: true });
+    setTimeout(fim, 5000);
+  });
+}
+
 export async function artePng(no: HTMLElement, larguraFinal: number): Promise<Blob> {
   const { toBlob } = await import("html-to-image");
   const razao = larguraFinal / no.offsetWidth;
   // Aguarda as fontes do site carregarem antes de "fotografar", senão a arte sai com a letra padrão.
   if (document.fonts?.ready) await document.fonts.ready;
   const fontEmbedCSS = await montarCssDasFontes();
-  const blob = await toBlob(no, { pixelRatio: razao, ...(fontEmbedCSS ? { fontEmbedCSS } : {}), backgroundColor: "#FAF7F4" });
+  // Espera cada foto da arte terminar de carregar (senão ela sai em branco na imagem).
+  const fotos = Array.from(no.querySelectorAll("img"));
+  await Promise.all(fotos.map(esperarFoto));
+  const opcoes = { ...(fontEmbedCSS ? { fontEmbedCSS } : {}), backgroundColor: "#FAF7F4" };
+  // iPhone/Safari: as primeiras imagens geradas saem sem as fotos (o Safari ainda não "pintou" a foto por dentro).
+  // Gera duas vezes pequeno, só para aquecer, e a terceira, que sai completa, é a que vale.
+  if (fotos.length && typeof navigator !== "undefined" && ehMotorSafari(navigator.userAgent)) {
+    for (let i = 0; i < 2; i++) await toBlob(no, { ...opcoes, pixelRatio: 1 }).catch(() => null);
+  }
+  const blob = await toBlob(no, { ...opcoes, pixelRatio: razao });
   if (!blob) throw new Error("Não consegui gerar a imagem. Tente de novo.");
   return blob;
 }
