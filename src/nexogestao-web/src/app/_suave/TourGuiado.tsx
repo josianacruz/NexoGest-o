@@ -49,7 +49,26 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (empresa) setFeitos(lerFeitos(lerArmazenado(chaveTreino(empresa.id))));
-  }, [empresa?.id]);
+  }, [empresa?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tela mostrada no tutorial (completo ou de uma tela) ganha o ✓ no menu.
+  const marcar = useCallback(
+    (passo: PassoDoTour | undefined) => {
+      if (!passo || !empresa || passo.id === "inicio" || passo.id === "fim") return;
+      setFeitos((atuais) => {
+        const novos = marcarFeito(atuais, passo.id);
+        if (novos !== atuais) {
+          try {
+            localStorage.setItem(chaveTreino(empresa.id), JSON.stringify(novos));
+          } catch {
+            /* ignora */
+          }
+        }
+        return novos;
+      });
+    },
+    [empresa]
+  );
 
   // Primeiro acesso: abre sozinho uma vez. Enquanto a janela "Qual é o seu tipo de negócio?" estiver aberta, espera.
   useEffect(() => {
@@ -78,8 +97,9 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       setSoDaTela(p.id);
       setIndice(0);
       setAberto(true);
+      marcar(p);
     },
-    [passos]
+    [passos, marcar]
   );
 
   const encerrar = useCallback(() => {
@@ -98,29 +118,20 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const lista = soDaTela ? passos.filter((p) => p.id === soDaTela) : passos;
   const i = Math.min(indice, Math.max(lista.length - 1, 0));
   const passo = aberto ? (lista[i] ?? null) : null;
-
-  // Tela mostrada no tutorial (completo ou de uma tela) ganha o ✓ no menu.
-  useEffect(() => {
-    if (!passo || !empresa || passo.id === "inicio" || passo.id === "fim") return;
-    setFeitos((atuais) => {
-      const novos = marcarFeito(atuais, passo.id);
-      if (novos !== atuais) {
-        try {
-          localStorage.setItem(chaveTreino(empresa.id), JSON.stringify(novos));
-        } catch {
-          /* ignora */
-        }
-      }
-      return novos;
-    });
-  }, [passo?.id, empresa?.id]);
+  const irPara = useCallback(
+    (novo: number) => {
+      setIndice(novo);
+      marcar(lista[novo]);
+    },
+    [lista, marcar]
+  );
 
   const valor = useMemo(() => ({ aberto, destaque: passo?.href ?? null, abrir, abrirTela, passos, feitos }), [aberto, passo?.href, abrir, abrirTela, passos, feitos]);
 
   return (
     <Ctx.Provider value={valor}>
       {children}
-      {passo && <CartaoDoTour passo={passo} indice={i} total={lista.length} aoMudar={setIndice} aoEncerrar={encerrar} />}
+      {passo && <CartaoDoTour passo={passo} indice={i} total={lista.length} aoMudar={irPara} aoEncerrar={encerrar} />}
     </Ctx.Provider>
   );
 }
