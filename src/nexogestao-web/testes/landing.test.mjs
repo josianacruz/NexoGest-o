@@ -33,7 +33,7 @@ test("todo recurso anunciado existe no tipo de negócio onde aparece", () => {
 
 test("o salão mostra agenda pelo link, avaliação por foto, cardápio e aniversariantes", () => {
   const salao = titulosDo("Salao").join(" | ");
-  for (const palavra of ["Agenda online", "Avaliação por foto", "Cardápio do salão", "Aniversariantes", "horário vago"]) {
+  for (const palavra of ["Agenda online", "Avaliação por foto", "Tabela de serviços", "Aniversariantes", "horário vago"]) {
     assert.match(salao, new RegExp(palavra), palavra);
   }
 });
@@ -45,6 +45,11 @@ test("recursos de um ramo não aparecem em outro", () => {
     if (nicho.perfil !== "Salao") assert.doesNotMatch(texto, /Aniversariantes|Avaliação por foto/, nicho.perfil);
     if (nicho.perfil !== "Alimentacao") assert.doesNotMatch(texto, /Comandas|Imagem do cardápio/, nicho.perfil);
     if (nicho.perfil !== "Loja") assert.doesNotMatch(texto, /Story com link/, nicho.perfil);
+    // Cardápio, comanda e comida são de lanchonete, bar e restaurante: o salão não pode parecer um bar.
+    if (nicho.perfil !== "Alimentacao") {
+      const tudo = [nicho.resumo, ...nicho.recursos.flatMap((r) => [r.titulo, r.texto])].join(" ");
+      assert.doesNotMatch(tudo, /card[aá]pio|comanda|comida|bebida|lanche/i, nicho.perfil);
+    }
   }
 });
 

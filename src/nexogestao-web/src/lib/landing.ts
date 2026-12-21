@@ -40,9 +40,9 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
   {
     perfil: "Alimentacao",
     parametro: "alimentacao",
-    nome: "Alimentação",
+    nome: "Lanchonete, bar e restaurante",
     icone: "🍔",
-    publico: "Lanchonete, restaurante, marmitaria, doceria",
+    publico: "Lanchonete, bar, restaurante, marmitaria",
     resumo: "Anote os pedidos, receba no balcão, veja o que está acabando e divulgue o cardápio.",
     recursos: [
       {
@@ -136,7 +136,7 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
     parametro: "salao",
     nome: "Salão e beleza",
     icone: "💇‍♀️",
-    publico: "Salão, barbearia, estética, manicure",
+    publico: "Salão, barbearia, manicure, estética",
     resumo: "A cliente marca o horário sozinha pelo celular. Você lembra, cobra e divulga pelo WhatsApp.",
     recursos: [
       {
@@ -152,9 +152,9 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
         modulo: "Agenda",
       },
       {
-        icone: "🍰",
-        titulo: "Cardápio do salão",
-        texto: "Seus serviços, comidas e bebidas numa lista bonita, pronta para mandar no WhatsApp.",
+        icone: "📋",
+        titulo: "Tabela de serviços e preços",
+        texto: "Seus serviços e preços numa lista bonita, pronta para mandar no WhatsApp.",
         modulo: "Servicos",
       },
       {

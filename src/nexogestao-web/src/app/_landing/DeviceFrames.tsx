@@ -42,7 +42,7 @@ export function TelaVendas({ compacta = false }: { compacta?: boolean }) {
   const linhas = [
     { nome: "Ana Souza", item: "Combo Lanche", valor: "R$ 38,50" },
     { nome: "João Pedro", item: "Tênis 42", valor: "R$ 249,90" },
-    { nome: "Maria Silva", item: "Corte + Escova", valor: "R$ 90,00" },
+    { nome: "Maria Silva", item: "Pulseira prata", valor: "R$ 89,90" },
   ];
   return (
     <div className="flex flex-col gap-3">
