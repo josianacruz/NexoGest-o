@@ -215,6 +215,24 @@ public class NichosSemMisturaTests
         Assert.Contains("5516999990000", json);
     }
 
+    [Fact]
+    public async Task Link_de_interesse_guarda_a_opcao_escolhida_2_por_25()
+    {
+        var db = await ProdutoComLink("Loja");
+        var coxinha = await db.Produtos.IgnoreQueryFilters().FirstAsync(p => p.LinkStoryToken == "tok123");
+        coxinha.FaixasPrecoJson = "[{\"quantidade\":2,\"preco\":15}]";
+        await db.SaveChangesAsync();
+        var c = new InteressePublicoController(db);
+
+        // quantidade que não é opção da página: recusa
+        Assert.IsType<BadRequestObjectResult>(await c.Criar("tok123", new CriarInteresseRequest("Ana", "11912345678", 3)));
+
+        Assert.IsType<OkObjectResult>(await c.Criar("tok123", new CriarInteresseRequest("Ana", "11912345678", 2)));
+        var interesse = Assert.Single(await db.Interesses.IgnoreQueryFilters().ToListAsync());
+        Assert.Equal(2, interesse.Quantidade);
+        Assert.Equal(15m, interesse.ProdutoPreco); // 2 por R$ 15, não 2 x R$ 8
+    }
+
     // ---------- "Na geladeira" (cardápio público do salão) ----------
 
     private static CardapioPublicoController Cardapio(AppDbContext db) => new(db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };

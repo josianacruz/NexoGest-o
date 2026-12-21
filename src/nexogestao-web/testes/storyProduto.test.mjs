@@ -141,8 +141,11 @@ test("arte com preço por quantidade: todos ou só o escolhido", async () => {
   assert.match(mensagemDoProduto("Kit Jesus", 15, "https://x/i/1"), /Kit Jesus por R\$/);
 });
 
-test("página do link: mensagem do WhatsApp com o produto e os preços em reais", async () => {
-  const { mensagemDeInteresse } = await import("../src/lib/storyProduto.ts");
-  assert.match(mensagemDeInteresse(" Kit Jesus ", 15), /^Oi! Vi no seu Story e quero o Kit Jesus \(R\$\s15,00\)\. Ainda tem\?$/);
-  assert.match(mensagemDeInteresse("Kit Jesus", 15, [{ quantidade: 2, preco: 25 }]), /1 por R\$\s15,00 · 2 por R\$\s25,00/);
+test("página do link: a cliente escolhe a opção e a mensagem segue a escolha", async () => {
+  const { mensagemDeInteresse, opcoesDeCompra } = await import("../src/lib/storyProduto.ts");
+  const opcoes = opcoesDeCompra(15, [{ quantidade: 3, preco: 35 }, { quantidade: 2, preco: 25 }, { quantidade: 1, preco: 9 }]);
+  assert.deepEqual(opcoes, [{ quantidade: 1, preco: 15 }, { quantidade: 2, preco: 25 }, { quantidade: 3, preco: 35 }]);
+  assert.match(mensagemDeInteresse(" Kit Jesus ", opcoes[0]), /^Oi! Vi no seu Story e quero o Kit Jesus \(R\$\s15,00\)\. Ainda tem\?$/);
+  assert.match(mensagemDeInteresse("Kit Jesus", opcoes[1]), /quero 2 Kit Jesus por R\$\s25,00\./);
+  assert.deepEqual(opcoesDeCompra(15, null), [{ quantidade: 1, preco: 15 }]);
 });

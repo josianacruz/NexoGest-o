@@ -879,6 +879,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<decimal>("ProdutoPreco")
                         .HasColumnType("numeric");
 
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 

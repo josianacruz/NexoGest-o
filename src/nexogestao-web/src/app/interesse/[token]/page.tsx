@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { API_URL } from "../../../lib/api";
 import { familiaCorpo, familiaTitulo, fonteCorpo, fonteTitulo } from "../../../lib/chic";
 import { separarNomeEslogan } from "../../../lib/modulos";
-import { mensagemDeInteresse, paletaDoStory, precoBr } from "../../../lib/storyProduto";
+import { mensagemDeInteresse, opcoesDeCompra, paletaDoStory, precoBr } from "../../../lib/storyProduto";
 import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
 import { useCoresDaFoto } from "../../_suave/useCoresDaFoto";
 
@@ -42,6 +42,7 @@ export default function InteressePage() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [quantidade, setQuantidade] = useState(1); // opção escolhida: 1 unidade ou uma oferta ("2 por R$ 25")
 
   useEffect(() => {
     if (!token) return;
@@ -69,7 +70,7 @@ export default function InteressePage() {
       const res = await fetch(`${API_URL}/api/publico/interesses/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nomeCliente: nome, celular }),
+        body: JSON.stringify({ nomeCliente: nome, celular, quantidade }),
       });
 
       if (res.status === 409) {
@@ -104,9 +105,9 @@ export default function InteressePage() {
   if (!info) return casca(<p style={{ color: p.textoSuave }}>{erro ?? "Link inválido."}</p>);
 
   const loja = separarNomeEslogan(info.empresaNome ?? "").nome;
-  const faixas = (info.faixasPreco ?? []).filter((f) => f.quantidade >= 2 && f.preco > 0).sort((a, b) => a.quantidade - b.quantidade);
-  const precos = faixas.length ? [{ quantidade: 1, preco: info.preco }, ...faixas] : [];
-  const linkZap = info.disponivel ? criarLinkWhatsAppComTexto(info.whatsApp, mensagemDeInteresse(info.produtoNome, info.preco, faixas)) : null;
+  const opcoes = opcoesDeCompra(info.preco, info.faixasPreco);
+  const escolhida = opcoes.find((o) => o.quantidade === quantidade) ?? opcoes[0];
+  const linkZap = info.disponivel ? criarLinkWhatsAppComTexto(info.whatsApp, mensagemDeInteresse(info.produtoNome, escolhida)) : null;
   const botaoForte = { background: p.destaque, color: p.textoNoDestaque, boxShadow: `0 10px 28px ${p.destaque}55` };
   const campo = "w-full rounded-2xl border border-white/25 bg-white/10 px-4 py-3 text-base text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none";
 
@@ -145,13 +146,30 @@ export default function InteressePage() {
         </p>
       )}
 
-      {precos.length ? (
-        <div className="mt-4 flex flex-col items-center gap-2">
-          {precos.map((f) => (
-            <span key={f.quantidade} className="rounded-full px-5 py-2 text-xl font-bold" style={botaoForte}>
-              {f.quantidade} por {precoBr(f.preco)}
-            </span>
-          ))}
+      {opcoes.length > 1 ? (
+        <div className="mt-5 flex w-full flex-col items-center gap-2" role="radiogroup" aria-label="Escolha a opção">
+          <span className="text-sm font-semibold" style={{ color: p.textoSuave }}>
+            Escolha a sua opção
+          </span>
+          {opcoes.map((f) => {
+            const ativa = f.quantidade === escolhida.quantidade;
+            return (
+              <button
+                key={f.quantidade}
+                type="button"
+                role="radio"
+                aria-checked={ativa}
+                onClick={() => setQuantidade(f.quantidade)}
+                className="flex w-full max-w-[300px] items-center justify-between gap-3 rounded-2xl px-5 py-3 text-left text-lg font-bold transition"
+                style={ativa ? { ...botaoForte, border: `2px solid ${p.destaque}` } : { border: "2px solid rgba(255,255,255,0.35)", color: p.texto, background: "rgba(255,255,255,0.08)" }}
+              >
+                <span>
+                  {f.quantidade} por {precoBr(f.preco)}
+                </span>
+                <span aria-hidden="true">{ativa ? "●" : "○"}</span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <span className="mt-4 rounded-full px-6 py-3 text-3xl font-bold" style={botaoForte}>

@@ -275,9 +275,15 @@ export function ladoDaFotoNoStory(d: { nome: string; descricao?: string; ofertas
 
 // ---------- Página do link (quando a cliente toca no link do Story) ----------
 
-// Mensagem que já vai escrita quando a cliente toca em "Quero o meu pelo WhatsApp".
-export function mensagemDeInteresse(nome: string, preco: number, faixas?: { quantidade: number; preco: number }[] | null): string {
-  const lista = (faixas ?? []).filter((f) => f.quantidade >= 2 && f.preco > 0).sort((a, b) => a.quantidade - b.quantidade);
-  const precos = lista.length ? [`1 por ${precoBr(preco)}`, ...lista.map((f) => `${f.quantidade} por ${precoBr(f.preco)}`)].join(" · ") : precoBr(preco);
-  return `Oi! Vi no seu Story e quero o ${nome.trim()} (${precos}). Ainda tem?`;
+// Mensagem que já vai escrita quando a cliente toca em "Quero o meu pelo WhatsApp", com a opção que ela escolheu.
+export function mensagemDeInteresse(nome: string, opcao: { quantidade: number; preco: number }): string {
+  const item = nome.trim();
+  const qual = opcao.quantidade > 1 ? `${opcao.quantidade} ${item} por ${precoBr(opcao.preco)}` : `o ${item} (${precoBr(opcao.preco)})`;
+  return `Oi! Vi no seu Story e quero ${qual}. Ainda tem?`;
+}
+
+// Opções que a cliente escolhe na página do link: 1 unidade pelo preço normal e cada oferta ("2 por R$ 25").
+export function opcoesDeCompra(preco: number, faixas?: { quantidade: number; preco: number }[] | null) {
+  const extras = (faixas ?? []).filter((f) => f.quantidade >= 2 && f.preco > 0).sort((a, b) => a.quantidade - b.quantidade);
+  return [{ quantidade: 1, preco }, ...extras];
 }

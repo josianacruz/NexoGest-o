@@ -8,7 +8,7 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Interesses;
 
-public record CriarInteresseRequest(string NomeCliente, string Celular);
+public record CriarInteresseRequest(string NomeCliente, string Celular, int Quantidade = 1);
 
 // Consumo público (sem login) da Story: o produto nunca é identificado pelo
 // Id, só pelo token opaco gerado em ProdutosController.GerarLinkStory.
@@ -93,6 +93,14 @@ public class InteressePublicoController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
 
+        // A cliente escolhe na página "1 por R$ 15" ou uma das ofertas ("2 por R$ 25"). Outra quantidade não vale.
+        var faixas = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson);
+        var quantidade = request.Quantidade < 1 ? 1 : request.Quantidade;
+        if (quantidade != 1 && !faixas.Any(f => f.Quantidade == quantidade))
+            return BadRequest(new { mensagem = "Escolha uma das opções de preço." });
+        if (await Combos.EstoqueParaVenderAsync(Context, produto) < quantidade)
+            return Conflict(new { mensagem = $"No momento só tem {await Combos.EstoqueParaVenderAsync(Context, produto)} disponível. Escolha uma quantidade menor." });
+
         var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
         if (telefoneNormalizado is null)
             return BadRequest(new { mensagem = "Informe um celular válido." });
@@ -126,7 +134,8 @@ public class InteressePublicoController : ControllerBase
             EmpresaId = produto.EmpresaId,
             ProdutoId = produto.Id,
             ProdutoNome = produto.Nome,
-            ProdutoPreco = produto.Preco,
+            ProdutoPreco = PrecoPorQuantidade.Total(produto.Preco, faixas, quantidade),
+            Quantidade = quantidade,
             ClienteId = cliente.Id,
             Status = StatusInteresse.Novo,
         };
