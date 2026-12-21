@@ -1,4 +1,4 @@
-import { Jost, Playfair_Display } from "next/font/google";
+import { Dancing_Script, Jost, Playfair_Display } from "next/font/google";
 
 // Identidade "Minimalista Chic" usada nas artes de divulgação do salão e nas páginas públicas dos clientes:
 // fundo off-white, texto em cinza chumbo, detalhes em rosa quartzo e dourado suave.
@@ -16,6 +16,10 @@ export const CHIC = {
 
 export const fonteTitulo = Playfair_Display({ subsets: ["latin"], variable: "--font-chic-titulo", display: "swap" });
 export const fonteCorpo = Jost({ subsets: ["latin"], variable: "--font-chic-corpo", display: "swap" });
+
+// Letra cursiva das chamadas de oferta ("Só hoje!") na arte de promoção.
+export const fonteScript = Dancing_Script({ subsets: ["latin"], weight: ["700"], variable: "--font-chic-script", display: "swap" });
+export const familiaScript = 'var(--font-chic-script), "Brush Script MT", cursive';
 
 export const familiaTitulo = 'var(--font-chic-titulo), Georgia, "Times New Roman", serif';
 export const familiaCorpo = 'var(--font-chic-corpo), "Helvetica Neue", Arial, sans-serif';
