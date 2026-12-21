@@ -13,6 +13,10 @@ public class Produto
     public int EstoqueMinimo { get; set; }
     public bool Ativo { get; set; } = true;
 
+    // Código de barras (EAN/GTIN ou código interno da loja). Único dentro da empresa; nulo quando não tem.
+    public const int MaxCodigoBarras = 32;
+    public string? CodigoBarras { get; set; }
+
     // Link público da Story (Interesses): token opaco, nunca o Id. Nulo até a
     // primeira geração; LinkStoryAtivo permite desativar sem perder o token.
     public string? LinkStoryToken { get; set; }
