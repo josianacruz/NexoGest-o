@@ -23,5 +23,9 @@ public class Venda
     public string? ServicoNome { get; set; }
     public decimal? ValorServico { get; set; }
 
+    // Venda cancelada: continua na lista com a marca, mas o estoque voltou e ela sai dos totais (caixa, relatórios).
+    public bool Cancelada { get; set; }
+    public DateTime? CanceladaEm { get; set; }
+
     public ICollection<ItemVenda> Itens { get; set; } = new List<ItemVenda>();
 }

@@ -266,6 +266,7 @@ public class VendasController : TenantControllerBase
                 v.Parcelas,
                 v.SaldoDevedor,
                 v.Data,
+                v.Cancelada,
                 ClienteNome = v.Cliente != null ? v.Cliente.Nome : null,
                 Itens = v.Itens.Select(i => new { i.ProdutoId, i.Quantidade, i.PrecoUnitario })
             })
@@ -344,5 +345,56 @@ public class VendasController : TenantControllerBase
 
         var venda = await Context.Vendas.FirstOrDefaultAsync(v => v.Id == vendaId);
         return Ok(new { Id = vendaId, venda?.SaldoDevedor });
+    }
+
+    // Cancelar: a venda fica na lista com a marca "Cancelada", o estoque volta e ela sai do caixa e dos relatórios.
+    // Só a dona (Dono): apagar dinheiro lançado não pode ficar na mão de qualquer pessoa da equipe.
+    [HttpPost("{vendaId:int}/cancelar")]
+    public Task<IActionResult> Cancelar(int empresaId, int vendaId) => DesfazerAsync(empresaId, vendaId, excluir: false);
+
+    // Excluir: igual ao cancelar, mas a venda some de vez.
+    [HttpDelete("{vendaId:int}")]
+    public Task<IActionResult> Excluir(int empresaId, int vendaId) => DesfazerAsync(empresaId, vendaId, excluir: true);
+
+    private async Task<IActionResult> DesfazerAsync(int empresaId, int vendaId, bool excluir)
+    {
+        var empresaAutorizada = await ObterEmpresaDonoAsync(empresaId, Modulo.Vendas);
+        if (empresaAutorizada is null)
+            return StatusCode(403, new { mensagem = "Só a dona da loja pode cancelar ou excluir vendas." });
+
+        var venda = await Context.Vendas.FirstOrDefaultAsync(v => v.Id == vendaId);
+        if (venda is null)
+            return NotFound(new { mensagem = "Venda não encontrada." });
+        if (!excluir && venda.Cancelada)
+            return BadRequest(new { mensagem = "Essa venda já está cancelada." });
+
+        var erro = await DesfazerVenda.PodeDesfazerAsync(Context, venda);
+        if (erro is not null)
+            return BadRequest(new { mensagem = erro });
+
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+
+        await DesfazerVenda.DesfazerAsync(Context, venda);
+
+        if (excluir)
+        {
+            // Quem apontava para a venda (comanda, conta do salão, interesse) fica sem ela, em vez de travar a exclusão.
+            foreach (var c in await Context.Comandas.Where(c => c.VendaId == vendaId).ToListAsync()) c.VendaId = null;
+            foreach (var c in await Context.ContasAtendimento.Where(c => c.VendaId == vendaId).ToListAsync()) c.VendaId = null;
+            foreach (var i in await Context.Interesses.Where(i => i.VendaId == vendaId).ToListAsync()) i.VendaId = null;
+            Context.ItensVenda.RemoveRange(await Context.ItensVenda.Where(i => i.VendaId == vendaId).ToListAsync());
+            Context.Vendas.Remove(venda);
+        }
+        else
+        {
+            venda.Cancelada = true;
+            venda.CanceladaEm = DateTime.UtcNow;
+        }
+
+        await Context.SaveChangesAsync();
+        if (transacao is not null)
+            await transacao.CommitAsync();
+
+        return Ok(new { Id = vendaId, Cancelada = !excluir, Excluida = excluir });
     }
 }

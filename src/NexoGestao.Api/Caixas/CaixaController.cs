@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -51,7 +51,7 @@ public class CaixaController : TenantControllerBase
         if (comVendas)
         {
             vendas = await Context.Vendas
-                .Where(v => v.CaixaId == caixa.Id)
+                .Where(v => v.CaixaId == caixa.Id && !v.Cancelada)
                 .OrderByDescending(v => v.Data)
                 .Take(100)
                 .Select(v => new { v.Id, v.Data, v.Total, v.FormaPagamento, ClienteNome = v.Cliente != null ? v.Cliente.Nome : null, v.ServicoNome })
