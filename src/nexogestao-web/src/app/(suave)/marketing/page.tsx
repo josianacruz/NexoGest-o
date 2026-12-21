@@ -59,7 +59,7 @@ export default function MarketingPage() {
           <section aria-label="Suas clientes" className="mb-6">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#A8884E]">Suas clientes</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Link href="/marketing/aniversariantes" className={`${cardStyle} flex items-center gap-4 p-5 transition-all hover:border-[#C9A96E] hover:shadow-md`}>
+              <Link data-ajuda="mkt-aniversariantes" href="/marketing/aniversariantes" className={`${cardStyle} flex items-center gap-4 p-5 transition-all hover:border-[#C9A96E] hover:shadow-md`}>
                 <span className="text-3xl" aria-hidden="true">🎂</span>
                 <span className="min-w-0">
                   <span className="block font-semibold">Aniversariantes do mês</span>
@@ -81,7 +81,7 @@ export default function MarketingPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {!temServicos && (
-          <Link
+          <Link data-ajuda="mkt-promocao"
             href="/marketing/promocao"
             className={`${cardStyle} p-6 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all`}
           >
@@ -94,7 +94,7 @@ export default function MarketingPage() {
           )}
 
           {temCardapio ? (
-            <Link
+            <Link data-ajuda="mkt-cardapio"
               href="/marketing/cardapio"
               className={`${cardStyle} p-6 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all`}
             >

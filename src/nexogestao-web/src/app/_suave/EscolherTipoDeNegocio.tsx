@@ -6,7 +6,7 @@ import { TIPOS_DE_NEGOCIO, type TipoDeNegocio } from "../../lib/tiposDeNegocio";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 
-const chaveDispensado = (empresaId: number) => `nexo_tipo_dispensado_${empresaId}`;
+export const chaveTipoDispensado = (empresaId: number) => `nexo_tipo_dispensado_${empresaId}`;
 
 // Primeiro acesso: pergunta o tipo do negócio para o menu mostrar só o que a pessoa usa. Só aparece para a Dono de uma
 // empresa nova que ainda não escolheu (o servidor decide). "Agora não" esconde por este aparelho; os dados nunca somem.
@@ -20,7 +20,7 @@ export default function EscolherTipoDeNegocio() {
   useEffect(() => {
     if (!empresa) return;
     try {
-      setDispensado(localStorage.getItem(chaveDispensado(empresa.id)) === "1");
+      setDispensado(localStorage.getItem(chaveTipoDispensado(empresa.id)) === "1");
     } catch {
       setDispensado(false);
     }
@@ -30,7 +30,7 @@ export default function EscolherTipoDeNegocio() {
 
   function agoraNao() {
     try {
-      localStorage.setItem(chaveDispensado(empresa!.id), "1");
+      localStorage.setItem(chaveTipoDispensado(empresa!.id), "1");
     } catch {
       /* sem armazenamento: some só até recarregar */
     }

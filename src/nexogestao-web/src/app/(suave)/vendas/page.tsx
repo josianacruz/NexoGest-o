@@ -432,7 +432,7 @@ function VendasConteudo() {
           titulo="Vendas"
           acao={
             !mostrarNovaVenda && (
-              <button onClick={() => setMostrarNovaVenda(true)} className={`${botaoPrimario} h-11 px-5 text-base`}>
+              <button data-ajuda="venda-nova" onClick={() => setMostrarNovaVenda(true)} className={`${botaoPrimario} h-11 px-5 text-base`}>
                 + Nova venda
               </button>
             )
@@ -468,7 +468,7 @@ function VendasConteudo() {
             <div className="flex flex-wrap gap-3 items-end mb-4">
               <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
                 <label className={labelStyle}>Produto</label>
-                <select
+                <select data-ajuda="venda-produto"
                   value={produtoSelecionado}
                   onChange={(e) => setProdutoSelecionado(e.target.value)}
                   className={inputStyle}
@@ -589,7 +589,7 @@ function VendasConteudo() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Forma de pagamento</label>
+              <label data-ajuda="venda-pagamento" className={labelStyle}>Forma de pagamento</label>
               <select
                 value={formaPagamento}
                 onChange={(e) => setFormaPagamento(e.target.value)}
@@ -719,7 +719,7 @@ function VendasConteudo() {
           </div>
 
           <div className="flex justify-end">
-            <button
+            <button data-ajuda="venda-finalizar"
               onClick={finalizarVenda}
               disabled={
                 carrinho.length === 0 ||
@@ -776,7 +776,7 @@ function VendasConteudo() {
           </div>
         )}
 
-        <h2 className="text-sm font-semibold mb-4">Histórico de vendas</h2>
+        <h2 data-ajuda="venda-historico" className="text-sm font-semibold mb-4">Histórico de vendas</h2>
 
         {vendas.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">

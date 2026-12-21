@@ -277,7 +277,7 @@ export default function InteressesPage() {
                     💬 Chamar no WhatsApp
                   </button>
                   <div className="flex items-center justify-center gap-3 text-xs">
-                    <button onClick={() => reservar(i)} disabled={salvando} className="text-black/60 dark:text-white/60 hover:underline">
+                    <button data-ajuda="interesse-reservar" onClick={() => reservar(i)} disabled={salvando} className="text-black/60 dark:text-white/60 hover:underline">
                       Reservar
                     </button>
                     <span aria-hidden="true" className="text-slate-500 dark:text-slate-400">·</span>
