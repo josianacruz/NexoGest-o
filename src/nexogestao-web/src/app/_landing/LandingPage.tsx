@@ -62,8 +62,8 @@ export default function LandingPage() {
               Vendas, agenda, clientes e divulgação <span className="text-violet-700 dark:text-violet-300">num lugar só, no celular</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg text-slate-600 dark:text-slate-300">
-              Você escolhe o tipo do seu negócio e o sistema mostra só o que serve para você: agenda pelo link, comandas,
-              estoque, cobranças e a arte da promoção pronta para o WhatsApp.
+              Seus clientes marcam horário pelo celular. Você anota as vendas, cobra quem deve e divulga no WhatsApp.
+              Tudo com poucos toques.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link href={linkDeCadastro()} className={`${botaoPrimario} h-12 justify-center px-6 text-base`}>
@@ -74,7 +74,7 @@ export default function LandingPage() {
               </a>
             </div>
             <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
-              {DIAS_TESTE_GRATIS} dias grátis · Sem cartão de crédito · Conta pronta em uma tela
+              {DIAS_TESTE_GRATIS} dias grátis · Sem cartão de crédito · Conta pronta em poucos minutos
             </p>
           </div>
 
@@ -97,7 +97,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight">Um sistema, do jeito do seu negócio</h2>
             <p className="mt-3 text-slate-600 dark:text-slate-300">
-              Cada tipo de negócio recebe as telas da sua rotina, sem menu cheio de coisa que você não usa.
+              Cada negócio vê só o que precisa. Nada de menu cheio de coisa que você não usa.
             </p>
           </div>
           <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -108,7 +108,7 @@ export default function LandingPage() {
                 </span>
                 <h3 className="mt-3 text-lg font-semibold">{n.nome}</h3>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{n.publico}</p>
-                <ul className="mt-4 flex flex-1 flex-col gap-2 text-sm">
+                <ul className="mt-4 flex flex-1 flex-col gap-2 text-base">
                   {n.recursos.slice(0, 3).map((r) => (
                     <li key={r.titulo} className="flex items-start gap-2 text-slate-700 dark:text-slate-200">
                       <span className="mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true">
@@ -118,8 +118,8 @@ export default function LandingPage() {
                     </li>
                   ))}
                 </ul>
-                <Link href={linkDeCadastro(n.perfil)} className="mt-5 text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300">
-                  Testar grátis →
+                <Link href={linkDeCadastro(n.perfil)} className="mt-5 inline-flex min-h-11 items-center text-base font-semibold text-violet-700 hover:underline dark:text-violet-300">
+                  Quero testar →
                 </Link>
               </li>
             ))}
@@ -133,7 +133,7 @@ export default function LandingPage() {
           <div className="mx-auto mb-8 max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight">Veja tudo que vem em cada tipo</h2>
             <p className="mt-3 text-slate-600 dark:text-slate-300">
-              Você escolhe o tipo no cadastro e o menu mostra só o que serve para você.
+              Toque no seu tipo de negócio para ver tudo o que vem.
             </p>
           </div>
           <SeletorDeNicho />
@@ -151,7 +151,7 @@ export default function LandingPage() {
                   {i + 1}
                 </span>
                 <h3 className="mt-4 font-semibold">{p.titulo}</h3>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{p.texto}</p>
+                <p className="mt-1 text-base text-slate-600 dark:text-slate-300">{p.texto}</p>
               </li>
             ))}
           </ol>
@@ -171,7 +171,7 @@ export default function LandingPage() {
                     +
                   </span>
                 </summary>
-                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{f.resposta}</p>
+                <p className="mt-3 text-base text-slate-600 dark:text-slate-300">{f.resposta}</p>
               </details>
             ))}
           </div>
@@ -183,7 +183,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-3xl rounded-3xl bg-gradient-to-br from-violet-200 via-violet-100 to-amber-100 p-8 text-center shadow-sm dark:from-violet-400/20 dark:via-violet-400/10 dark:to-amber-400/10 sm:p-12">
           <h2 className="text-3xl font-bold tracking-tight text-violet-950 dark:text-violet-50">Teste no seu negócio, sem compromisso</h2>
           <p className="mt-3 text-violet-900/80 dark:text-violet-100/80">
-            {DIAS_TESTE_GRATIS} dias grátis e sem cartão de crédito. Crie a conta, cadastre um serviço ou produto e veja funcionando no seu dia.
+            {DIAS_TESTE_GRATIS} dias grátis e sem cartão de crédito. Crie a conta e veja funcionando no seu negócio.
           </p>
           <Link href="/cadastro" className={`${botaoPrimario} mt-8 h-12 w-full justify-center bg-white px-6 text-base sm:w-auto`}>
             Criar minha conta grátis

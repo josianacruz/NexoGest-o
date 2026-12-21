@@ -43,8 +43,25 @@ test("recursos de um ramo não aparecem em outro", () => {
   for (const nicho of NICHOS_DA_LANDING) {
     const texto = titulosDo(nicho.perfil).join(" | ");
     if (nicho.perfil !== "Salao") assert.doesNotMatch(texto, /Aniversariantes|Avaliação por foto/, nicho.perfil);
-    if (nicho.perfil !== "Alimentacao") assert.doesNotMatch(texto, /Comandas|Arte do cardápio/, nicho.perfil);
+    if (nicho.perfil !== "Alimentacao") assert.doesNotMatch(texto, /Comandas|Imagem do cardápio/, nicho.perfil);
     if (nicho.perfil !== "Loja") assert.doesNotMatch(texto, /Story com link/, nicho.perfil);
+  }
+});
+
+test("os textos usam palavras simples e frases curtas", () => {
+  // Para qualquer pessoa entender: sem termos de sistema e sem frase comprida.
+  const textos = [
+    ...NICHOS_DA_LANDING.flatMap((n) => [n.resumo, ...n.recursos.map((r) => r.texto)]),
+    ...PERGUNTAS_FREQUENTES.map((f) => f.resposta),
+    ...PASSOS_PARA_COMECAR.map((p) => p.texto),
+  ];
+  const termosDeSistema = /módulo|dashboard|login|interface|plataforma|funcionalidade|integra|bio\b|arte\b/i;
+  for (const t of textos) {
+    assert.doesNotMatch(t, termosDeSistema, t);
+    for (const frase of t.split(/[.!?]\s+/)) {
+      const palavras = frase.split(/\s+/).filter(Boolean).length;
+      assert.ok(palavras <= 18, `frase comprida (${palavras} palavras): ${frase}`);
+    }
   }
 });
 
