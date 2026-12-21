@@ -83,3 +83,8 @@ test("1 por R$ 15, 2 por R$ 25: 2 cobra 25 e 3 cobra 40", async () => {
   assert.equal(erroDasFaixas(faixas), null);
   assert.match(erroDasFaixas([{ quantidade: 1, preco: 10 }]), /2 unidades/);
 });
+
+test("combo com os itens escondidos mostra só o nome e o preço na venda", () => {
+  assert.equal(rotuloParaVenda({ ...combo2, mostrarItensCombo: false }), "🎁 Combo 2 — R$ 25,00");
+  assert.equal(rotuloParaVenda({ ...combo2, mostrarItensCombo: true }), "🎁 Combo 2 (Saquinho + 2 Jesus + Folha) — R$ 25,00");
+});

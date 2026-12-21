@@ -27,6 +27,8 @@ public class Produto
     // O Estoque do combo em si não é usado (fica 0); o disponível vem dos itens (ver Produtos/Combos.cs).
     public bool EhCombo { get; set; }
     public List<ItemCombo> ItensCombo { get; set; } = new();
+    // Mostrar o que vem dentro do combo na venda e na arte do Story ("Saquinho + Jesus + Folha"). A dona escolhe.
+    public bool MostrarItensCombo { get; set; } = true;
 
     // Preço por quantidade ("2 por R$ 25"), em JSON validado pela API (Produtos/PrecoPorQuantidade.cs). Nulo = sem faixa.
     public string? FaixasPrecoJson { get; set; }
