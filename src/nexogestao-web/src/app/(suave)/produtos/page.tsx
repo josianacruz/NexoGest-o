@@ -16,6 +16,9 @@ import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resum
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import LeitorDeCodigo from "../../_components/LeitorDeCodigo";
+import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import { acharPorCodigo, erroDoCodigo, normalizarCodigo } from "../../../lib/codigoBarras";
 
 interface Produto {
   id: number;
@@ -29,6 +32,7 @@ interface Produto {
   fotoUrl?: string | null;
   linkStoryToken?: string | null;
   linkStoryAtivo: boolean;
+  codigoBarras?: string | null;
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -44,7 +48,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "" };
 
 export default function ProdutosPage() {
   const { api } = useEmpresa();
@@ -74,6 +78,9 @@ export default function ProdutosPage() {
   const [storyBaixando, setStoryBaixando] = useState(false);
   const [storyLinkCopiado, setStoryLinkCopiado] = useState(false);
   const storyPreviewRef = useRef<HTMLDivElement>(null);
+  // Câmera: "cadastro" lê e abre o produto (ou o cadastro rápido); "campo" só preenche o código no formulário.
+  const [camera, setCamera] = useState<"cadastro" | "campo" | null>(null);
+  const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
 
   const router = useRouter();
 
@@ -165,6 +172,7 @@ export default function ProdutosPage() {
       estoque: String(p.estoque),
       estoqueMinimo: String(p.estoqueMinimo),
       fotoUrl: p.fotoUrl ?? "",
+      codigoBarras: p.codigoBarras ?? "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setModalAberto("editar");
@@ -175,11 +183,24 @@ export default function ProdutosPage() {
     setProdutoEditando(null);
   }
 
+  // Leu um código pela câmera do botão "Ler código": já existe → abre para editar; novo → cadastro rápido.
+  function lerParaCadastro(codigo: string) {
+    setCamera(null);
+    const existente = acharPorCodigo(produtos, codigo);
+    if (existente) abrirEdicao(existente);
+    else setCodigoNovo(codigo);
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (salvando || !empresaId) return;
     const token = getToken();
     if (!token) return;
+    const codigoDigitado = normalizarCodigo(form.codigoBarras);
+    if (codigoDigitado && erroDoCodigo(codigoDigitado)) {
+      setErro(erroDoCodigo(codigoDigitado));
+      return;
+    }
 
     const editando = modalAberto === "editar" && produtoEditando;
     const url = editando
@@ -202,6 +223,8 @@ export default function ProdutosPage() {
           estoque: Number(form.estoque),
           estoqueMinimo: Number(form.estoqueMinimo),
           fotoUrl: form.fotoUrl || null,
+          // Texto vazio apaga o código; rascunho antigo sem o campo não manda nada e a API mantém o que tinha.
+          codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
           atributos: nicho === "Outros" ? undefined : atributosParaApi(atrib),
         }),
@@ -332,7 +355,7 @@ export default function ProdutosPage() {
 
   const produtosFiltrados = produtos.filter((p) => {
     const termo = busca.trim().toLowerCase();
-    if (termo && !p.nome.toLowerCase().includes(termo)) return false;
+    if (termo && !p.nome.toLowerCase().includes(termo) && !(p.codigoBarras ?? "").toLowerCase().includes(termo)) return false;
     if (filtroCategoria && p.categoria !== filtroCategoria) return false;
     if (filtroEstoque === "sem" && p.estoque > 0) return false;
     if (filtroEstoque === "baixo" && !(p.estoque > 0 && p.estoque <= p.estoqueMinimo)) return false;
@@ -347,15 +370,20 @@ export default function ProdutosPage() {
         <PageHeader
           titulo="Produtos"
           acao={
-            <button onClick={abrirNovo} className={botaoPrimario}>
-              + Novo produto
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button data-ajuda="produto-ler-codigo" onClick={() => setCamera("cadastro")} className={botaoSecundario}>
+                📷 Ler código
+              </button>
+              <button data-ajuda="produto-novo" onClick={abrirNovo} className={botaoPrimario}>
+                + Novo produto
+              </button>
+            </div>
           }
         />
 
         {produtos.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">
-            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome..." className="max-w-xs flex-1" />
+            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome ou código..." className="max-w-xs flex-1" />
             <select
               value={filtroCategoria}
               onChange={(e) => setFiltroCategoria(e.target.value)}
@@ -402,6 +430,7 @@ export default function ProdutosPage() {
                   <tr key={p.id} className="border-b border-black/5 dark:border-white/5 last:border-0">
                     <td className="py-2.5 px-4">
                       <div>{p.nome}</div>
+                      {p.codigoBarras && <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">{p.codigoBarras}</div>}
                       {resumoDosAtributos(nicho, p.atributos).length > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDosAtributos(nicho, p.atributos).join(" · ")}</div>
                       )}
@@ -470,6 +499,29 @@ export default function ProdutosPage() {
                 autoFocus
                 className={inputStyle}
               />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle} htmlFor="produto-codigo">Código de barras (opcional)</label>
+              <div className="flex gap-2">
+                <input
+                  id="produto-codigo"
+                  value={form.codigoBarras ?? ""}
+                  onChange={(e) => setForm({ ...form, codigoBarras: e.target.value })}
+                  onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Bipe ou digite o código"
+                  className={`${inputStyle} min-w-0 flex-1 font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setCamera("campo")}
+                  aria-label="Ler o código com a câmera"
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-200 text-xl text-violet-950 hover:bg-violet-300 sm:h-11 sm:w-11 dark:bg-violet-300/25 dark:text-violet-50"
+                >
+                  📷
+                </button>
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>
@@ -629,6 +681,30 @@ export default function ProdutosPage() {
             </button>
           </div>
         </Modal>
+      )}
+      {camera && (
+        <LeitorDeCodigo
+          titulo={camera === "campo" ? "Leia o código deste produto" : "Leia o código do produto"}
+          aoLer={(codigo) => {
+            if (camera === "campo") {
+              setForm((f) => ({ ...f, codigoBarras: codigo }));
+              setCamera(null);
+            } else lerParaCadastro(codigo);
+          }}
+          onFechar={() => setCamera(null)}
+        />
+      )}
+
+      {codigoNovo && empresaId && (
+        <CadastroRapidoPorCodigo
+          empresaId={empresaId}
+          codigo={codigoNovo}
+          onFechar={() => setCodigoNovo(null)}
+          onCriado={async () => {
+            setCodigoNovo(null);
+            await carregarEmpresaEProdutos();
+          }}
+        />
       )}
     </>
   );

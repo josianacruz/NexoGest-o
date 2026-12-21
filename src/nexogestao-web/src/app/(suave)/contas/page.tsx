@@ -94,7 +94,7 @@ export default function ContasPage() {
             {contas === null ? "Carregando…" : `${resumo.abertas} ${resumo.abertas === 1 ? "aberta" : "abertas"} · recebido hoje ${brl(resumo.recebido)}`}
           </p>
         </div>
-        <button type="button" className={SUAVE.botaoPrimario} onClick={() => setNovaAberta(true)}>
+        <button data-ajuda="conta-nova" type="button" className={SUAVE.botaoPrimario} onClick={() => setNovaAberta(true)}>
           + Nova conta
         </button>
       </div>
@@ -162,7 +162,7 @@ export default function ContasPage() {
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" className={SUAVE.botaoSucesso} onClick={() => setFechando(c.id)}>
+                <button data-ajuda="conta-fechar" type="button" className={SUAVE.botaoSucesso} onClick={() => setFechando(c.id)}>
                   Fechar conta
                 </button>
                 {cardapio.length > 0 && (

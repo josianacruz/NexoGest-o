@@ -1246,6 +1246,10 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("Categoria")
                         .HasColumnType("text");
 
+                    b.Property<string>("CodigoBarras")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<decimal>("Custo")
                         .HasColumnType("numeric");
 
@@ -1280,6 +1284,10 @@ namespace NexoGestao.Api.Migrations
 
                     b.HasIndex("LinkStoryToken")
                         .IsUnique();
+
+                    b.HasIndex("EmpresaId", "CodigoBarras")
+                        .IsUnique()
+                        .HasFilter("\"CodigoBarras\" IS NOT NULL");
 
                     b.ToTable("Produtos");
                 });

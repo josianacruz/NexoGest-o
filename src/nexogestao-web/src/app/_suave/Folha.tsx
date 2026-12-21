@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { SUAVE } from "./tokens";
+import { BotaoAjudaDaJanela } from "./AjudaDaTela";
 
 // Janela do visual suave: sobe de baixo no celular e fica centralizada no computador.
 // Fecha com o X, com Esc ou tocando fora; devolve o foco para quem abriu.
@@ -37,9 +38,12 @@ export default function Folha({
             <h2 className="truncate text-lg font-bold">{titulo}</h2>
             {subtitulo && <p className={`truncate text-sm ${SUAVE.textoFraco}`}>{subtitulo}</p>}
           </div>
-          <button type="button" onClick={aoFechar} aria-label="Fechar" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">
-            ✕
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <BotaoAjudaDaJanela />
+            <button type="button" onClick={aoFechar} aria-label="Fechar" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700">
+              ✕
+            </button>
+          </div>
         </div>
         <div className="overflow-y-auto px-5 pb-5 pt-4">{children}</div>
       </div>

@@ -8,8 +8,9 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null);
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null);
+// CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null);
 public record AtivarLinkStoryRequest(bool Ativo);
 
 [ApiController]
@@ -39,6 +40,12 @@ public class ProdutosController : TenantControllerBase
         if (erroAtributos is not null)
             return BadRequest(new { mensagem = erroAtributos });
 
+        var codigo = CodigoDeBarras.Normalizar(request.CodigoBarras);
+        if (CodigoDeBarras.Validar(codigo) is { } erroCodigo)
+            return BadRequest(new { mensagem = erroCodigo });
+        if (await ProdutoComCodigoAsync(codigo, ignorarId: null) is { } dono)
+            return CodigoEmUso(codigo!, dono);
+
         var produto = new Produto
         {
             EmpresaId = empresaAutorizada.Value,
@@ -50,11 +57,13 @@ public class ProdutosController : TenantControllerBase
             EstoqueMinimo = request.EstoqueMinimo,
             FotoUrl = request.FotoUrl,
             AtributosJson = atributosJson,
+            CodigoBarras = codigo,
         };
         Context.Produtos.Add(produto);
-        await Context.SaveChangesAsync();
+        if (!await SalvarSemCodigoRepetidoAsync())
+            return CodigoEmUsoGenerico();
 
-        return Ok(new { produto.Id, produto.Nome });
+        return Ok(new { produto.Id, produto.Nome, produto.Preco, produto.CodigoBarras });
     }
 
     [HttpGet]
@@ -69,14 +78,14 @@ public class ProdutosController : TenantControllerBase
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras,
             })
             .ToListAsync();
 
         return Ok(linhas.Select(p => new
         {
             p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-            p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo,
+            p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras,
             Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
         }));
     }
@@ -105,6 +114,16 @@ public class ProdutosController : TenantControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
 
+        if (request.CodigoBarras is not null)
+        {
+            var codigo = CodigoDeBarras.Normalizar(request.CodigoBarras);
+            if (CodigoDeBarras.Validar(codigo) is { } erroCodigo)
+                return BadRequest(new { mensagem = erroCodigo });
+            if (await ProdutoComCodigoAsync(codigo, ignorarId: produto.Id) is { } dono)
+                return CodigoEmUso(codigo!, dono);
+            produto.CodigoBarras = codigo;
+        }
+
         produto.Nome = request.Nome;
         produto.Categoria = request.Categoria;
         produto.Preco = request.Preco;
@@ -119,9 +138,58 @@ public class ProdutosController : TenantControllerBase
         if (request.Ativo is { } ativo)
             produto.Ativo = ativo;
 
-        await Context.SaveChangesAsync();
+        if (!await SalvarSemCodigoRepetidoAsync())
+            return CodigoEmUsoGenerico();
 
-        return Ok(new { produto.Id, produto.Nome, produto.Estoque });
+        return Ok(new { produto.Id, produto.Nome, produto.Estoque, produto.CodigoBarras });
+    }
+
+    // Leitor (câmera, USB ou digitado): acha o produto da empresa por esse código.
+    // 404 com mensagem clara quando não tem, para a tela oferecer o cadastro com o código já preenchido.
+    [HttpGet("por-codigo/{codigo}")]
+    public async Task<IActionResult> BuscarPorCodigo(int empresaId, string codigo)
+    {
+        // Venda e Comandas também leem código; basta a empresa ter um dos três módulos.
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos)
+            ?? await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Vendas)
+            ?? await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var normalizado = CodigoDeBarras.Normalizar(codigo);
+        if (normalizado is null || CodigoDeBarras.Validar(normalizado) is not null)
+            return BadRequest(new { mensagem = "Esse código não parece um código de barras." });
+
+        var p = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(x => x.CodigoBarras == normalizado);
+        if (p is null)
+            return NotFound(new { mensagem = "Nenhum produto com esse código.", codigoBarras = normalizado });
+
+        return Ok(new { p.Id, p.Nome, p.Preco, p.Estoque, p.Ativo, p.CodigoBarras });
+    }
+
+    private Task<Produto?> ProdutoComCodigoAsync(string? codigo, int? ignorarId) =>
+        codigo is null
+            ? Task.FromResult<Produto?>(null)
+            : Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.CodigoBarras == codigo && p.Id != ignorarId);
+
+    private ConflictObjectResult CodigoEmUso(string codigo, Produto dono) =>
+        Conflict(new { mensagem = $"O código {codigo} já está no produto \"{dono.Nome}\".", produtoId = dono.Id });
+
+    private ConflictObjectResult CodigoEmUsoGenerico() =>
+        Conflict(new { mensagem = "Esse código de barras já está em outro produto." });
+
+    // Dois celulares cadastrando o mesmo código no mesmo segundo: o índice único do banco segura o segundo.
+    private async Task<bool> SalvarSemCodigoRepetidoAsync()
+    {
+        try
+        {
+            await Context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException e) when (e.InnerException?.Message.Contains("CodigoBarras", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return false;
+        }
     }
 
     // Gera (ou reaproveita) o token opaco do link público da Story — o produtoId

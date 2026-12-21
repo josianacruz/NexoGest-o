@@ -102,6 +102,14 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Interesse>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
         builder.Entity<Pagamento>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<Produto>().HasIndex(p => p.LinkStoryToken).IsUnique();
+        // Mesmo código de barras não pode estar em dois produtos da mesma empresa (o leitor não saberia qual lançar).
+        builder.Entity<Produto>().Property(p => p.CodigoBarras).HasMaxLength(Produto.MaxCodigoBarras);
+        builder.Entity<Produto>()
+            .HasIndex(p => new { p.EmpresaId, p.CodigoBarras })
+            .IsUnique()
+            .HasFilter("\"CodigoBarras\" IS NOT NULL");
+        // O índice acima só tem produtos COM código: o índice simples por empresa continua para listar todos.
+        builder.Entity<Produto>().HasIndex(p => p.EmpresaId);
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         // Mesmo link não pode ser cadastrado duas vezes na mesma empresa (evita
         // duplicação do item 1 dos requisitos); empresas diferentes podem
