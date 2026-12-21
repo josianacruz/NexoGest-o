@@ -209,7 +209,8 @@ public class NichosSemMisturaTests
         var r = Assert.IsType<OkObjectResult>(await new InteressePublicoController(db).Obter("kit1"));
         var json = JsonSerializer.Serialize(r.Value);
         Assert.Contains("\"disponivel\":true", json);
-        Assert.Contains("\"itensDoCombo\":\"2 Jesus + Saquinho\"", json);
+        // O "+" sai escapado no JSON (\u002B); lido de volta, fica o texto certo.
+        Assert.Equal("2 Jesus + Saquinho", JsonDocument.Parse(json).RootElement.GetProperty("itensDoCombo").GetString());
         Assert.Contains("\"Quantidade\":2", json);
         Assert.Contains("5516999990000", json);
     }
