@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { brl, linkCurto, type ServicoPublico } from "../../../../lib/chic";
+import { brl, type ServicoPublico } from "../../../../lib/chic";
 import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../../../lib/exportarArte";
 import { separarNomeEslogan } from "../../../../lib/modulos";
 import ArteStoryChic from "../../../_suave/arte-chic/ArteStoryChic";
-import { PreviewEscalado, useLinksDaLoja, useQr } from "../../../_suave/arte-chic/comum";
+import { PreviewEscalado, useLinksDaLoja } from "../../../_suave/arte-chic/comum";
 import BibliotecaRapida from "../../../_suave/BibliotecaRapida";
 import { useLogoDaLoja } from "../../../_suave/arte-chic/useLogoDaLoja";
 import { useEmpresa } from "../../../_suave/EmpresaContext";
 import { SUAVE } from "../../../_suave/tokens";
-import { chamadaDaArte, descontoPct, lerPreco, textoDoHorario } from "../../../../lib/promocao";
+import { chamadaDaArte, descontoPct, lerPreco, rodapeDaArte, textoDoHorario } from "../../../../lib/promocao";
 
 const CHAMADAS = ["Promoção da semana", "Novidade", "Agenda aberta", "Últimas vagas"];
 const ACOES = ["Agende pelo link", "Chame no WhatsApp", "Reserve seu horário"];
@@ -66,7 +66,6 @@ function Divulgar() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [podeCompartilhar, setPodeCompartilhar] = useState(false);
   const arteRef = useRef<HTMLDivElement>(null);
-  const qr = useQr(links.agendar || "https://nexogestao");
 
   useEffect(() => {
     if (!empresa) return;
@@ -340,9 +339,7 @@ function Divulgar() {
                 precoPromo: modo === "vago" ? null : promoValida ? precoPromo : null,
                 duracaoMinutos: modo === "vago" ? null : (servico?.duracaoMinutos ?? null),
                 chamadaAcao: modo === "vago" ? "Agende pelo link" : acao,
-                link: linkCurto(modo === "vago" && linkVaga ? linkVaga : links.agendar),
-                qrDataUrl: qr,
-                instagram: instagram.trim() || undefined,
+                ...rodapeDaArte(instagram),
               }}
             />
           </PreviewEscalado>

@@ -29,8 +29,7 @@ builder.Services.AddControllers()
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
-var origensPermitidas = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:3000")
-    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var origensPermitidas = NexoGestao.Api.Shared.OrigensPermitidas.Montar(builder.Configuration["Cors:AllowedOrigins"]);
 
 builder.Services.AddCors(options =>
 {
@@ -87,6 +86,14 @@ builder.Services.AddHostedService<NexoGestao.Api.Radar.RadarAgendadorService>();
 // Aviso no celular (ntfy.sh, grátis) de novas contas e de banco enchendo; só funciona se Alertas__NtfyTopico existir.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
+// Monitor da administradora (tela Administração > Monitor): tempos e erros dos pedidos, guardados só na memória.
+builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
+// E-mail do "Esqueci minha senha": pelo Brevo (Brevo__ApiKey + Email__Remetente) ou, em servidor que libera, por SMTP.
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.IEnvioDeEmail, NexoGestao.Api.Shared.SmtpEnvioDeEmail>(c => c.Timeout = TimeSpan.FromSeconds(15));
+// Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout = TimeSpan.FromSeconds(8));
+// Dados enviados pelo Render no mês: só consulta se existirem Render__ApiKey e Render__ServicoId.
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoRender>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
 
@@ -212,10 +219,22 @@ if (app.Environment.IsDevelopment())
 
 // Render (e outros PaaS) terminam o HTTPS no proxy deles e falam HTTP com o
 // container — sem isso, UseHttpsRedirection entra em loop de redirecionamento.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// Sem limpar as listas abaixo, o ASP.NET só confia no endereço enviado por um proxy que esteja na MESMA máquina
+// (localhost). No Render o proxy está em outra máquina, então todo mundo parecia ser "o mesmo endereço" e o limite
+// de tentativas (15 agendamentos por minuto, 10 logins por minuto) valia para o sistema inteiro, somando todas as
+// clientes de todos os salões. ForwardLimit = 1: usa só o último endereço da lista, que é o que o próprio Render
+// escreveu (o que a pessoa inventar no começo da lista é ignorado).
+// Mede tempo e erros de cada pedido para o monitor da administradora (fica por fora de tudo).
+NexoGestao.Api.Shared.MonitorDoServidor.Usar(app);
+
+var opcoesProxy = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
-});
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 1,
+};
+opcoesProxy.KnownIPNetworks.Clear();
+opcoesProxy.KnownProxies.Clear();
+app.UseForwardedHeaders(opcoesProxy);
 
 app.UseResponseCompression();
 

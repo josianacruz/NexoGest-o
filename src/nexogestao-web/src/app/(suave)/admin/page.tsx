@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, apiFetch, textoDoErro } from "../../../lib/api";
 import { separarNomeEslogan } from "../../../lib/modulos";
@@ -169,7 +170,12 @@ export default function AdminPage() {
   return (
     <main className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Administração</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold tracking-tight">Administração</h1>
+          <Link href="/admin/monitor" className={SUAVE.botaoSecundario}>
+            📈 Monitor
+          </Link>
+        </div>
         <p className={`text-sm ${SUAVE.textoSuave}`}>Todas as empresas do sistema. Escolha o perfil de acesso de cada uma ou entre no ambiente dela para testar e dar suporte.</p>
       </div>
 

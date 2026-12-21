@@ -78,6 +78,8 @@ public class AvaliacaoPublicoController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
+            return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
         var telefone = TelefoneUtil.Normalizar(request.Celular);
         if (telefone is null)
             return BadRequest(new { mensagem = "Informe um celular válido." });
@@ -94,10 +96,14 @@ public class AvaliacaoPublicoController : ControllerBase
         if (erro is not null)
             return BadRequest(new { mensagem = erro });
 
+        // Internet que reenviou as fotos (ou a cliente agendando por outro link ao mesmo tempo): uma de cada vez por
+        // celular, senão as duas passavam juntas pela conferência de "repetido" e viravam pedidos e cadastros dobrados.
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+        if (transacao is not null)
+            await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveCliente(empresaId, telefone));
+
         // Acha a cliente pelo celular (mesmos dígitos) para não duplicar o cadastro.
-        var candidatos = await Context.Clientes.AsNoTracking().Select(c => new { c.Id, c.Telefone }).ToListAsync();
-        var idExistente = candidatos.FirstOrDefault(c => TelefoneUtil.Normalizar(c.Telefone) == telefone)?.Id;
-        var cliente = idExistente is null ? null : await Context.Clientes.FirstAsync(c => c.Id == idExistente);
+        var cliente = await BuscaCliente.PorCelularAsync(Context, telefone);
         if (cliente is null)
         {
             cliente = new Cliente { EmpresaId = empresaId, Nome = request.NomeCliente.Trim(), Telefone = request.Celular.Trim() };
@@ -110,7 +116,10 @@ public class AvaliacaoPublicoController : ControllerBase
         var repetido = await Context.AvaliacoesServico.FirstOrDefaultAsync(a =>
             a.ClienteId == cliente.Id && a.ServicoId == servico.Id && a.Status == StatusAvaliacao.AguardandoAvaliacao && a.DataCriacao > agora.AddMinutes(-2));
         if (repetido is not null)
+        {
+            if (transacao is not null) await transacao.CommitAsync();
             return Ok(new { repetido.Token });
+        }
 
         var avaliacao = new AvaliacaoServico
         {
@@ -137,6 +146,7 @@ public class AvaliacaoPublicoController : ControllerBase
             DataHoraAgendamento = agora,
         });
         await Context.SaveChangesAsync();
+        if (transacao is not null) await transacao.CommitAsync();
 
         return Ok(new { avaliacao.Token });
     }
@@ -274,7 +284,7 @@ public class AvaliacaoPublicoController : ControllerBase
         // (O banco de teste em memória não tem transação nem trava; lá o passo é pulado.)
         await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
         if (transacao is not null)
-            await ConcorrenciaUtil.TravarChaveAsync(Context, $"agenda:{a.EmpresaId}:{inicio:yyyyMMdd}");
+            await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveAgenda(a.EmpresaId, inicio));
 
         var fim = inicio.AddMinutes(duracao);
         var doDia = await Context.Agendamentos

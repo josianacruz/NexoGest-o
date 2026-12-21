@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Agenda;
+using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
@@ -57,6 +59,93 @@ public class CardapioPublicoController : ControllerBase
         Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=300";
         return Ok(itens);
     }
+    // A cliente pede pelo celular o que está no cardápio do salão. O pedido chega para a dona em Avisos e,
+    // se a cliente tem atendimento hoje, o valor entra na conta do atendimento. O pagamento continua no salão.
+    // Só no salão (perfil Beleza) com Agenda e Produtos ligados, e só itens de comida/bebida ativos desta empresa.
+    [HttpPost("pedido")]
+    [EnableRateLimiting("publico")]
+    public async Task<IActionResult> Pedir(int empresaId, PedidoCardapioRequest request)
+    {
+        var modulos = await Context.Empresas.AsNoTracking()
+            .Where(e => e.Id == empresaId)
+            .Select(e => new
+            {
+                Salao = e.TipoNegocio == TipoNegocio.Beleza,
+                TemConfiguracao = e.Modulos.Any(),
+                Agenda = e.Modulos.Any(m => m.Modulo == Modulo.Agenda && m.Habilitado),
+                Produtos = e.Modulos.Any(m => m.Modulo == Modulo.Produtos && m.Habilitado),
+            })
+            .FirstOrDefaultAsync();
+        if (modulos is null || !modulos.Salao || (modulos.TemConfiguracao && !(modulos.Agenda && modulos.Produtos)))
+            return NotFound(new { mensagem = "Pedido pelo celular indisponível." });
+
+        var nome = (request.NomeCliente ?? "").Trim();
+        if (nome.Length == 0)
+            return BadRequest(new { mensagem = "Informe seu nome." });
+        if (nome.Length > 80)
+            nome = nome[..80];
+
+        var linhas = (request.Itens ?? new List<ItemPedidoCardapio>())
+            .Where(i => i.Quantidade > 0)
+            .GroupBy(i => i.ProdutoId)
+            .Select(g => new { ProdutoId = g.Key, Quantidade = g.Sum(i => i.Quantidade) })
+            .ToList();
+        if (linhas.Count == 0)
+            return BadRequest(new { mensagem = "Escolha pelo menos um item." });
+        if (linhas.Count > 20 || linhas.Any(l => l.Quantidade > PedidoDoCardapio.MaximoPorItem))
+            return BadRequest(new { mensagem = $"Peça no máximo {PedidoDoCardapio.MaximoPorItem} de cada item." });
+
+        Context.EmpresaAtualId = empresaId;
+        var ids = linhas.Select(l => l.ProdutoId).ToList();
+        var produtos = await Context.Produtos.AsNoTracking()
+            .Where(p => ids.Contains(p.Id) && p.Ativo && CardapioDoSalao.Categorias.Contains(p.Categoria!))
+            .Select(p => new { p.Id, p.Nome, p.Preco })
+            .ToListAsync();
+        if (produtos.Count != ids.Count)
+            return BadRequest(new { mensagem = "Algum item saiu do cardápio. Atualize a página e peça de novo." });
+
+        // Quem decide o preço é o servidor, nunca a tela.
+        var itens = linhas.Select(l => { var p = produtos.First(x => x.Id == l.ProdutoId); return (p.Nome, l.Quantidade, p.Preco); }).ToList();
+        var total = PedidoDoCardapio.Total(itens);
+        var resumo = PedidoDoCardapio.Resumo(itens);
+
+        // O pedido entra numa conta do salão: a do horário de hoje (pelo celular da cliente) ou uma conta avulsa com o nome dela.
+        // A dona fecha a conta em "Contas de hoje" quando a cliente paga.
+        var telefone = TelefoneUtil.Normalizar(request.Celular);
+        var (conta, atendimento) = await ContasDoSalao.ContaParaPedidoAsync(Context, empresaId, nome, telefone);
+        foreach (var l in linhas)
+        {
+            var p = produtos.First(x => x.Id == l.ProdutoId);
+            ContasDoSalao.Somar(conta, p.Id, p.Nome, p.Preco, l.Quantidade);
+        }
+
+        Context.Notificacoes.Add(new Notificacao
+        {
+            EmpresaId = empresaId,
+            Titulo = PedidoDoCardapio.TituloNotificacao,
+            ClienteNome = nome,
+            ServicoNome = $"{resumo} · {total.ToString("C", new System.Globalization.CultureInfo("pt-BR"))}",
+            DataHoraAgendamento = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3), DateTimeKind.Utc),
+            AgendamentoId = atendimento?.Id,
+        });
+        await Context.SaveChangesAsync();
+
+        return Ok(new { total, resumo, naConta = atendimento is not null });
+    }
+}
+
+public record ItemPedidoCardapio(int ProdutoId, int Quantidade);
+public record PedidoCardapioRequest(string? NomeCliente, string? Celular, List<ItemPedidoCardapio>? Itens);
+
+public static class PedidoDoCardapio
+{
+    // Mesmo texto que a tela de Avisos procura para mostrar o botão "Entregue".
+    public const string TituloNotificacao = "Pedido do cardápio";
+    public const int MaximoPorItem = 10;
+
+    public static decimal Total(IEnumerable<(string Nome, int Quantidade, decimal Preco)> itens) => itens.Sum(i => i.Quantidade * i.Preco);
+
+    public static string Resumo(IEnumerable<(string Nome, int Quantidade, decimal Preco)> itens) => string.Join(", ", itens.Select(i => $"{i.Quantidade}x {i.Nome}"));
 }
 
 public static class CardapioDoSalao

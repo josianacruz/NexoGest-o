@@ -31,3 +31,10 @@ export function textoDoHorario(data: string, hora: string): string {
   const quando = hora ? ` às ${Number(h)}h${min && min !== "00" ? min : ""}` : "";
   return `${semana}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}${quando}`;
 }
+
+// Rodapé da arte de divulgar: sem QR Code nem o endereço escrito (no celular ninguém aponta a câmera, e o link vai
+// clicável na mensagem). Fica só o Instagram, se a dona pôs.
+export function rodapeDaArte(instagram: string): { link: string; instagram?: string } {
+  const arroba = instagram.trim();
+  return arroba ? { link: "", instagram: arroba } : { link: "" };
+}

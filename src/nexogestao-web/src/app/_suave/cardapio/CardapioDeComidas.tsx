@@ -191,7 +191,7 @@ export default function CardapioDeComidas() {
             </button>
           )}
         </div>
-        <p className={`text-xs ${SUAVE.textoSuave}`}>A cliente também vê o cardápio na página de agendar.</p>
+        <p className={`text-xs ${SUAVE.textoSuave}`}>A cliente vê o cardápio na página de agendar e pode pedir por lá. O pedido chega em Avisos.</p>
         {erro && !editando && (
           <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
             {erro}

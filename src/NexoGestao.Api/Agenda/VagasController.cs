@@ -31,6 +31,9 @@ public class VagasController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
+        if (!HorarioTrabalho.HoraValida(request.Hora))
+            return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });
+
         var partes = request.Hora.Split(':');
         var dataHora = DateTime.SpecifyKind(
             request.Data.Date.AddHours(int.Parse(partes[0])).AddMinutes(int.Parse(partes[1])),

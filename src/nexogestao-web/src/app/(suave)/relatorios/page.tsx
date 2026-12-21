@@ -43,6 +43,7 @@ interface RelatorioVendas {
   vendasPagas: number;
   vendasPendentes: number;
   produtosMaisVendidos: { produtoNome: string; quantidade: number; totalVendido: number }[];
+  servicosMaisFeitos?: { servicoNome: string; quantidade: number; totalVendido: number }[];
   serieDiaria: { data: string; valor: number }[];
 }
 
@@ -341,6 +342,20 @@ export default function RelatoriosPage() {
                         style={{ height: `${Math.max(4, (d.valor / maiorVendaDia) * 100)}%` }}
                       />
                       <div className="text-[10px] text-black/60 dark:text-white/55">{formatarDataCurta(d.data)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {vendasRelatorio && (vendasRelatorio.servicosMaisFeitos?.length ?? 0) > 0 && (
+              <div className={`${cardStyle} p-4 mb-6`}>
+                <h3 className="text-sm font-semibold mb-3">Serviços mais feitos</h3>
+                <div className="flex flex-col gap-2">
+                  {vendasRelatorio.servicosMaisFeitos!.map((s) => (
+                    <div key={s.servicoNome} className="flex items-center justify-between text-sm">
+                      <span>{s.servicoNome}</span>
+                      <span className="text-black/60 dark:text-white/60">{s.quantidade}x — {formatarMoeda(s.totalVendido)}</span>
                     </div>
                   ))}
                 </div>

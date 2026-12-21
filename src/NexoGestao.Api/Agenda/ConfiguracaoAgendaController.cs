@@ -51,6 +51,10 @@ public class ConfiguracaoAgendaController : TenantControllerBase
 
         if (request.HorasAntesLembrete < 0 || request.HorasMinimasCancelamento < 0)
             return BadRequest(new { mensagem = "As horas informadas não podem ser negativas." });
+        // Horário com defeito ("25:00", "ab:cd") derrubava a página de horários da cliente.
+        if ((!string.IsNullOrWhiteSpace(request.HoraInicioAtendimento) && !HorarioTrabalho.HoraValida(request.HoraInicioAtendimento)) ||
+            (!string.IsNullOrWhiteSpace(request.HoraFimAtendimento) && !HorarioTrabalho.HoraValida(request.HoraFimAtendimento)))
+            return BadRequest(new { mensagem = "Horário de atendimento inválido. Use o formato 09:00." });
 
         var config = await Context.ConfiguracoesAgenda.FirstOrDefaultAsync(c => c.EmpresaId == empresaId);
         if (config is null)
@@ -66,6 +70,10 @@ public class ConfiguracaoAgendaController : TenantControllerBase
             config.HoraInicioAtendimento = request.HoraInicioAtendimento;
         if (!string.IsNullOrWhiteSpace(request.HoraFimAtendimento))
             config.HoraFimAtendimento = request.HoraFimAtendimento;
+        var inicioFinal = string.IsNullOrWhiteSpace(config.HoraInicioAtendimento) ? "08:00" : config.HoraInicioAtendimento;
+        var fimFinal = string.IsNullOrWhiteSpace(config.HoraFimAtendimento) ? "18:00" : config.HoraFimAtendimento;
+        if (string.CompareOrdinal(inicioFinal, fimFinal) >= 0)
+            return BadRequest(new { mensagem = "O horário de fechar precisa ser depois do de abrir." });
 
         await Context.SaveChangesAsync();
 

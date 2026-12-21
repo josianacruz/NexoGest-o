@@ -15,5 +15,9 @@ public class Venda
     public decimal? SaldoDevedor { get; set; }
     public DateTime Data { get; set; } = DateTime.UtcNow;
 
+    // Venda que veio do "Fechar conta" do salão: o serviço feito e quanto ele valeu (os itens são as comidas e bebidas).
+    public string? ServicoNome { get; set; }
+    public decimal? ValorServico { get; set; }
+
     public ICollection<ItemVenda> Itens { get; set; } = new List<ItemVenda>();
 }

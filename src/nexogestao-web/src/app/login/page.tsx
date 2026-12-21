@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
@@ -140,6 +141,9 @@ export default function LoginPage() {
               {carregando ? "Entrando…" : "Entrar"}
             </button>
             <p className={`text-center text-xs ${SUAVE.textoFraco}`}>Depois de entrar, o celular pergunta se você quer guardar a senha.</p>
+            <Link href="/esqueci-senha" className={`text-center text-sm font-medium ${SUAVE.textoSuave} underline underline-offset-2`}>
+              Esqueci minha senha
+            </Link>
           </form>
         </div>
       </div>
