@@ -1304,6 +1304,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("FotoUrl")
                         .HasColumnType("text");
 
+                    b.Property<string>("Frase")
+                        .HasColumnType("text");
+
                     b.Property<bool>("LinkStoryAtivo")
                         .HasColumnType("boolean");
 

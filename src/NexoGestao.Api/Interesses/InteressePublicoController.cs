@@ -55,7 +55,7 @@ public class InteressePublicoController : ControllerBase
 
         // Combo: o que vem dentro ("Saquinho + 2 Jesus + Folha"), para a cliente saber o que está levando.
         string? itensDoCombo = null;
-        if (produto.EhCombo)
+        if (produto.EhCombo && produto.MostrarItensCombo)
         {
             var itens = await Context.ItensCombo.IgnoreQueryFilters().AsNoTracking()
                 .Where(i => i.ComboId == produto.Id && i.EmpresaId == produto.EmpresaId)
@@ -76,6 +76,7 @@ public class InteressePublicoController : ControllerBase
             // Preço por quantidade ("2 por R$ 25") e o WhatsApp da loja, para o botão "Quero" abrir a conversa.
             faixasPreco = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson),
             itensDoCombo,
+            frase = produto.Frase,
             whatsApp = disponivel ? empresa?.WhatsApp : null,
         });
     }

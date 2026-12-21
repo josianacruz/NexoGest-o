@@ -18,6 +18,7 @@ interface ProdutoInfo {
   fotoUrl?: string | null;
   faixasPreco?: { quantidade: number; preco: number }[] | null;
   itensDoCombo?: string | null;
+  frase?: string | null; // frase curta da dona, embaixo do nome
   whatsApp?: string | null;
 }
 
@@ -140,6 +141,11 @@ export default function InteressePage() {
       <h1 className="mt-6 break-words text-4xl font-semibold leading-tight" style={{ fontFamily: familiaTitulo }}>
         {info.produtoNome}
       </h1>
+      {info.frase && (
+        <p className="mt-2 max-w-[320px] text-base italic leading-snug" style={{ color: p.textoSuave }}>
+          {info.frase}
+        </p>
+      )}
       {info.itensDoCombo && (
         <p className="mt-2 text-sm" style={{ color: p.textoSuave }}>
           🎁 {info.itensDoCombo}
