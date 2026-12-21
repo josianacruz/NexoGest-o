@@ -263,6 +263,7 @@ public class CombosTests
 
         Assert.IsType<BadRequestObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0, FaixasPreco: new() { new(1, 10m) })));
     }
+
     [Fact]
     public async Task Mostrar_itens_do_combo_comeca_ligado_e_a_dona_pode_desligar()
     {
@@ -276,5 +277,21 @@ public class CombosTests
         // Tela que não manda o campo (foto do Story) não muda a escolha.
         Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0)));
         Assert.False((await NaLista(l.Db, id)).GetProperty("MostrarItensCombo").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Resumo_do_caixa_mostra_o_desconto_dado()
+    {
+        var l = await Lojinha();
+        var caixa = new Caixa { EmpresaId = 1, ValorAbertura = 0 };
+        l.Db.Caixas.Add(caixa);
+        await l.Db.SaveChangesAsync();
+        l.Db.Vendas.Add(new Venda { EmpresaId = 1, FormaPagamento = "PIX", Total = 25m, Desconto = 5m, CaixaId = caixa.Id });
+        l.Db.Vendas.Add(new Venda { EmpresaId = 1, FormaPagamento = "PIX", Total = 12.5m, Desconto = 2.5m, CaixaId = caixa.Id });
+        await l.Db.SaveChangesAsync();
+
+        var resumo = await NexoGestao.Api.Caixas.CaixaUtil.ResumoAsync(l.Db, caixa);
+        Assert.Equal(37.5m, resumo.TotalVendas);
+        Assert.Equal(7.5m, resumo.Descontos);
     }
 }

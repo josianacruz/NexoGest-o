@@ -77,6 +77,59 @@ test("a frase da arte é de Story", () => {
   assert.match(FRASE_DO_STORY, /link/i);
 });
 
+// ---------- Promoção ----------
+import { paletaDaPromocao, ofertasValidas, textoDaOferta, mensagemDaPromocao, exemplosDaPromocao, PALETA_PROMOCAO_PADRAO } from "../src/lib/storyProduto.ts";
+
+test("promoção: fundo com a cor viva da foto e tudo legível", () => {
+  const casos = [
+    { escura: "#14205a", viva: "#f07820" }, // azul com laranja
+    { escura: "#2a1010", viva: "#ff4d6d" }, // rosa forte
+    { escura: "#202020", viva: "#ffe14d" }, // amarelo (faixa vira branca)
+    { escura: "#f5f5f0", viva: null }, // foto clara e sem cor
+  ];
+  for (const cores of casos) {
+    const p = paletaDaPromocao(cores);
+    assert.ok(contraste(p.texto, p.fundo) >= 4.5, `nome legível sobre ${p.fundo}`);
+    assert.ok(contraste(p.textoNoPreco, p.preco) >= 4.5, `preço legível sobre ${p.preco}`);
+    assert.ok(contraste(p.preco, p.fundo) >= 3, `selo do preço aparece sobre ${p.fundo}`);
+    assert.ok(contraste(p.faixa, p.fundo) >= 3, `faixa aparece sobre ${p.fundo}`);
+    assert.ok(contraste(p.textoNaFaixa, p.faixa) >= 4.5, "chamada legível na faixa");
+  }
+  assert.deepEqual(paletaDaPromocao({ escura: null, viva: null }), PALETA_PROMOCAO_PADRAO);
+});
+
+test("promoção: ofertas incompletas ou repetidas ficam de fora", () => {
+  const ofertas = ofertasValidas([
+    { quantidade: 3, preco: 33 },
+    { quantidade: 2, preco: 25 },
+    { quantidade: 2, preco: 24 }, // repetida
+    { quantidade: 1, preco: 15 }, // 1 unidade não é oferta
+    { quantidade: 4, preco: null },
+  ]);
+  assert.deepEqual(ofertas, [
+    { quantidade: 2, preco: 25 },
+    { quantidade: 3, preco: 33 },
+  ]);
+  assert.match(textoDaOferta(ofertas[0]), /^2 por R\$\s25,00$/);
+});
+
+test("promoção: mensagem com chamada, ofertas e link no fim", () => {
+  const msg = mensagemDaPromocao({ nome: "Combo Jesus", preco: 15, frase: "Só hoje!", ofertas: [{ quantidade: 2, preco: 25 }], link: "https://x.app/interesse/t" });
+  assert.match(msg, /^Só hoje! ✨ Combo Jesus por R\$\s15,00/);
+  assert.match(msg, /Leve 2 por R\$\s25,00/);
+  assert.ok(msg.endsWith("https://x.app/interesse/t"));
+  assert.ok(!mensagemDaPromocao({ nome: "A", preco: 1 }).includes("link"));
+});
+
+test("promoção: exemplos dos campos seguem o ramo da loja", () => {
+  assert.match(exemplosDaPromocao("Alimentos", true).nome, /X-Bacon/);
+  for (const nicho of ["Outros", "Moda", "BelezaServicos", undefined]) {
+    const ex = exemplosDaPromocao(nicho, true);
+    assert.ok(!/bacon|hamb|pão|carne/i.test(ex.nome + ex.descricao), `sem lanche em ${nicho}`);
+  }
+  assert.match(exemplosDaPromocao("BelezaServicos", false).nome, /Corte/);
+});
+
 test("arte com preço por quantidade: todos ou só o escolhido", async () => {
   const { precosDaArte, textoDosPrecos, mensagemDoProduto } = await import("../src/lib/storyProduto.ts");
   const faixas = [{ quantidade: 2, preco: 25 }];

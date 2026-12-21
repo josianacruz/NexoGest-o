@@ -18,6 +18,7 @@ interface Resumo {
   totalRecebido: number;
   faltaReceber: number;
   temMovimentacao: boolean;
+  totalDescontos?: number;
 }
 
 interface FormaPagamentoResumo {
@@ -231,6 +232,7 @@ export default function RelatoriosPage() {
                 <div className="text-2xl font-bold mt-1">{formatarMoeda(resumo?.totalVendido ?? 0)}</div>
                 <div className="text-xs text-black/60 dark:text-white/55 mt-1">
                   {resumo?.quantidadeVendas ?? 0} venda{resumo?.quantidadeVendas === 1 ? "" : "s"}
+                  {(resumo?.totalDescontos ?? 0) > 0 && ` · ${formatarMoeda(resumo?.totalDescontos ?? 0)} de desconto dado`}
                 </div>
               </div>
               <div className={`${cardStyle} p-5`}>
