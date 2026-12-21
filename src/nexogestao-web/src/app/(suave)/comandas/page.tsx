@@ -11,6 +11,9 @@ import { avisarPagamento } from "../../../lib/pagamentoOk";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
+import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
+import Link from "next/link";
 
 interface Produto {
   id: number;
@@ -38,6 +41,23 @@ interface Comanda {
   nomeCliente?: string | null;
   dataAbertura: string;
   itens: ItemComanda[];
+  // Pedido feito pelo cliente no site (Origem "Site"). Na comanda do balcão vêm vazios.
+  origem?: "Balcao" | "Site";
+  celular?: string | null;
+  modo?: Modo | null;
+  mesa?: string | null;
+  endereco?: string | null;
+  observacao?: string | null;
+  pagarPorPix?: boolean;
+  clienteAvisouPix?: boolean;
+}
+
+// Uma linha curta sobre o pedido do site: como recebe, mesa e pagamento.
+function resumoDoSite(c: Comanda): string {
+  const partes: string[] = [];
+  if (c.modo) partes.push(NOMES_DOS_MODOS[c.modo] + (c.mesa ? ` · mesa ${c.mesa}` : ""));
+  if (c.pagarPorPix) partes.push(c.clienteAvisouPix ? "Pix: cliente diz que pagou" : "Pix pendente");
+  return partes.join(" · ");
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -124,6 +144,17 @@ export default function ComandasPage() {
   useEffect(() => {
     carregarTudo();
   }, []);
+
+  // Pedidos do site chegam sozinhos: a lista de comandas atualiza a cada 30 s com a tela à vista.
+  useEffect(() => {
+    if (!empresaId) return;
+    return iniciarAtualizacao(async () => {
+      const token = getToken();
+      if (!token) return;
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
+      if (res?.ok) setComandas(await res.json());
+    }, 30_000);
+  }, [empresaId]);
 
   async function abrirComanda() {
     if (salvando) return;
@@ -415,7 +446,14 @@ export default function ComandasPage() {
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader titulo="Comandas" />
+        <PageHeader
+          titulo="Comandas"
+          acao={
+            <Link href="/pedidos-online" className={botaoSecundario}>
+              🌐 Pedidos pelo site
+            </Link>
+          }
+        />
 
         <div className={`${cardStyle} p-4 mb-4 flex flex-wrap gap-3 items-end`}>
           <div className="flex flex-col gap-1">
@@ -493,6 +531,9 @@ export default function ComandasPage() {
                     #{c.numero}
                   </span>
                   <span className="text-sm truncate">{c.nomeCliente ?? "Sem nome"}</span>
+                  {c.origem === "Site" && (
+                    <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🌐 Pelo site{resumoDoSite(c) ? ` · ${resumoDoSite(c)}` : ""}</span>
+                  )}
                   <span className="text-xs text-black/60 dark:text-white/60">
                     {qtdItens} {qtdItens === 1 ? "item" : "itens"}
                   </span>
@@ -513,6 +554,18 @@ export default function ComandasPage() {
           onFechar={fecharDrawer}
         >
           <div className="flex flex-col gap-4">
+            {comandaAberta.origem === "Site" && (
+              <div className="rounded-lg border border-emerald-600/30 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-sm space-y-1">
+                <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>
+                {resumoDoSite(comandaAberta) && <p>{resumoDoSite(comandaAberta)}</p>}
+                {comandaAberta.endereco && <p>Entregar em: {comandaAberta.endereco}</p>}
+                {comandaAberta.celular && <p>WhatsApp: {comandaAberta.celular}</p>}
+                {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
+                {comandaAberta.pagarPorPix && (
+                  <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
+                )}
+              </div>
+            )}
             {comandaAberta.itens.length > 0 && (
               <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden">
                 <table className="w-full text-sm">
