@@ -1,0 +1,88 @@
+// Tour guiado: cada tipo de negócio vê só as telas que tem, na ordem certa, e o tour abre sozinho uma vez.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chaveTourVisto, deveAbrirSozinho, passosDoTour, progresso, rotuloNoMenu } from "../src/lib/tour.ts";
+
+// Módulos de cada perfil (iguais a PerfisDeAcesso no servidor).
+const SALAO = { modulos: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Beleza" };
+const COMIDA = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Alimentacao" };
+const LOJA = { modulos: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio" };
+const SERVICOS = { modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Servicos" };
+
+const ids = (e) => passosDoTour(e).map((p) => p.id);
+
+test("salão: agenda, serviços, fotos e contas; sem produtos nem comandas", () => {
+  assert.deepEqual(ids(SALAO), ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+});
+
+test("lanchonete: produtos, comandas e vendas; sem agenda nem contas do salão", () => {
+  assert.deepEqual(ids(COMIDA), ["inicio", "produtos", "comandas", "vendas", "cobrancas", "clientes", "marketing", "relatorios", "configuracoes", "fim"]);
+});
+
+test("lanchonete com comandas desligadas não vê o passo de comandas", () => {
+  assert.ok(!ids({ ...COMIDA, comandasHabilitadas: false }).includes("comandas"));
+});
+
+test("loja: produtos, vendas e interesses", () => {
+  assert.deepEqual(ids(LOJA), ["inicio", "produtos", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+});
+
+test("serviços gerais: serviços e agenda primeiro; sem avaliações por foto nem contas do salão", () => {
+  assert.deepEqual(ids(SERVICOS), ["inicio", "servicos", "agenda", "clientes", "vendas", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+});
+
+test("empresa antiga sem tipo mostra só o que tem ligado, sem as telas exclusivas do salão", () => {
+  const passos = ids({ modulos: ["Clientes", "Produtos", "Vendas"], comandasHabilitadas: true, tipoNegocio: null });
+  assert.deepEqual(passos, ["inicio", "produtos", "vendas", "clientes", "configuracoes", "fim"]);
+});
+
+test("todo passo começa no Início e termina no fim, e cada tela aparece uma vez", () => {
+  for (const e of [SALAO, COMIDA, LOJA, SERVICOS]) {
+    const p = passosDoTour(e);
+    assert.equal(p[0].id, "inicio");
+    assert.equal(p.at(-1).id, "fim");
+    const telas = p.filter((x) => x.id !== "fim").map((x) => x.href);
+    assert.equal(new Set(telas).size, telas.length);
+  }
+});
+
+test("textos curtos para caber no celular", () => {
+  for (const e of [SALAO, COMIDA, LOJA, SERVICOS]) {
+    for (const p of passosDoTour(e)) {
+      assert.ok(p.titulo.length <= 32, p.titulo);
+      assert.ok(p.texto.length <= 200, `${p.id}: ${p.texto.length}`);
+      assert.ok(!p.dica || p.dica.length <= 160, `${p.id} dica: ${p.dica?.length}`);
+    }
+  }
+});
+
+test("o salão fala com 'clientes' no feminino", () => {
+  const clientes = passosDoTour(SALAO).find((p) => p.id === "clientes");
+  assert.match(clientes.texto, /suas clientes/);
+  const naLoja = passosDoTour(LOJA).find((p) => p.id === "clientes");
+  assert.match(naLoja.texto, /seus clientes/);
+});
+
+test("abre sozinho só uma vez, depois de escolher o tipo, e nunca para a administradora", () => {
+  assert.equal(deveAbrirSozinho({ ehAdmin: false, precisaEscolherTipo: false, jaViu: false }), true);
+  assert.equal(deveAbrirSozinho({ ehAdmin: false, precisaEscolherTipo: false, jaViu: true }), false);
+  assert.equal(deveAbrirSozinho({ ehAdmin: false, precisaEscolherTipo: true, jaViu: false }), false);
+  assert.equal(deveAbrirSozinho({ ehAdmin: true, precisaEscolherTipo: false, jaViu: false }), false);
+});
+
+test("guardado por empresa", () => {
+  assert.notEqual(chaveTourVisto(1), chaveTourVisto(2));
+});
+
+test("progresso: passo X de Y e barra cheia no último", () => {
+  assert.deepEqual(progresso(0, 10), { porcento: 10, texto: "Passo 1 de 10" });
+  assert.deepEqual(progresso(9, 10), { porcento: 100, texto: "Passo 10 de 10" });
+  assert.deepEqual(progresso(99, 10), { porcento: 100, texto: "Passo 10 de 10" });
+});
+
+test("no celular cada passo diz o nome do item no menu (menos o último)", () => {
+  for (const p of passosDoTour(SALAO)) {
+    if (p.id === "fim") assert.equal(rotuloNoMenu(p), null);
+    else assert.ok(rotuloNoMenu(p), p.id);
+  }
+});

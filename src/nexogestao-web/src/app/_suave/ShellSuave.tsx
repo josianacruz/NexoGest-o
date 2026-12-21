@@ -12,6 +12,7 @@ import { encerrarSessao } from "../../lib/auth";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
+import { BotaoTutorial, TourProvider, useTour } from "./TourGuiado";
 
 interface Item {
   chave: string | null; // módulo exigido (null = sempre aparece)
@@ -65,6 +66,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
 function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => void }) {
   const pathname = usePathname();
   const { empresa, avisos, ehAdmin } = useEmpresa();
+  const { destaque } = useTour();
   const modulos = empresa?.modulos ?? [];
 
   return (
@@ -82,14 +84,15 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
             <ul className="space-y-1">
               {itens.map((i) => {
                 const ativo = pathname === i.href;
+                const emDestaque = destaque === i.href; // passo atual do tutorial
                 return (
-                  <li key={i.href}>
+                  <li key={i.href} ref={emDestaque ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
                     <Link
                       href={i.href}
                       onClick={aoNavegar}
                       title={recolhido ? i.rotulo : undefined}
                       aria-current={ativo ? "page" : undefined}
-                      className={`${ativo ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} relative ${recolhido ? "justify-center px-0" : ""}`}
+                      className={`${ativo ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} relative ${recolhido ? "justify-center px-0" : ""} ${emDestaque ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-white dark:ring-violet-300 dark:ring-offset-slate-800" : ""}`}
                     >
                       <span aria-hidden="true" className="text-lg leading-none">
                         {i.icone}
@@ -276,6 +279,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
               </>
             )}
           </div>
+          <BotaoTutorial />
           <ThemeToggle suave />
           <button type="button" onClick={sair} className={`${SUAVE.botaoSecundario} !px-4 !py-2 min-h-11`}>
             Sair
@@ -308,7 +312,9 @@ function Estrutura({ children }: { children: React.ReactNode }) {
 export default function ShellSuave({ children }: { children: React.ReactNode }) {
   return (
     <EmpresaProvider>
-      <Estrutura>{children}</Estrutura>
+      <TourProvider>
+        <Estrutura>{children}</Estrutura>
+      </TourProvider>
     </EmpresaProvider>
   );
 }
