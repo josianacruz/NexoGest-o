@@ -53,6 +53,18 @@ public class InteressePublicoController : ControllerBase
         var empresa = await Context.Empresas.FirstOrDefaultAsync(e => e.Id == produto.EmpresaId);
         var disponivel = produto.Ativo && produto.LinkStoryAtivo && await Combos.EstoqueParaVenderAsync(Context, produto) > 0 && await InteressesLigadoAsync(produto.EmpresaId);
 
+        // Combo: o que vem dentro ("Saquinho + 2 Jesus + Folha"), para a cliente saber o que está levando.
+        string? itensDoCombo = null;
+        if (produto.EhCombo)
+        {
+            var itens = await Context.ItensCombo.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.ComboId == produto.Id && i.EmpresaId == produto.EmpresaId)
+                .OrderBy(i => i.Id)
+                .Select(i => new { i.Produto.Nome, i.Quantidade })
+                .ToListAsync();
+            itensDoCombo = itens.Count == 0 ? null : string.Join(" + ", itens.Select(i => i.Quantidade > 1 ? $"{i.Quantidade} {i.Nome}" : i.Nome));
+        }
+
         return Ok(new
         {
             disponivel,
@@ -61,6 +73,10 @@ public class InteressePublicoController : ControllerBase
             produtoNome = produto.Nome,
             preco = produto.Preco,
             fotoUrl = produto.FotoUrl,
+            // Preço por quantidade ("2 por R$ 25") e o WhatsApp da loja, para o botão "Quero" abrir a conversa.
+            faixasPreco = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson),
+            itensDoCombo,
+            whatsApp = disponivel ? empresa?.WhatsApp : null,
         });
     }
 

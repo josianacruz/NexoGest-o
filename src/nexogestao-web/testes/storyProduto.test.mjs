@@ -140,3 +140,9 @@ test("arte com preço por quantidade: todos ou só o escolhido", async () => {
   assert.match(mensagemDoProduto("Kit Jesus", 15, "https://x/i/1", precosDaArte(15, faixas, "todos")), /Kit Jesus 1 por .* · 2 por /);
   assert.match(mensagemDoProduto("Kit Jesus", 15, "https://x/i/1"), /Kit Jesus por R\$/);
 });
+
+test("página do link: mensagem do WhatsApp com o produto e os preços em reais", async () => {
+  const { mensagemDeInteresse } = await import("../src/lib/storyProduto.ts");
+  assert.match(mensagemDeInteresse(" Kit Jesus ", 15), /^Oi! Vi no seu Story e quero o Kit Jesus \(R\$\s15,00\)\. Ainda tem\?$/);
+  assert.match(mensagemDeInteresse("Kit Jesus", 15, [{ quantidade: 2, preco: 25 }]), /1 por R\$\s15,00 · 2 por R\$\s25,00/);
+});

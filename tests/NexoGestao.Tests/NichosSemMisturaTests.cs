@@ -185,6 +185,35 @@ public class NichosSemMisturaTests
         Assert.Single(await db.Interesses.IgnoreQueryFilters().ToListAsync());
     }
 
+    [Fact]
+    public async Task Link_de_interesse_traz_preco_por_quantidade_itens_do_combo_e_WhatsApp_da_loja()
+    {
+        var db = await ProdutoComLink("Loja");
+        var empresa = await db.Empresas.IgnoreQueryFilters().FirstAsync(e => e.Id == 1);
+        empresa.WhatsApp = "5516999990000";
+        var jesus = new Produto { EmpresaId = 1, Nome = "Jesus", Preco = 10, Estoque = 5, Ativo = true };
+        var saquinho = new Produto { EmpresaId = 1, Nome = "Saquinho", Preco = 2, Estoque = 5, Ativo = true };
+        db.Produtos.AddRange(jesus, saquinho);
+        await db.SaveChangesAsync();
+        var combo = new Produto
+        {
+            EmpresaId = 1, Nome = "Kit Jesus", Preco = 15, Ativo = true, EhCombo = true, LinkStoryToken = "kit1", LinkStoryAtivo = true,
+            FaixasPrecoJson = "[{\"quantidade\":2,\"preco\":25}]",
+        };
+        db.Produtos.Add(combo);
+        await db.SaveChangesAsync();
+        db.ItensCombo.Add(new ItemCombo { EmpresaId = 1, ComboId = combo.Id, ProdutoId = jesus.Id, Quantidade = 2 });
+        db.ItensCombo.Add(new ItemCombo { EmpresaId = 1, ComboId = combo.Id, ProdutoId = saquinho.Id, Quantidade = 1 });
+        await db.SaveChangesAsync();
+
+        var r = Assert.IsType<OkObjectResult>(await new InteressePublicoController(db).Obter("kit1"));
+        var json = JsonSerializer.Serialize(r.Value);
+        Assert.Contains("\"disponivel\":true", json);
+        Assert.Contains("\"itensDoCombo\":\"2 Jesus + Saquinho\"", json);
+        Assert.Contains("\"Quantidade\":2", json);
+        Assert.Contains("5516999990000", json);
+    }
+
     // ---------- "Na geladeira" (cardápio público do salão) ----------
 
     private static CardapioPublicoController Cardapio(AppDbContext db) => new(db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
