@@ -32,6 +32,7 @@ interface Produto {
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null; // preço por quantidade ("2 por R$ 25")
+  mostrarItensCombo?: boolean; // a dona pode esconder o que vem dentro do combo
 }
 
 type Formato = "quadrado" | "story";
@@ -99,7 +100,7 @@ export default function CriarPromocaoPage() {
     setPrecoPor(precoTexto(p.preco));
     if (p.ehCombo && p.itensCombo?.length) {
       // Combo: a descrição diz o que vem dentro, e o "de" mostra quanto sairia comprando separado.
-      setDescricao(resumoDoCombo(p.itensCombo, new Map(produtos.map((x) => [x.id, x.nome]))));
+      setDescricao(p.mostrarItensCombo === false ? "" : resumoDoCombo(p.itensCombo, new Map(produtos.map((x) => [x.id, x.nome]))));
       const separado = precoSeparado(p.itensCombo, new Map(produtos.map((x) => [x.id, x.preco])));
       setPrecoDe(separado > p.preco ? precoTexto(separado) : "");
     } else {

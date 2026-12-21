@@ -263,6 +263,22 @@ public class CombosTests
 
         Assert.IsType<BadRequestObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0, FaixasPreco: new() { new(1, 10m) })));
     }
+
+    [Fact]
+    public async Task Mostrar_itens_do_combo_comeca_ligado_e_a_dona_pode_desligar()
+    {
+        var l = await Lojinha();
+        var id = await CriarCombo(l, "Kit Jesus", 15m, new(l.Saquinho, 1), new(l.Jesus, 1));
+        Assert.True((await NaLista(l.Db, id)).GetProperty("MostrarItensCombo").GetBoolean());
+
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0, MostrarItensCombo: false)));
+        Assert.False((await NaLista(l.Db, id)).GetProperty("MostrarItensCombo").GetBoolean());
+
+        // Tela que não manda o campo (foto do Story) não muda a escolha.
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0)));
+        Assert.False((await NaLista(l.Db, id)).GetProperty("MostrarItensCombo").GetBoolean());
+    }
+
     [Fact]
     public async Task Resumo_do_caixa_mostra_o_desconto_dado()
     {

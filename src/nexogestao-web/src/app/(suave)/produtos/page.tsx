@@ -19,7 +19,7 @@ import LeitorDeCodigo from "../../_components/LeitorDeCodigo";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import StoryDoProduto from "../../_suave/StoryDoProduto";
 import { linkDoProduto } from "../../../lib/storyProduto";
-import { acharPorCodigo, erroDoCodigo, normalizarCodigo } from "../../../lib/codigoBarras";
+import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
 import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
@@ -38,6 +38,7 @@ interface Produto {
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
+  mostrarItensCombo?: boolean;
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -56,8 +57,8 @@ async function mensagemDeErro(res: Response, padrao: string) {
 const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
-type ComboForm = { ligado: boolean; itens: ItemDoCombo[] };
-const comboVazio: ComboForm = { ligado: false, itens: [] };
+type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
+const comboVazio: ComboForm = { ligado: false, itens: [], mostrarItens: true };
 // Preço por quantidade no formulário ("2" por "25"), em texto para o campo poder ficar vazio enquanto digita.
 type FaixaForm = { quantidade: string; preco: string };
 type Rascunho = { form: typeof formVazio; atrib: AtributosForm; combo?: ComboForm; faixas?: FaixaForm[] };
@@ -199,7 +200,7 @@ export default function ProdutosPage() {
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
-    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
+    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
     setFotoMidiaId(null);
     setModalAberto("editar");
   }
@@ -217,6 +218,11 @@ export default function ProdutosPage() {
     else setCodigoNovo(codigo);
   }
 
+  // Código lido ou digitado que já é de outro produto: avisa na hora e não deixa salvar (a API também barra).
+  const donoDoCodigo = modalAberto
+    ? produtoComMesmoCodigo(produtos, form.codigoBarras, modalAberto === "editar" ? produtoEditando?.id : null)
+    : undefined;
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (salvando || !empresaId) return;
@@ -225,6 +231,10 @@ export default function ProdutosPage() {
     const codigoDigitado = normalizarCodigo(form.codigoBarras);
     if (codigoDigitado && erroDoCodigo(codigoDigitado)) {
       setErro(erroDoCodigo(codigoDigitado));
+      return;
+    }
+    if (donoDoCodigo) {
+      setErro(`Esse código já está no produto "${donoDoCodigo.nome}". Use outro código ou abra esse produto.`);
       return;
     }
 
@@ -260,6 +270,7 @@ export default function ProdutosPage() {
           // Combo: o custo é a soma dos itens (a API calcula do mesmo jeito).
           custo: combo.ligado ? custoCombo : Number(form.custo),
           faixasPreco: faixasApi,
+          mostrarItensCombo: combo.ligado ? combo.mostrarItens !== false : undefined,
           // Combo não tem estoque próprio: quem baixa são os produtos de dentro.
           estoque: combo.ligado ? 0 : Number(form.estoque),
           estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
@@ -547,6 +558,7 @@ export default function ProdutosPage() {
                   checked={combo.ligado}
                   onChange={(e) =>
                     setCombo((c) => ({
+                      ...c,
                       ligado: e.target.checked,
                       itens: e.target.checked && c.itens.length === 0 ? [{ produtoId: 0, quantidade: 1 }] : c.itens,
                     }))
@@ -578,12 +590,19 @@ export default function ProdutosPage() {
                       >
                         <option value="">Escolha o produto</option>
                         {produtos
-                          .filter((o) => !o.ehCombo && o.id !== produtoEditando?.id)
-                          .map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.nome} (estoque {o.estoque})
-                            </option>
-                          ))}
+                          .filter((o) => o.id !== produtoEditando?.id)
+                          .map((o) =>
+                            // Combo não entra dentro de outro combo: aparece apagado, para a dona entender por que não dá.
+                            o.ehCombo ? (
+                              <option key={o.id} value={o.id} disabled>
+                                {o.nome} (é combo, desmarque o combo nele para usar aqui)
+                              </option>
+                            ) : (
+                              <option key={o.id} value={o.id}>
+                                {o.nome} (estoque {o.estoque})
+                              </option>
+                            )
+                          )}
                       </select>
                       <input
                         type="number"
@@ -606,6 +625,21 @@ export default function ProdutosPage() {
                       </button>
                     </div>
                   ))}
+                  {produtos.some((o) => o.ehCombo && o.id !== produtoEditando?.id) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Produto marcado como combo não entra em outro combo. Para usar ele aqui, abra o produto, desmarque &quot;É um combo&quot; e
+                      ponha o estoque dele.
+                    </p>
+                  )}
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={combo.mostrarItens !== false}
+                      onChange={(e) => setCombo((c) => ({ ...c, mostrarItens: e.target.checked }))}
+                      className="h-5 w-5"
+                    />
+                    Mostrar o que vem dentro (na venda e no Story)
+                  </label>
                   <button
                     type="button"
                     onClick={() => setCombo((c) => ({ ...c, itens: [...c.itens, { produtoId: 0, quantidade: 1 }] }))}
@@ -649,6 +683,16 @@ export default function ProdutosPage() {
                   📷
                 </button>
               </div>
+              {donoDoCodigo && (
+                <div role="alert" className="flex flex-wrap items-center gap-x-2 rounded-2xl bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-400/20 dark:text-amber-100">
+                  <span className="flex-1">
+                    Esse código já está no produto <strong>{donoDoCodigo.nome}</strong>.
+                  </span>
+                  <button type="button" onClick={() => abrirEdicao(donoDoCodigo)} className="font-semibold underline">
+                    Abrir esse produto
+                  </button>
+                </div>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>
@@ -804,7 +848,7 @@ export default function ProdutosPage() {
               <button type="button" onClick={fecharModal} className="h-10 px-3 text-sm rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
                 Cancelar
               </button>
-              <button type="submit" disabled={salvando} className={botaoPrimario}>
+              <button type="submit" disabled={salvando || !!donoDoCodigo} className={botaoPrimario}>
                 {salvando ? "Salvando..." : "Salvar produto"}
               </button>
             </div>
@@ -818,7 +862,7 @@ export default function ProdutosPage() {
             nome={storyProduto.nome}
             preco={storyProduto.preco}
             faixas={storyProduto.faixasPreco ?? []}
-            detalhe={storyProduto.ehCombo ? resumoDoCombo(storyProduto.itensCombo) : undefined}
+            detalhe={storyProduto.ehCombo && storyProduto.mostrarItensCombo !== false ? resumoDoCombo(storyProduto.itensCombo) : undefined}
             foto={storyFoto}
             link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
             preparandoLink={storyPreparandoLink}

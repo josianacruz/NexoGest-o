@@ -13,6 +13,8 @@ export interface ProdutoComCombo {
   preco: number;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
+  // A dona pode esconder o que vem dentro do combo (na venda e no Story).
+  mostrarItensCombo?: boolean;
 }
 
 /** "Saquinho + 2 Jesus + Folha": o que vai dentro do combo, para a venda e para a arte. */
@@ -31,7 +33,7 @@ export function resumoDoCombo(itens: ItemDoCombo[] | null | undefined, nomes?: M
 export function rotuloParaVenda(p: ProdutoComCombo): string {
   const preco = `R$ ${p.preco.toFixed(2).replace(".", ",")}`;
   if (!p.ehCombo) return `${p.nome} — ${preco}`;
-  const dentro = resumoDoCombo(p.itensCombo);
+  const dentro = p.mostrarItensCombo === false ? "" : resumoDoCombo(p.itensCombo);
   return `🎁 ${p.nome}${dentro ? ` (${dentro})` : ""} — ${preco}`;
 }
 
