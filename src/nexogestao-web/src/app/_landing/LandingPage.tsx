@@ -117,7 +117,7 @@ export default function LandingPage() {
           <div className="mx-auto mb-8 max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Contrate só o que o seu negócio precisa</h2>
             <p className="mt-3 text-lg text-slate-600 dark:text-slate-300">
-              Cada função tem o seu valor, e você paga só pelo que usar. Veja abaixo as funções de cada tipo de negócio. Precisa de outra depois? É só pedir que a gente ativa.
+              Nem tudo vem junto. Cada função tem o seu valor, e você escolhe quais quer contratar. Veja abaixo as funções de cada tipo de negócio. Quer outra depois? É só pedir.
             </p>
           </div>
           <SeletorDeNicho />
