@@ -8,6 +8,7 @@ import { definirEmpresaAtiva } from "../../lib/empresaAtiva";
 import { TIPOS_DE_NEGOCIO } from "../../lib/tiposDeNegocio";
 import { perfilDoParametro } from "../../lib/landing";
 import { salvarSessao } from "../../lib/auth";
+import { telefoneDoCadastro } from "../../lib/telefone";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
@@ -56,6 +57,7 @@ function FormularioDeCadastro({ tipoInicial }: { tipoInicial: number | null }) {
   const [nomeNegocio, setNomeNegocio] = useState("");
   const [tipo, setTipo] = useState<number | null>(tipoInicial);
   const [email, setEmail] = useState("");
+  const [telefone, setTelefone] = useState("");
   const [senha, setSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -69,6 +71,10 @@ function FormularioDeCadastro({ tipoInicial }: { tipoInicial: number | null }) {
       setErro("Escolha o tipo do seu negócio.");
       return;
     }
+    if (!telefoneDoCadastro(telefone)) {
+      setErro("Informe seu telefone com DDD (ex.: 16 99999-9999).");
+      return;
+    }
     setErro(null);
     setCarregando(true);
     try {
@@ -77,7 +83,7 @@ function FormularioDeCadastro({ tipoInicial }: { tipoInicial: number | null }) {
       const resRegistro = await apiFetch(`${API_URL}/api/auth/registrar`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailLimpo, senha }),
+        body: JSON.stringify({ email: emailLimpo, senha, telefone: telefone.trim() }),
       });
       if (!resRegistro.ok) {
         const corpo: unknown = await resRegistro.json().catch(() => null);
@@ -184,6 +190,23 @@ function FormularioDeCadastro({ tipoInicial }: { tipoInicial: number | null }) {
                 spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value.toLowerCase())}
+                required
+                className={SUAVE.campo}
+              />
+            </div>
+            <div>
+              <label htmlFor="telefone" className={SUAVE.rotulo}>
+                Telefone (WhatsApp) com DDD
+              </label>
+              <input
+                id="telefone"
+                name="telefone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="(16) 99999-9999"
+                value={telefone}
+                onChange={(e) => setTelefone(e.target.value)}
                 required
                 className={SUAVE.campo}
               />

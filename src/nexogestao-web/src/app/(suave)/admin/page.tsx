@@ -8,6 +8,7 @@ import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE } from "../../_suave/tokens";
 import { esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { mostrarTelefone } from "../../../lib/telefone";
 
 interface EmpresaAdmin {
   id: number;
@@ -18,6 +19,7 @@ interface EmpresaAdmin {
   perfil: "Salao" | "Loja" | "Alimentacao" | "ServicosGerais" | "Completo" | "Personalizado";
   modulos: string[];
   donos: string[];
+  telefones?: string[];
 }
 
 interface UsoEmpresa {
@@ -199,6 +201,11 @@ export default function AdminPage() {
               <div className="min-w-0">
                 <p className="break-words font-semibold">{separarNomeEslogan(e.nome).nome}</p>
                 <p className={`truncate text-xs ${SUAVE.textoFraco}`}>{e.donos.length ? e.donos.join(", ") : "sem Dono cadastrado"}</p>
+                {(e.telefones ?? []).map((t) => (
+                  <a key={t} href={`https://wa.me/${t}`} target="_blank" rel="noopener noreferrer" className="block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300">
+                    📞 {mostrarTelefone(t)}
+                  </a>
+                ))}
               </div>
               <span className={`${SUAVE.selo} shrink-0 ${e.perfil === "Personalizado" ? SUAVE.seloAviso : SUAVE.seloInfo}`}>{NOME_PERFIL[e.perfil]}</span>
             </div>
