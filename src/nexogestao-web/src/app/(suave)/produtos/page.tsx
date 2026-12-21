@@ -81,6 +81,8 @@ export default function ProdutosPage() {
   // Câmera: "cadastro" lê e abre o produto (ou o cadastro rápido); "campo" só preenche o código no formulário.
   const [camera, setCamera] = useState<"cadastro" | "campo" | null>(null);
   const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
+  // Foto escolhida na faixa de recentes: fica só marcada lá (sem repetir a miniatura em cima).
+  const [fotoMidiaId, setFotoMidiaId] = useState<number | null>(null);
 
   const router = useRouter();
 
@@ -147,6 +149,7 @@ export default function ProdutosPage() {
     const r = restaurar(lerRascunho<{ form: typeof formVazio; atrib: AtributosForm }>("produto-novo"));
     setForm(r?.form ?? formVazio);
     setAtrib(r?.atrib ?? atributosVazios());
+    setFotoMidiaId(null);
     setModalAberto("novo");
   }
 
@@ -175,6 +178,7 @@ export default function ProdutosPage() {
       codigoBarras: p.codigoBarras ?? "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
+    setFotoMidiaId(null);
     setModalAberto("editar");
   }
 
@@ -525,19 +529,45 @@ export default function ProdutosPage() {
             </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>
-              {form.fotoUrl && (
+              {/* Foto que o produto já tinha (não está marcada na faixa de recentes): aparece uma vez aqui. */}
+              {form.fotoUrl && fotoMidiaId === null && (
                 <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={form.fotoUrl} alt="" className="h-16 w-16 rounded-2xl border border-slate-200 object-cover dark:border-slate-700" />
                   <button type="button" onClick={() => setForm((f) => ({ ...f, fotoUrl: "" }))} className={botaoTexto}>
-                    Tirar foto
+                    Remover foto
+                  </button>
+                </div>
+              )}
+              {form.fotoUrl && fotoMidiaId !== null && (
+                <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                  <span>Foto escolhida: a marcada abaixo.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm((f) => ({ ...f, fotoUrl: "" }));
+                      setFotoMidiaId(null);
+                    }}
+                    className={botaoTexto}
+                  >
+                    Remover foto
                   </button>
                 </div>
               )}
               <BibliotecaRapida
+                selecionadaId={form.fotoUrl ? fotoMidiaId : null}
                 aoEscolher={async (m, d) => {
+                  // Tocar de novo na foto marcada desmarca.
+                  if (m.id === fotoMidiaId && form.fotoUrl) {
+                    setForm((f) => ({ ...f, fotoUrl: "" }));
+                    setFotoMidiaId(null);
+                    return;
+                  }
                   const url = await fotoDaMidia(m, d);
-                  if (url) setForm((f) => ({ ...f, fotoUrl: url }));
+                  if (url) {
+                    setForm((f) => ({ ...f, fotoUrl: url }));
+                    setFotoMidiaId(m.id);
+                  }
                 }}
               />
             </div>
@@ -551,7 +581,7 @@ export default function ProdutosPage() {
             </div>
             <CamposDoNicho nicho={nicho} valor={atrib} aoMudar={setAtrib} />
             <div className="flex gap-3">
-              <div className="flex flex-col gap-1 flex-1">
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Preço</label>
                 <input
                   type="number"
@@ -562,7 +592,7 @@ export default function ProdutosPage() {
                   className={inputStyle}
                 />
               </div>
-              <div className="flex flex-col gap-1 flex-1">
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Custo</label>
                 <input
                   type="number"
@@ -575,7 +605,7 @@ export default function ProdutosPage() {
               </div>
             </div>
             <div className="flex gap-3">
-              <div className="flex flex-col gap-1 flex-1">
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Estoque</label>
                 <input
                   type="number"
@@ -585,7 +615,7 @@ export default function ProdutosPage() {
                   className={inputStyle}
                 />
               </div>
-              <div className="flex flex-col gap-1 flex-1">
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Estoque mín.</label>
                 <input
                   type="number"

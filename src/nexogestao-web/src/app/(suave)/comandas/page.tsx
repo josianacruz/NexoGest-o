@@ -16,7 +16,7 @@ import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
-import { acharPorCodigo } from "../../../lib/codigoBarras";
+import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 
 interface Produto {
   id: number;
@@ -199,14 +199,26 @@ export default function ComandasPage() {
     }
   }
 
-  // Leitura do código (câmera, leitor USB ou digitado): a API já soma na mesma linha quando o produto repete.
-  async function lerCodigo(codigo: string): Promise<AvisoDaLeitura> {
-    const produto = acharPorCodigo(produtos, codigo);
-    if (!produto) {
-      campoCodigo.current?.fecharCamera();
-      setCodigoNovo(codigo);
-      return { texto: `Código ${codigo} ainda não está cadastrado.`, tipo: "erro" };
+  // Leitura do código (câmera, leitor USB ou digitado, que também aceita o nome): a API soma na mesma linha quando repete.
+  async function lerCodigo(codigo: string, digitado?: string): Promise<AvisoDaLeitura> {
+    const busca: ResultadoDaBusca<Produto> =
+      digitado === undefined
+        ? (() => {
+            const p = acharPorCodigo(produtos, codigo);
+            return p ? { tipo: "produto", produto: p, porNome: false } : { tipo: "codigoNovo", codigo };
+          })()
+        : buscarPorCodigoOuNome(produtos, digitado);
+    if (busca.tipo === "varios") {
+      const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
     }
+    if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
+    if (busca.tipo === "codigoNovo") {
+      campoCodigo.current?.fecharCamera();
+      setCodigoNovo(busca.codigo);
+      return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
+    }
+    const produto = busca.produto;
     const ok = await lancarNaComanda(produto.id, 1);
     return ok
       ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
@@ -596,7 +608,7 @@ export default function ComandasPage() {
             )}
 
             <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
-              <label className={labelStyle}>Código de barras</label>
+              <label className={labelStyle}>Código de barras ou nome</label>
               <CampoCodigoBarras ref={campoCodigo} aoLer={lerCodigo} cameraContinua tituloDaCamera="Passe os produtos da comanda" />
             </div>
 

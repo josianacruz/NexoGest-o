@@ -89,3 +89,30 @@ test("monta o nome da sugestão sem repetir marca e tamanho", () => {
   assert.equal(nomeDaSugestao({ status: 1, product: {} }), null);
   assert.equal(nomeDaSugestao(null), null);
 });
+
+test("nome digitado no campo do código acha o produto pelo nome, e não vira código novo", async () => {
+  const { buscarPorCodigoOuNome, pareceCodigo } = await import("../src/lib/codigoBarras.ts");
+  const produtos = [
+    { id: 1, nome: "Jesus", preco: 15 },
+    { id: 2, nome: "Coca-Cola 2 L", preco: 12, codigoBarras: "7894900011517" },
+    { id: 3, nome: "Coca-Cola Lata", preco: 6 },
+    { id: 4, nome: "Pão de Queijo", preco: 4 },
+  ];
+  const r = buscarPorCodigoOuNome(produtos, "Jesus");
+  assert.equal(r.tipo, "produto");
+  assert.equal(r.produto.id, 1);
+  assert.equal(buscarPorCodigoOuNome(produtos, "jesus ").produto.id, 1);
+  assert.equal(buscarPorCodigoOuNome(produtos, "pao de qu").produto.id, 4); // sem acento e pelo começo
+  assert.equal(buscarPorCodigoOuNome(produtos, " 7894900011517 ").produto.id, 2);
+  const varios = buscarPorCodigoOuNome(produtos, "coca");
+  assert.equal(varios.tipo, "varios");
+  assert.deepEqual(varios.produtos.map((p) => p.id), [2, 3]);
+  // Só código desconhecido oferece cadastro; nome desconhecido não.
+  assert.deepEqual(buscarPorCodigoOuNome(produtos, "7891000100103"), { tipo: "codigoNovo", codigo: "7891000100103" });
+  assert.deepEqual(buscarPorCodigoOuNome(produtos, "Maria"), { tipo: "nada" });
+  assert.deepEqual(buscarPorCodigoOuNome(produtos, "Bolo de Fubá"), { tipo: "nada" });
+  assert.deepEqual(buscarPorCodigoOuNome(produtos, ""), { tipo: "nada" });
+  assert.equal(pareceCodigo("LOJA-01"), true);
+  assert.equal(pareceCodigo("JESUS"), false);
+  assert.equal(pareceCodigo("12"), false);
+});
