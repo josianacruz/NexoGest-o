@@ -263,4 +263,19 @@ public class CombosTests
 
         Assert.IsType<BadRequestObjectResult>(await Produtos(l.Db).Atualizar(1, id, new AtualizarProdutoRequest("Kit Jesus", null, 15m, 0m, 0, 0, FaixasPreco: new() { new(1, 10m) })));
     }
+    [Fact]
+    public async Task Resumo_do_caixa_mostra_o_desconto_dado()
+    {
+        var l = await Lojinha();
+        var caixa = new Caixa { EmpresaId = 1, ValorAbertura = 0 };
+        l.Db.Caixas.Add(caixa);
+        await l.Db.SaveChangesAsync();
+        l.Db.Vendas.Add(new Venda { EmpresaId = 1, FormaPagamento = "PIX", Total = 25m, Desconto = 5m, CaixaId = caixa.Id });
+        l.Db.Vendas.Add(new Venda { EmpresaId = 1, FormaPagamento = "PIX", Total = 12.5m, Desconto = 2.5m, CaixaId = caixa.Id });
+        await l.Db.SaveChangesAsync();
+
+        var resumo = await NexoGestao.Api.Caixas.CaixaUtil.ResumoAsync(l.Db, caixa);
+        Assert.Equal(37.5m, resumo.TotalVendas);
+        Assert.Equal(7.5m, resumo.Descontos);
+    }
 }

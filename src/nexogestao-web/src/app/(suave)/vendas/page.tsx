@@ -17,6 +17,7 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
+import { conferirPrecoCombinado, descontoEmReais, lerValor } from "../../../lib/desconto";
 import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 
 interface Produto {
@@ -51,6 +52,7 @@ interface ItemVenda {
 interface Venda {
   id: number;
   total: number;
+  desconto?: number | null;
   formaPagamento: string;
   valorRecebido?: number | null;
   troco?: number | null;
@@ -107,6 +109,11 @@ function VendasConteudo() {
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [clienteSelecionado, setClienteSelecionado] = useState("");
   const [valorRecebido, setValorRecebido] = useState("");
+  // Desconto na hora: preço combinado por produto (texto do campo) e desconto no total da venda.
+  const [precosCombinados, setPrecosCombinados] = useState<Record<number, string>>({});
+  const [editandoPreco, setEditandoPreco] = useState<number | null>(null);
+  const [desconto, setDesconto] = useState("");
+  const [tipoDesconto, setTipoDesconto] = useState<"R$" | "%">("R$");
   const [parcelas, setParcelas] = useState("1");
   const [dataVencimento, setDataVencimento] = useState("");
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
@@ -278,12 +285,21 @@ function VendasConteudo() {
   }
 
   // Subtotal com o preço por quantidade ("2 por R$ 25"), igual ao que a API cobra.
-  const subtotalDoItem = (item: ItemCarrinho) =>
+  const subtotalNormal = (item: ItemCarrinho) =>
     totalComFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco, item.quantidade);
-  const totalCarrinho = carrinho.reduce(
-    (soma, item) => soma + subtotalDoItem(item),
-    0
-  );
+  // Preço combinado com o cliente para esse produto, quando é válido (só pode baixar o preço).
+  const precoCombinado = (item: ItemCarrinho) => {
+    const valor = lerValor(precosCombinados[item.produtoId]);
+    return conferirPrecoCombinado(valor, subtotalNormal(item), item.quantidade).valido ? valor : null;
+  };
+  const subtotalDoItem = (item: ItemCarrinho) => {
+    const combinado = precoCombinado(item);
+    return combinado !== null ? Math.round(combinado * item.quantidade * 100) / 100 : subtotalNormal(item);
+  };
+  const subtotalCarrinho = carrinho.reduce((soma, item) => soma + subtotalDoItem(item), 0);
+  const descontoGeral = descontoEmReais(subtotalCarrinho, lerValor(desconto), tipoDesconto);
+  const descontoTotal = Math.round((carrinho.reduce((s, i) => s + subtotalNormal(i), 0) - subtotalCarrinho + descontoGeral) * 100) / 100;
+  const totalCarrinho = Math.round((subtotalCarrinho - descontoGeral) * 100) / 100;
 
   const valorPago = Number(valorRecebido || "0");
 
@@ -352,7 +368,9 @@ function VendasConteudo() {
             itens: carrinho.map((i) => ({
               produtoId: i.produtoId,
               quantidade: i.quantidade,
+              precoUnitario: precoCombinado(i),
             })),
+            desconto: descontoGeral > 0 ? descontoGeral : null,
           };
 
       const res = await fetch(url, {
@@ -384,6 +402,9 @@ function VendasConteudo() {
 
       setCarrinho([]);
       setValorRecebido("");
+      setPrecosCombinados({});
+      setEditandoPreco(null);
+      setDesconto("");
       setParcelas("1");
       setClienteSelecionado("");
       setDataVencimento("");
@@ -615,7 +636,40 @@ function VendasConteudo() {
                         )}
                       </td>
                       <td className="py-2 px-3">
-                        {textoDasFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco)}
+                        <span className={precoCombinado(item) !== null ? "text-slate-500 line-through" : ""}>
+                          {textoDasFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco)}
+                        </span>
+                        {!interesseId && editandoPreco !== item.produtoId && (
+                          <button
+                            type="button"
+                            onClick={() => setEditandoPreco(item.produtoId)}
+                            className="ml-2 text-xs font-semibold text-violet-700 underline dark:text-violet-300"
+                          >
+                            {precoCombinado(item) !== null ? `R$ ${precoCombinado(item)!.toFixed(2)} cada` : "Dar desconto"}
+                          </button>
+                        )}
+                        {editandoPreco === item.produtoId && (
+                          <div className="mt-1 flex items-center gap-1">
+                            <span className="text-xs">R$</span>
+                            <input
+                              autoFocus
+                              inputMode="decimal"
+                              aria-label={`Preço combinado de ${item.nome}, por unidade`}
+                              placeholder="cada"
+                              value={precosCombinados[item.produtoId] ?? ""}
+                              onChange={(e) => setPrecosCombinados((m) => ({ ...m, [item.produtoId]: e.target.value }))}
+                              onKeyDown={(e) => e.key === "Enter" && setEditandoPreco(null)}
+                              className={`${inputStyle} !h-9 w-24`}
+                            />
+                            <button type="button" onClick={() => setEditandoPreco(null)} className="text-xs font-semibold underline">
+                              ok
+                            </button>
+                          </div>
+                        )}
+                        {editandoPreco === item.produtoId &&
+                          conferirPrecoCombinado(lerValor(precosCombinados[item.produtoId]), subtotalNormal(item), item.quantidade).erro && (
+                            <div className="mt-1 text-xs text-red-600">O preço combinado não pode ser maior que o normal.</div>
+                          )}
                       </td>
                       <td className="py-2 px-3 font-medium">R$ {subtotalDoItem(item).toFixed(2)}</td>
                       <td className="py-2 px-3 text-right">
@@ -637,6 +691,38 @@ function VendasConteudo() {
               <button type="button" onClick={() => setCarrinho([])} className="text-xs font-medium text-red-600 hover:underline">
                 Limpar carrinho
               </button>
+            </div>
+          )}
+
+          {!interesseId && carrinho.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="venda-desconto">Desconto no total (opcional)</label>
+                <div className="flex gap-2">
+                  <input
+                    id="venda-desconto"
+                    inputMode="decimal"
+                    placeholder={tipoDesconto === "%" ? "Ex.: 10" : "Ex.: 5,00"}
+                    value={desconto}
+                    onChange={(e) => setDesconto(e.target.value)}
+                    className={`${inputStyle} w-28`}
+                  />
+                  {(["R$", "%"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={tipoDesconto === t}
+                      onClick={() => setTipoDesconto(t)}
+                      className={tipoDesconto === t ? botaoPrimario : botaoSecundario}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {descontoTotal > 0 && (
+                <span className="pb-2 text-sm text-emerald-700 dark:text-emerald-300">Desconto: − R$ {descontoTotal.toFixed(2)}</span>
+              )}
             </div>
           )}
 
@@ -1039,6 +1125,9 @@ function VendasConteudo() {
               </table>
             </div>
 
+            {(vendaDetalhe.desconto ?? 0) > 0 && (
+              <p className="text-emerald-700 dark:text-emerald-300 font-medium">Desconto dado: R$ {vendaDetalhe.desconto!.toFixed(2)}</p>
+            )}
             {vendaDetalhe.troco != null && vendaDetalhe.troco > 0 && (
               <p className="text-green-600 font-medium">Troco: R$ {vendaDetalhe.troco.toFixed(2)}</p>
             )}
