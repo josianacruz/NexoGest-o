@@ -213,9 +213,9 @@ export function TelaAgendamentoPublico() {
           </div>
         ))}
       </div>
-      <button type="button" className="rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-semibold text-white">
+      <div className="rounded-xl bg-violet-200 px-3 py-2.5 text-center text-xs font-semibold text-violet-950 dark:bg-violet-300/25 dark:text-violet-50">
         Confirmar horário
-      </button>
+      </div>
     </div>
   );
 }

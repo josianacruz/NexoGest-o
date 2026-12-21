@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { NICHOS_DA_LANDING, PERGUNTAS_FREQUENTES, PASSOS_PARA_COMECAR, perfilDoParametro, linkDeCadastro } from "../src/lib/landing.ts";
+import { NICHOS_DA_LANDING, PERGUNTAS_FREQUENTES, PASSOS_PARA_COMECAR, TELAS_DO_SISTEMA, perfilDoParametro, linkDeCadastro } from "../src/lib/landing.ts";
 
 // Mesmos módulos que o servidor liga em cada perfil (PerfisDeAcesso, em Shared/AdminMaster.cs).
 const PERFIS = {
@@ -59,6 +59,7 @@ test("os textos usam palavras simples e frases curtas", () => {
     ...NICHOS_DA_LANDING.flatMap((n) => [n.resumo, ...n.recursos.map((r) => r.texto)]),
     ...PERGUNTAS_FREQUENTES.map((f) => f.resposta),
     ...PASSOS_PARA_COMECAR.map((p) => p.texto),
+    ...TELAS_DO_SISTEMA.map((t) => t.texto),
   ];
   const termosDeSistema = /módulo|dashboard|login|interface|plataforma|funcionalidade|integra|bio\b|arte\b/i;
   for (const t of textos) {
@@ -95,11 +96,27 @@ test("a página apresenta todos os tipos com o mesmo peso, sem virar página só
   assert.doesNotMatch(h1, /sal[aã]o|sal[õo]es/i);
   assert.doesNotMatch(pagina, /linkDeCadastro\("Salao"\)/);
   assert.ok((pagina.match(/sal[aã]o|sal[õo]es/gi) ?? []).length <= 1, "salão aparece demais na página");
-  // A seção "Para quem é" mostra os quatro tipos lado a lado, lendo da mesma lista.
-  assert.match(pagina, /NICHOS_DA_LANDING\.map/);
+  // As telas do sistema e as abas por tipo leem das listas conferidas aqui.
+  assert.match(pagina, /TELAS_DO_SISTEMA\.map/);
+  assert.match(pagina, /<SeletorDeNicho/);
   // As abas abrem no primeiro tipo da lista, e não no salão.
   const seletor = readFileSync(new URL("../src/app/_landing/SeletorDeNicho.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(seletor, /useState<PerfilDaLanding>\("Salao"\)/);
+});
+
+test("cada tela mostrada em 'Veja por dentro' existe nos tipos de negócio que ela cita", () => {
+  assert.deepEqual(TELAS_DO_SISTEMA.map((t) => t.chave), ["caixa", "comandas", "agenda", "cobrancas", "relatorios"]);
+  for (const t of TELAS_DO_SISTEMA) {
+    assert.ok(t.perfis.length > 0, t.chave);
+    for (const perfil of t.perfis) assert.ok(PERFIS[perfil].includes(t.modulo), `${t.titulo} não existe em ${perfil}`);
+  }
+  // Comanda é só de lanchonete, bar e restaurante.
+  assert.deepEqual(TELAS_DO_SISTEMA.find((t) => t.chave === "comandas").perfis, ["Alimentacao"]);
+});
+
+test("as telas de exemplo não usam roxo forte na página", () => {
+  const pagina = readFileSync(new URL("../src/app/_landing/LandingPage.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(pagina, /violet-(5|6|7|8|9)00/);
 });
 
 test("o endereço do cadastro já leva o tipo escolhido", () => {
