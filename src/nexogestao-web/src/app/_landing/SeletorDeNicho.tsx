@@ -40,7 +40,7 @@ export default function SeletorDeNicho() {
 
       <div id="painel-nicho" role="tabpanel" aria-labelledby={`aba-${nicho.parametro}`} className="mt-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold text-violet-900 dark:text-violet-200">{nicho.publico}</p>
+          <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{nicho.publico}</p>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-300">{nicho.resumo}</p>
         </div>
         <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
