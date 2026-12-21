@@ -31,8 +31,8 @@ export interface NichoDaLanding {
 
 const RELATORIOS: RecursoDaLanding = {
   icone: "📊",
-  titulo: "Quanto você ganhou",
-  texto: "Veja quanto dinheiro entrou e se foi no Pix, no dinheiro ou no cartão.",
+  titulo: "Relatórios do que entrou",
+  texto: "Veja quanto dinheiro entrou, como cada um pagou e o que mais saiu.",
   modulo: "Financeiro",
 };
 
@@ -53,8 +53,8 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
       },
       {
         icone: "🛒",
-        titulo: "Venda rápida no balcão",
-        texto: "Receba no Pix, no dinheiro, no cartão ou fiado. Quem fica devendo fica anotado.",
+        titulo: "Caixa rápido",
+        texto: "Registre cada venda e como o cliente pagou: Pix, dinheiro, cartão ou fiado.",
         modulo: "Vendas",
       },
       {
@@ -112,8 +112,8 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
       },
       {
         icone: "🛒",
-        titulo: "Vendas e fiado",
-        texto: "Receba no Pix, no dinheiro, no cartão ou fiado. Quem fica devendo fica anotado.",
+        titulo: "Caixa e fiado",
+        texto: "Registre cada venda e como a cliente pagou: Pix, dinheiro, cartão ou fiado.",
         modulo: "Vendas",
       },
       {
@@ -143,6 +143,12 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
         icone: "📅",
         titulo: "Agenda online pelo seu link",
         texto: "Você manda um link. A cliente escolhe o serviço, o dia e a hora. O horário já cai na sua agenda.",
+        modulo: "Agenda",
+      },
+      {
+        icone: "💰",
+        titulo: "Caixa do atendimento",
+        texto: "Ao terminar o atendimento, registre quanto a cliente pagou. O que faltar vai para as cobranças.",
         modulo: "Agenda",
       },
       {
@@ -199,6 +205,12 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
         modulo: "Agenda",
       },
       {
+        icone: "💰",
+        titulo: "Caixa do atendimento",
+        texto: "Ao terminar o atendimento, registre quanto o cliente pagou. O que faltar vai para as cobranças.",
+        modulo: "Agenda",
+      },
+      {
         icone: "⏰",
         titulo: "Lembrete de amanhã",
         texto: "O sistema mostra quem vem amanhã. Você toca e a mensagem já abre pronta no WhatsApp.",
@@ -218,8 +230,8 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
       },
       {
         icone: "🛒",
-        titulo: "Vendas",
-        texto: "Anote o que vendeu e como recebeu. Até o fiado.",
+        titulo: "Vendas avulsas",
+        texto: "Anote também o que vender fora da agenda e como recebeu. Até o fiado.",
         modulo: "Vendas",
       },
       {
@@ -230,6 +242,53 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
       },
       RELATORIOS,
     ],
+  },
+];
+
+// Telas do sistema mostradas na página inicial ("Veja por dentro"). Cada uma diz para quais tipos de negócio ela vem,
+// e o teste confere que o módulo dela existe em todos esses tipos.
+export type TelaDoSistema = "caixa" | "comandas" | "agenda" | "cobrancas" | "relatorios";
+
+export const TELAS_DO_SISTEMA: { chave: TelaDoSistema; titulo: string; texto: string; ramos: string; perfis: PerfilDaLanding[]; modulo: string }[] = [
+  {
+    chave: "caixa",
+    titulo: "Caixa",
+    texto: "Registre cada venda em poucos toques. Escolha como o cliente pagou: Pix, dinheiro, cartão ou fiado.",
+    ramos: "Lanchonetes, bares, restaurantes e lojas",
+    perfis: ["Alimentacao", "Loja"],
+    modulo: "Vendas",
+  },
+  {
+    chave: "comandas",
+    titulo: "Comandas",
+    texto: "Abra uma comanda para cada cliente. Vá anotando o pedido e feche a conta no final.",
+    ramos: "Lanchonetes, bares e restaurantes",
+    perfis: ["Alimentacao"],
+    modulo: "Comandas",
+  },
+  {
+    chave: "agenda",
+    titulo: "Agenda",
+    texto: "Veja os horários do dia. O cliente marca pelo seu link. Ao terminar, você registra o pagamento.",
+    ramos: "Salões, barbearias e prestadores de serviço",
+    perfis: ["Salao", "ServicosGerais"],
+    modulo: "Agenda",
+  },
+  {
+    chave: "cobrancas",
+    titulo: "Cobranças",
+    texto: "Veja quem está devendo e quando vence. Mande a cobrança pelo WhatsApp com um toque.",
+    ramos: "Todos os negócios",
+    perfis: ["Alimentacao", "Loja", "Salao", "ServicosGerais"],
+    modulo: "Cobrancas",
+  },
+  {
+    chave: "relatorios",
+    titulo: "Relatórios",
+    texto: "Saiba quanto entrou no dia, na semana ou no mês. Veja também como cada um pagou.",
+    ramos: "Todos os negócios",
+    perfis: ["Alimentacao", "Loja", "Salao", "ServicosGerais"],
+    modulo: "Financeiro",
   },
 ];
 

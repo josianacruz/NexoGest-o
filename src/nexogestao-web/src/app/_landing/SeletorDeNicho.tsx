@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { botaoPrimario } from "../_components/ui";
+import { BOTAO_PRINCIPAL } from "./estilos";
 import { NICHOS_DA_LANDING, linkDeCadastro, type PerfilDaLanding } from "../../lib/landing";
 
 // Abas com os tipos de negócio: cada uma mostra o que aquele tipo recebe ao criar a conta.
@@ -27,7 +27,7 @@ export default function SeletorDeNicho() {
               onClick={() => setPerfil(n.perfil)}
               className={`inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${
                 ativo
-                  ? "bg-violet-200 text-violet-950 ring-2 ring-violet-300 dark:bg-violet-300/25 dark:text-violet-50 dark:ring-violet-300/30"
+                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
                   : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-700"
               }`}
             >
@@ -40,7 +40,7 @@ export default function SeletorDeNicho() {
 
       <div id="painel-nicho" role="tabpanel" aria-labelledby={`aba-${nicho.parametro}`} className="mt-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold text-violet-700 dark:text-violet-300">{nicho.publico}</p>
+          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{nicho.publico}</p>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-300">{nicho.resumo}</p>
         </div>
         <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -57,7 +57,7 @@ export default function SeletorDeNicho() {
           ))}
         </ul>
         <div className="mt-8 flex flex-col items-center gap-2">
-          <Link href={linkDeCadastro(nicho.perfil)} className={`${botaoPrimario} h-12 w-full justify-center px-6 text-base sm:w-auto`}>
+          <Link href={linkDeCadastro(nicho.perfil)} className={`${BOTAO_PRINCIPAL} h-12 w-full text-base sm:w-auto`}>
             Começar o teste grátis
           </Link>
           <p className="text-xs text-slate-500 dark:text-slate-400">No cadastro, esse tipo já vem marcado.</p>
