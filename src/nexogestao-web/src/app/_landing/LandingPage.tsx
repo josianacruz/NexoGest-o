@@ -59,7 +59,7 @@ export default function LandingPage() {
               Um sistema com tudo que o seu negócio precisa. <span className={DESTAQUE}>Contrate só as funções que você vai usar.</span>
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-lg text-slate-600 dark:text-slate-300">
-              Para lanchonetes, bares, lojas, salões e autônomos. Funciona no celular e no computador, sem instalar nada.
+              Para lanchonetes, bares, adegas, depósitos de bebidas, lojas, salões e autônomos. Funciona no celular e no computador, sem instalar nada.
             </p>
             <ul className="mt-6 flex flex-wrap justify-center gap-2" aria-label="Funções do sistema">
               {FUNCOES.map((f) => (
