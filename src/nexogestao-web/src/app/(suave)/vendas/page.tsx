@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
@@ -11,11 +11,16 @@ import { avisarPagamento } from "../../../lib/pagamentoOk";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
+import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
+import { acharPorCodigo, mudarQuantidadeNoCarrinho, somarNoCarrinho } from "../../../lib/codigoBarras";
 
 interface Produto {
   id: number;
   nome: string;
   preco: number;
+  codigoBarras?: string | null;
 }
 
 interface Cliente {
@@ -112,6 +117,10 @@ function VendasConteudo() {
   const [mostrarNovaVenda, setMostrarNovaVenda] = useState(false);
   const [interesseId, setInteresseId] = useState<number | null>(null);
   const [clienteInteresseNome, setClienteInteresseNome] = useState<string | null>(null);
+
+  // Código lido (câmera, leitor USB ou digitado) que ainda não está em nenhum produto: abre o cadastro rápido.
+  const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
+  const campoCodigo = useRef<CampoCodigoBarrasRef>(null);
 
   const [clienteNovoAberto, setClienteNovoAberto] = useState(false);
   const [clienteNovoNome, setClienteNovoNome] = useState("");
@@ -222,21 +231,26 @@ function VendasConteudo() {
     const produto = produtos.find((p) => p.id === Number(produtoSelecionado));
     if (!produto) return;
 
-    setCarrinho([
-      ...carrinho,
-      {
-        produtoId: produto.id,
-        nome: produto.nome,
-        precoUnitario: produto.preco,
-        quantidade: Number(quantidade),
-      },
-    ]);
+    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
     setProdutoSelecionado("");
     setQuantidade("1");
   }
 
-  function removerDoCarrinho(index: number) {
-    setCarrinho(carrinho.filter((_, i) => i !== index));
+  // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1); desconhecido abre o cadastro rápido.
+  function lerCodigo(codigo: string): AvisoDaLeitura {
+    const produto = acharPorCodigo(produtos, codigo);
+    if (!produto) {
+      campoCodigo.current?.fecharCamera();
+      setCodigoNovo(codigo);
+      return { texto: `Código ${codigo} ainda não está cadastrado.`, tipo: "erro" };
+    }
+    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
+    setCarrinho((atual) => somarNoCarrinho(atual, produto));
+    return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+  }
+
+  function removerDoCarrinho(produtoId: number) {
+    setCarrinho((atual) => atual.filter((i) => i.produtoId !== produtoId));
   }
 
   const totalCarrinho = carrinho.reduce(
@@ -465,9 +479,24 @@ function VendasConteudo() {
           )}
 
           {!interesseId && (
+            <div className="mb-3">
+              <label className={labelStyle}>Código de barras</label>
+              <div className="mt-1">
+                <CampoCodigoBarras
+                  ref={campoCodigo}
+                  aoLer={lerCodigo}
+                  cameraContinua
+                  autoFocus
+                  tituloDaCamera="Passe os produtos da venda"
+                />
+              </div>
+            </div>
+          )}
+
+          {!interesseId && (
             <div className="flex flex-wrap gap-3 items-end mb-4">
               <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
-                <label className={labelStyle}>Produto</label>
+                <label className={labelStyle}>Ou escolha pelo nome</label>
                 <select
                   value={produtoSelecionado}
                   onChange={(e) => setProdutoSelecionado(e.target.value)}
@@ -510,15 +539,39 @@ function VendasConteudo() {
                   </tr>
                 </thead>
                 <tbody>
-                  {carrinho.map((item, i) => (
-                    <tr key={i} className="border-t border-black/5 dark:border-white/5">
+                  {carrinho.map((item) => (
+                    <tr key={item.produtoId} className="border-t border-black/5 dark:border-white/5">
                       <td className="py-2 px-3">{item.nome}</td>
-                      <td className="py-2 px-3">{item.quantidade}</td>
+                      <td className="py-2 px-3">
+                        {interesseId ? (
+                          item.quantidade
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Tirar um ${item.nome}`}
+                              onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, -1))}
+                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                            >
+                              −
+                            </button>
+                            <span className="min-w-6 text-center font-semibold">{item.quantidade}</span>
+                            <button
+                              type="button"
+                              aria-label={`Mais um ${item.nome}`}
+                              onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, 1))}
+                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                            >
+                              +
+                            </button>
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2 px-3">R$ {item.precoUnitario.toFixed(2)}</td>
                       <td className="py-2 px-3 font-medium">R$ {(item.precoUnitario * item.quantidade).toFixed(2)}</td>
                       <td className="py-2 px-3 text-right">
                         {!interesseId && (
-                          <button onClick={() => removerDoCarrinho(i)} className="text-red-600 hover:underline text-xs font-medium">
+                          <button onClick={() => removerDoCarrinho(item.produtoId)} className="text-red-600 hover:underline text-xs font-medium">
                             remover
                           </button>
                         )}
@@ -527,6 +580,14 @@ function VendasConteudo() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {carrinho.length > 1 && !interesseId && (
+            <div className="-mt-2 mb-3 flex justify-end">
+              <button type="button" onClick={() => setCarrinho([])} className="text-xs font-medium text-red-600 hover:underline">
+                Limpar carrinho
+              </button>
             </div>
           )}
 
@@ -943,6 +1004,23 @@ function VendasConteudo() {
             </div>
           </div>
         </Modal>
+      )}
+      {codigoNovo && empresaId && (
+        <CadastroRapidoPorCodigo
+          empresaId={empresaId}
+          codigo={codigoNovo}
+          textoDoBotao="Cadastrar e pôr na venda"
+          onFechar={() => {
+            setCodigoNovo(null);
+            campoCodigo.current?.focar();
+          }}
+          onCriado={(novo) => {
+            setProdutos((atual) => [...atual, novo].sort((x, y) => x.nome.localeCompare(y.nome)));
+            setCarrinho((atual) => somarNoCarrinho(atual, novo));
+            setCodigoNovo(null);
+            campoCodigo.current?.focar();
+          }}
+        />
       )}
     </>
   );
