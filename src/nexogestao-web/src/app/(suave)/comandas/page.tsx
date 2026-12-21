@@ -1,21 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Drawer from "../../_components/Drawer";
 import PageHeader from "../../_components/PageHeader";
+import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
+import { useCaixa } from "../../_suave/caixa/useCaixa";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, botaoPerigo, cardStyle } from "../../_components/ui";
 import { avisarPagamento } from "../../../lib/pagamentoOk";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
+import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
+import { acharPorCodigo } from "../../../lib/codigoBarras";
 
 interface Produto {
   id: number;
   nome: string;
   preco: number;
+  codigoBarras?: string | null;
 }
 
 interface Cliente {
@@ -46,6 +53,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
 }
 
 export default function ComandasPage() {
+  const { liberado: caixaLiberado } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -54,6 +62,8 @@ export default function ComandasPage() {
   const [comandas, setComandas] = useState<Comanda[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava sem esperar a tela redesenhar: a câmera pode mandar a próxima leitura antes disso.
+  const salvandoRef = useRef(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
   const [nomeNovaComanda, setNomeNovaComanda] = useState("");
@@ -61,6 +71,9 @@ export default function ComandasPage() {
 
   const [comandaAbertaId, setComandaAbertaId] = useState<number | null>(null);
   const [produtoSelecionado, setProdutoSelecionado] = useState("");
+  // Código lido que ainda não é de nenhum produto: abre o cadastro rápido e, salvo, já põe na comanda.
+  const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
+  const campoCodigo = useRef<CampoCodigoBarrasRef>(null);
   const [quantidade, setQuantidade] = useState("1");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [valorRecebido, setValorRecebido] = useState("");
@@ -179,11 +192,34 @@ export default function ComandasPage() {
   }
 
   async function adicionarItem() {
-    if (salvando || !comandaAbertaId || !produtoSelecionado || !empresaId) return;
+    if (!produtoSelecionado) return;
+    if (await lancarNaComanda(Number(produtoSelecionado), Number(quantidade || "1"))) {
+      setProdutoSelecionado("");
+      setQuantidade("1");
+    }
+  }
+
+  // Leitura do código (câmera, leitor USB ou digitado): a API já soma na mesma linha quando o produto repete.
+  async function lerCodigo(codigo: string): Promise<AvisoDaLeitura> {
+    const produto = acharPorCodigo(produtos, codigo);
+    if (!produto) {
+      campoCodigo.current?.fecharCamera();
+      setCodigoNovo(codigo);
+      return { texto: `Código ${codigo} ainda não está cadastrado.`, tipo: "erro" };
+    }
+    const ok = await lancarNaComanda(produto.id, 1);
+    return ok
+      ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
+      : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
+  }
+
+  async function lancarNaComanda(produtoId: number, qtd: number): Promise<boolean> {
+    if (salvandoRef.current || !comandaAbertaId || !empresaId) return false;
     setErro(null);
     const token = getToken();
-    if (!token) return;
+    if (!token) return false;
 
+    salvandoRef.current = true;
     setSalvando(true);
     try {
       const res = await fetch(
@@ -195,21 +231,21 @@ export default function ComandasPage() {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            produtoId: Number(produtoSelecionado),
-            quantidade: Number(quantidade || "1"),
+            produtoId,
+            quantidade: Math.max(1, Math.trunc(qtd) || 1),
           }),
         }
       );
 
       if (!res.ok) {
         setErro(await mensagemDeErro(res, "Não foi possível adicionar o item."));
-        return;
+        return false;
       }
 
-      setProdutoSelecionado("");
-      setQuantidade("1");
       await carregarTudo();
+      return true;
     } finally {
+      salvandoRef.current = false;
       setSalvando(false);
     }
   }
@@ -416,6 +452,7 @@ export default function ComandasPage() {
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
         <PageHeader titulo="Comandas" />
+        <AvisoCaixaFechado mostrar={!caixaLiberado} oQue="fechar comandas" />
 
         <div className={`${cardStyle} p-4 mb-4 flex flex-wrap gap-3 items-end`}>
           <div className="flex flex-col gap-1">
@@ -558,9 +595,14 @@ export default function ComandasPage() {
               </div>
             )}
 
+            <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
+              <label className={labelStyle}>Código de barras</label>
+              <CampoCodigoBarras ref={campoCodigo} aoLer={lerCodigo} cameraContinua tituloDaCamera="Passe os produtos da comanda" />
+            </div>
+
             <div className="flex gap-2 items-end">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Produto</label>
+                <label className={labelStyle}>Ou escolha pelo nome</label>
                 <select
                   value={produtoSelecionado}
                   onChange={(e) => setProdutoSelecionado(e.target.value)}
@@ -762,6 +804,19 @@ export default function ComandasPage() {
             </div>
           </div>
         </Drawer>
+      )}
+      {codigoNovo && empresaId && (
+        <CadastroRapidoPorCodigo
+          empresaId={empresaId}
+          codigo={codigoNovo}
+          textoDoBotao="Cadastrar e pôr na comanda"
+          onFechar={() => setCodigoNovo(null)}
+          onCriado={async (novo) => {
+            setCodigoNovo(null);
+            setProdutos((atual) => [...atual, novo].sort((x, y) => x.nome.localeCompare(y.nome)));
+            await lancarNaComanda(novo.id, 1);
+          }}
+        />
       )}
     </>
   );

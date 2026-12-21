@@ -1,0 +1,126 @@
+// Controle de caixa: tipos da API e contas pequenas usadas pelas telas (sem depender do React, para ter teste).
+
+export interface LinhaDaForma {
+  forma: string;
+  valor: number;
+}
+
+export interface ResumoDoCaixa {
+  quantidadeVendas: number;
+  totalVendas: number;
+  recebidoPorForma: LinhaDaForma[];
+  totalRecebido: number;
+  fiadoLancado: number;
+  suprimentos: number;
+  sangrias: number;
+  dinheiroEsperado: number;
+  totalEntradas: number;
+  totalSaidas: number;
+}
+
+export interface MovimentoDoCaixa {
+  id: number;
+  tipo: "Suprimento" | "Sangria";
+  valor: number;
+  descricao: string;
+  usuario: string | null;
+  data: string;
+}
+
+export interface VendaDoCaixa {
+  id: number;
+  data: string;
+  total: number;
+  formaPagamento: string;
+  clienteNome: string | null;
+  servicoNome: string | null;
+}
+
+export interface DetalheDoCaixa {
+  id: number;
+  aberto: boolean;
+  abertoEm: string;
+  abertoPor: string | null;
+  valorAbertura: number;
+  observacaoAbertura: string | null;
+  fechadoEm: string | null;
+  fechadoPor: string | null;
+  valorContado: number | null;
+  dinheiroEsperado: number;
+  diferenca: number | null;
+  observacaoFechamento: string | null;
+  resumo: ResumoDoCaixa;
+  movimentos: MovimentoDoCaixa[];
+  vendas: VendaDoCaixa[] | null;
+}
+
+export interface EstadoDoCaixa {
+  exigirCaixaAberto: boolean;
+  podeConfigurar: boolean;
+  aberto: DetalheDoCaixa | null;
+}
+
+export interface LinhaDoHistorico {
+  id: number;
+  aberto: boolean;
+  abertoEm: string;
+  fechadoEm: string | null;
+  abertoPor: string | null;
+  fechadoPor: string | null;
+  valorAbertura: number;
+  quantidadeVendas: number;
+  totalVendas: number;
+  totalRecebido: number;
+  dinheiroEsperado: number;
+  valorContado: number | null;
+  diferenca: number | null;
+}
+
+// A API responde 409 com este código quando a venda precisa do caixa aberto.
+export const CODIGO_CAIXA_FECHADO = "caixa_fechado";
+
+export function ehCaixaFechado(corpo: unknown): boolean {
+  return !!corpo && typeof corpo === "object" && (corpo as { codigo?: unknown }).codigo === CODIGO_CAIXA_FECHADO;
+}
+
+// Pode vender agora? Sem a informação (carregando ou sem rede) deixa a tela seguir: a API confere de novo.
+export function vendaLiberada(estado: EstadoDoCaixa | null): boolean {
+  if (!estado) return true;
+  return !estado.exigirCaixaAberto || estado.aberto !== null;
+}
+
+const formatoReal = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Campo de dinheiro que se preenche "da direita para a esquerda", como na maquininha: 1, 10, 100 → 0,01, 0,10, 1,00.
+export function digitarDinheiro(digitado: string): { texto: string; valor: number } {
+  const digitos = digitado.replace(/\D/g, "").replace(/^0+/, "").slice(0, 10);
+  const centavos = digitos === "" ? 0 : Number(digitos);
+  const valor = centavos / 100;
+  return { texto: formatoReal.format(valor), valor };
+}
+
+export function textoDeDinheiro(valor: number): string {
+  return formatoReal.format(valor);
+}
+
+// Diferença entre o dinheiro contado e o que o sistema esperava, em palavras.
+export function textoDaDiferenca(diferenca: number | null): { texto: string; tom: "ok" | "sobra" | "falta" } {
+  if (diferenca === null || Math.abs(diferenca) < 0.005) return { texto: "Bateu certinho", tom: "ok" };
+  const valor = `R$ ${formatoReal.format(Math.abs(diferenca))}`;
+  return diferenca > 0 ? { texto: `Sobrou ${valor}`, tom: "sobra" } : { texto: `Faltou ${valor}`, tom: "falta" };
+}
+
+export function diferencaAoFechar(contado: number, esperado: number): number {
+  return Math.round((contado - esperado) * 100) / 100;
+}
+
+// "Aberto há 3 h 20 min" para o topo da tela.
+export function tempoAberto(desde: string, agora: Date = new Date()): string {
+  const minutos = Math.max(0, Math.floor((agora.getTime() - new Date(desde).getTime()) / 60_000));
+  if (minutos < 1) return "agora há pouco";
+  if (minutos < 60) return `há ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  if (horas >= 24) return `há ${Math.floor(horas / 24)} ${Math.floor(horas / 24) === 1 ? "dia" : "dias"}`;
+  return resto ? `há ${horas} h ${resto} min` : `há ${horas} h`;
+}

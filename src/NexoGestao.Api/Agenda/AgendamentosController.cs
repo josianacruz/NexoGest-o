@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Shared;
@@ -318,6 +319,9 @@ public class AgendamentosController : TenantControllerBase
             var valorRecebido = request.ValorRecebido ?? agendamento.Valor;
             if (valorRecebido < 0 || valorRecebido > agendamento.Valor)
                 return BadRequest(new { mensagem = "Valor recebido inválido." });
+            // Recebeu dinheiro no atendimento: é uma venda, então precisa do caixa aberto (igual ao Fechar conta).
+            if (valorRecebido > 0 && await CaixaUtil.BloqueiaVendaAsync(Context, empresaAutorizada.Value))
+                return CaixaUtil.RespostaCaixaFechado();
 
             agendamento.ValorRecebido = valorRecebido;
             agendamento.FormaPagamento = string.IsNullOrWhiteSpace(request.FormaPagamento) ? null : request.FormaPagamento;

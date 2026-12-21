@@ -31,16 +31,21 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/vendas": [
     { alvo: "venda-nova", titulo: "Nova venda", texto: "Abre o formulário para registrar uma venda." },
-    { alvo: "venda-produto", titulo: "Produto", texto: "Escolha o produto vendido." },
+    { alvo: "venda-codigo", titulo: "Código de barras", texto: "Toque no 📷 e aponte a câmera, ou bipe com o leitor. Produto novo abre o cadastro." },
+    { alvo: "venda-produto", titulo: "Produto", texto: "Produto sem código? Escolha pelo nome aqui." },
     { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Cobranças até você receber." },
     { alvo: "venda-finalizar", titulo: "Finalizar venda", texto: "Confira o total e toque aqui para salvar a venda." },
     { alvo: "venda-historico", titulo: "Histórico", texto: "Todas as vendas já feitas ficam aqui embaixo." },
   ],
   "/comandas": [
     { alvo: "comanda-abrir", titulo: "Abrir comanda", texto: "Abre uma comanda nova para uma mesa ou cliente. O nome é opcional." },
+    { alvo: "comanda-codigo", titulo: "Código de barras", texto: "Com a comanda aberta, toque no 📷 ou bipe o produto para lançar." },
     { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui." },
   ],
-  "/produtos": [{ alvo: "produto-novo", titulo: "Novo produto", texto: "Cadastre nome, preço, foto e quanto tem em estoque." }],
+  "/produtos": [
+    { alvo: "produto-ler-codigo", titulo: "Ler código", texto: "Leia o código com a câmera: produto novo abre o cadastro, o que já existe abre para editar." },
+    { alvo: "produto-novo", titulo: "Novo produto", texto: "Cadastre nome, preço, foto e quanto tem em estoque." },
+  ],
   "/cobrancas": [
     { alvo: "cobranca-vencidas", titulo: "Vencidas", texto: "Quanto já passou do dia de pagar e ainda não entrou." },
     { alvo: "cobranca-whatsapp", titulo: "Cobrar no WhatsApp", texto: "Abre o WhatsApp com a mensagem de cobrança pronta." },

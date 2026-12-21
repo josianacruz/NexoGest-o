@@ -36,7 +36,7 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-end bg-slate-900/45 sm:place-items-center sm:p-4"
+      className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-end bg-slate-900/45 sm:place-items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={titulo}
