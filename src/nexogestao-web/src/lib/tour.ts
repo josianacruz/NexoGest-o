@@ -243,6 +243,35 @@ export function rotuloNoMenu(passo: PassoDoTour): string | null {
   return ROTULO_NO_MENU[passo.href] ?? null;
 }
 
+// Treinamento por tela: cada tela do menu tem o seu tutorial curto (o botão ▶ ao lado do item). O que já foi visto
+// ganha um ✓ e conta em "Treinamento: X/Y concluídos". Início e o passo final não contam, porque não são telas de trabalho.
+export function telasDoTreino(passos: PassoDoTour[]): PassoDoTour[] {
+  return passos.filter((p) => p.id !== "inicio" && p.id !== "fim");
+}
+
+export const chaveTreino = (empresaId: number) => `nexo_treino_${empresaId}`;
+
+// Lê a lista guardada sem quebrar com valor estragado.
+export function lerFeitos(texto: string | null): string[] {
+  if (!texto) return [];
+  try {
+    const v = JSON.parse(texto);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function marcarFeito(feitos: string[], id: string): string[] {
+  return feitos.includes(id) ? feitos : [...feitos, id];
+}
+
+export function resumoDoTreino(passos: PassoDoTour[], feitos: string[]): { feitos: number; total: number; porcento: number } {
+  const telas = telasDoTreino(passos);
+  const n = telas.filter((p) => feitos.includes(p.id)).length;
+  return { feitos: n, total: telas.length, porcento: telas.length ? Math.round((n / telas.length) * 100) : 0 };
+}
+
 // Barra de progresso (0 a 100) e o texto "Passo X de Y".
 export function progresso(indice: number, total: number): { porcento: number; texto: string } {
   if (total <= 0) return { porcento: 0, texto: "" };

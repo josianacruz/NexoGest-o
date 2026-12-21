@@ -12,7 +12,7 @@ import { encerrarSessao } from "../../lib/auth";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
-import { BotaoTutorial, TourProvider, useTour } from "./TourGuiado";
+import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
 
 interface Item {
   chave: string | null; // módulo exigido (null = sempre aparece)
@@ -71,6 +71,7 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
 
   return (
     <nav aria-label="Menu principal" className="flex-1 overflow-y-auto px-3 pb-4">
+      {!recolhido && <ProgressoDoTreino />}
       {GRUPOS.map((g) => {
         // No salão, comidas e bebidas ficam na aba Cardápio: o item "Produtos" (estoque de loja) não aparece.
         // "Contas" (fechar a conta do atendimento) é só do salão.
@@ -86,13 +87,13 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                 const ativo = pathname === i.href;
                 const emDestaque = destaque === i.href; // passo atual do tutorial
                 return (
-                  <li key={i.href} ref={emDestaque ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
+                  <li key={i.href} ref={emDestaque ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} className="flex items-center gap-1">
                     <Link
                       href={i.href}
                       onClick={aoNavegar}
                       title={recolhido ? i.rotulo : undefined}
                       aria-current={ativo ? "page" : undefined}
-                      className={`${ativo ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} relative ${recolhido ? "justify-center px-0" : ""} ${emDestaque ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-white dark:ring-violet-300 dark:ring-offset-slate-800" : ""}`}
+                      className={`${ativo ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} relative min-w-0 flex-1 ${recolhido ? "justify-center px-0" : ""} ${emDestaque ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-white dark:ring-violet-300 dark:ring-offset-slate-800" : ""}`}
                     >
                       <span aria-hidden="true" className="text-lg leading-none">
                         {i.icone}
@@ -105,6 +106,7 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                       )}
                       {recolhido && <span className="sr-only">{i.rotulo}</span>}
                     </Link>
+                    {!recolhido && <BotaoTutorialDaTela href={i.href} rotulo={i.rotulo} aoAbrir={aoNavegar} />}
                   </li>
                 );
               })}

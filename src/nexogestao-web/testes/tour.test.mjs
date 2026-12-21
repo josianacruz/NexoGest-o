@@ -1,7 +1,7 @@
 // Tour guiado: cada tipo de negócio vê só as telas que tem, na ordem certa, e o tour abre sozinho uma vez.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chaveTourVisto, deveAbrirSozinho, passosDoTour, progresso, rotuloNoMenu } from "../src/lib/tour.ts";
+import { chaveTourVisto, chaveTreino, deveAbrirSozinho, lerFeitos, marcarFeito, passosDoTour, progresso, resumoDoTreino, rotuloNoMenu, telasDoTreino } from "../src/lib/tour.ts";
 
 // Módulos de cada perfil (iguais a PerfisDeAcesso no servidor).
 const SALAO = { modulos: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Beleza" };
@@ -90,4 +90,26 @@ test("no celular cada passo diz o nome do item no menu (menos o último)", () =>
 test("o último passo resume as telas vistas", () => {
   const fim = passosDoTour(COMIDA).at(-1);
   assert.equal(fim.dica, "Você conheceu: Produtos, Comandas, Vendas, Cobranças, Clientes, Marketing, Relatórios, Configurações.");
+});
+
+test("treinamento: uma tela por item do menu, sem Início nem o passo final", () => {
+  const telas = telasDoTreino(passosDoTour(SALAO)).map((p) => p.id);
+  assert.ok(!telas.includes("inicio") && !telas.includes("fim"));
+  assert.equal(telas.length, 10);
+});
+
+test("treinamento: conta só as telas desta empresa e não repete", () => {
+  const passos = passosDoTour(COMIDA);
+  let feitos = marcarFeito([], "produtos");
+  feitos = marcarFeito(feitos, "produtos");
+  feitos = marcarFeito(feitos, "agenda"); // tela de outro tipo de negócio não conta
+  assert.deepEqual(resumoDoTreino(passos, feitos), { feitos: 1, total: 8, porcento: 13 });
+});
+
+test("treinamento: valor guardado estragado vira lista vazia", () => {
+  assert.deepEqual(lerFeitos(null), []);
+  assert.deepEqual(lerFeitos("{"), []);
+  assert.deepEqual(lerFeitos('{"a":1}'), []);
+  assert.deepEqual(lerFeitos('["vendas", 3]'), ["vendas"]);
+  assert.notEqual(chaveTreino(1), chaveTreino(2));
 });
