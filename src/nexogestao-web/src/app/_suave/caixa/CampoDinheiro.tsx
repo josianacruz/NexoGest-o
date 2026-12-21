@@ -4,9 +4,9 @@ import { digitarDinheiro, textoDeDinheiro } from "../../../lib/caixa";
 import { SUAVE } from "../tokens";
 
 // Campo de valor em reais: o teclado numérico do celular abre sozinho e a vírgula se ajusta enquanto digita.
-export default function CampoDinheiro({ id, rotulo, valor, aoMudar, autoFocus }: { id: string; rotulo: string; valor: number; aoMudar: (v: number) => void; autoFocus?: boolean }) {
+export default function CampoDinheiro({ id, rotulo, valor, aoMudar, autoFocus, ajuda }: { id: string; rotulo: string; valor: number; aoMudar: (v: number) => void; autoFocus?: boolean; ajuda?: string }) {
   return (
-    <div>
+    <div data-ajuda={ajuda}>
       <label htmlFor={id} className={SUAVE.rotulo}>
         {rotulo}
       </label>

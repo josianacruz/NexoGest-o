@@ -13,7 +13,7 @@ const codigo = arquivos(new URL("../src/app", import.meta.url).pathname).map((f)
 
 test("cada dica aponta para um data-ajuda que existe nas telas", () => {
   for (const [tela, dicas] of Object.entries(AJUDA_DAS_TELAS)) {
-    for (const d of dicas) assert.ok(codigo.includes(`data-ajuda="${d.alvo}"`), `${tela}: ${d.alvo} não está marcado em nenhuma tela`);
+    for (const d of dicas) assert.ok(codigo.includes(`data-ajuda="${d.alvo}"`) || codigo.includes(`ajuda="${d.alvo}"`), `${tela}: ${d.alvo} não está marcado em nenhuma tela`);
   }
 });
 

@@ -50,7 +50,7 @@ export default function HistoricoDoCaixaPage() {
       )}
       {lista === null && !erro && <p className={SUAVE.textoSuave}>Carregando…</p>}
       {lista?.length === 0 && <p className={`py-8 text-center text-sm ${SUAVE.textoSuave}`}>Nenhum caixa aberto ainda.</p>}
-      <ul className="grid gap-3">
+      <ul data-ajuda="historico-lista" className="grid gap-3">
         {lista?.map((c) => (
           <li key={c.id}>
             <button type="button" onClick={() => ver(c.id)} className={`${SUAVE.cartaoClicavel} w-full p-4 text-left`}>

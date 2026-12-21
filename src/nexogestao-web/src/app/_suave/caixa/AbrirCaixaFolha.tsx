@@ -40,7 +40,7 @@ export default function AbrirCaixaFolha({ aoFechar, aoAbrir }: { aoFechar: () =>
   return (
     <Folha titulo="Abrir caixa" subtitulo="Quanto de dinheiro tem na gaveta para troco" aoFechar={aoFechar}>
       <form onSubmit={abrir} className="grid gap-4">
-        <CampoDinheiro id="valor-abertura" rotulo="Dinheiro para troco" valor={valor} aoMudar={setValor} autoFocus />
+        <CampoDinheiro id="valor-abertura" rotulo="Dinheiro para troco" valor={valor} aoMudar={setValor} autoFocus ajuda="caixa-troco" />
         <div>
           <label htmlFor="obs-abertura" className={SUAVE.rotulo}>
             Recado (opcional)
