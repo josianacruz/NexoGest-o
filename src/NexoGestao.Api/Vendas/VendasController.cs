@@ -84,19 +84,19 @@ public class VendasController : TenantControllerBase
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
         decimal total = 0;
-        foreach (var itemReq in request.Itens)
+        // Mesmo produto em duas linhas conta junto, para o "2 por R$ 25" valer.
+        foreach (var grupo in request.Itens.GroupBy(i => i.ProdutoId))
         {
-            var produto = produtos.First(p => p.Id == itemReq.ProdutoId);
+            var produto = produtos.First(p => p.Id == grupo.Key);
+            var quantidade = grupo.Sum(i => i.Quantidade);
 
-            // O preço nunca vem do frontend — sempre o preço atual do produto no banco (no combo, o preço fechado dele)
-            var item = new ItemVenda
+            // O preço nunca vem do frontend — sempre o preço atual do produto no banco (no combo, o preço fechado dele),
+            // com o preço por quantidade quando o produto tem.
+            foreach (var (qtd, unitario) in PrecoPorQuantidade.Linhas(produto.Preco, PrecoPorQuantidade.Ler(produto.FaixasPrecoJson), quantidade))
             {
-                ProdutoId = produto.Id,
-                Quantidade = itemReq.Quantidade,
-                PrecoUnitario = produto.Preco,
-            };
-            venda.Itens.Add(item);
-            total += produto.Preco * itemReq.Quantidade;
+                venda.Itens.Add(new ItemVenda { ProdutoId = produto.Id, Quantidade = qtd, PrecoUnitario = unitario });
+                total += unitario * qtd;
+            }
         }
         venda.Total = total;
 
