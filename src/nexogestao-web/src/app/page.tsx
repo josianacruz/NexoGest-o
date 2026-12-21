@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import LandingPage from "./_landing/LandingPage";
 
 // Título e descrição que aparecem no Google e na prévia do link quando ele é mandado no WhatsApp.
-const TITULO = "NexoGestão: agenda, clientes e divulgação no celular";
+const TITULO = "NexoGestão: vendas, agenda, clientes e divulgação no celular";
 const DESCRICAO =
-  "Para salões e pequenos negócios: a cliente marca pelo seu link, você responde pelo WhatsApp com a mensagem pronta e cria a arte da promoção. Teste grátis.";
+  "Para salões, lanchonetes, lojas e autônomos: agenda pelo link, comandas, vendas, estoque, cobranças e arte de promoção pronta para o WhatsApp. Teste grátis.";
 
 export const metadata: Metadata = {
   title: TITULO,

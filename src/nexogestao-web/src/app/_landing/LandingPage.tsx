@@ -4,31 +4,11 @@
 import Link from "next/link";
 import ThemeToggle from "../_components/ThemeToggle";
 import { botaoPrimario, botaoSecundario } from "../_components/ui";
-import { MoldiraCelular, TelaAgendamentoPublico, TelaAgenda } from "./DeviceFrames";
-import { TelaAvaliacaoPorFoto, TelaCardapioDoSalao, TelaRespostaDaDona } from "./TelasSalao";
+import { MolduraComputador, MoldiraCelular, TelaAgendamentoPublico, TelaVendas } from "./DeviceFrames";
 import SeletorDeNicho from "./SeletorDeNicho";
-import { PASSOS_PARA_COMECAR, PERGUNTAS_FREQUENTES, linkDeCadastro } from "../../lib/landing";
+import { NICHOS_DA_LANDING, PASSOS_PARA_COMECAR, PERGUNTAS_FREQUENTES, linkDeCadastro } from "../../lib/landing";
 
 export const DIAS_TESTE_GRATIS = 14;
-
-const DESTAQUES_DO_SALAO = [
-  {
-    titulo: "A cliente marca sozinha",
-    texto: "Você manda o seu link uma vez. Ela escolhe o serviço, o dia e o horário em 3 passos, e o horário entra na sua agenda.",
-  },
-  {
-    titulo: "Preço só depois de ver o cabelo",
-    texto: "Nos serviços que você marcar, a cliente manda fotos com dicas de como tirar. Você responde valor e duração, e ela marca pelo link.",
-  },
-  {
-    titulo: "Cardápio com cafezinho",
-    texto: "Serviços, comidas e bebidas num cardápio só, com arte pronta para mandar no WhatsApp.",
-  },
-  {
-    titulo: "Clientes sempre lembradas",
-    texto: "Lembrete de quem vem amanhã, aniversariantes do mês e arte do horário que vagou. Tudo com a mensagem pronta.",
-  },
-];
 
 export default function LandingPage() {
   return (
@@ -40,8 +20,8 @@ export default function LandingPage() {
             Nexo<span className="text-violet-700 dark:text-violet-300">Gestão</span>
           </Link>
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300 md:flex">
-            <a href="#salao" className="hover:text-violet-700 dark:hover:text-violet-300">
-              Para salões
+            <a href="#para-quem" className="hover:text-violet-700 dark:hover:text-violet-300">
+              Para quem é
             </a>
             <a href="#recursos" className="hover:text-violet-700 dark:hover:text-violet-300">
               O que faz
@@ -76,17 +56,17 @@ export default function LandingPage() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-10 sm:px-6 sm:pt-16 lg:grid-cols-[1.1fr_1fr]">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-violet-800 ring-1 ring-violet-200 dark:bg-slate-800 dark:text-violet-200 dark:ring-violet-300/20">
-              💇‍♀️ Feito para salões e pequenos negócios
+              Para salões, lanchonetes, lojas e autônomos
             </span>
             <h1 className="mt-5 text-[2.1rem] font-bold leading-[1.1] tracking-tight sm:text-5xl">
-              Sua agenda, suas clientes e sua divulgação <span className="text-violet-700 dark:text-violet-300">num lugar só, no celular</span>
+              Vendas, agenda, clientes e divulgação <span className="text-violet-700 dark:text-violet-300">num lugar só, no celular</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg text-slate-600 dark:text-slate-300">
-              A cliente marca pelo seu link, você responde pelo WhatsApp com a mensagem pronta e cria a arte da promoção sem
-              abrir outro aplicativo.
+              Você escolhe o tipo do seu negócio e o sistema mostra só o que serve para você: agenda pelo link, comandas,
+              estoque, cobranças e a arte da promoção pronta para o WhatsApp.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link href={linkDeCadastro("Salao")} className={`${botaoPrimario} h-12 justify-center px-6 text-base`}>
+              <Link href={linkDeCadastro()} className={`${botaoPrimario} h-12 justify-center px-6 text-base`}>
                 Começar o teste grátis
               </Link>
               <a href="#recursos" className={`${botaoSecundario} h-12 justify-center px-6 text-base`}>
@@ -98,64 +78,52 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="relative mx-auto flex items-end justify-center gap-3 sm:gap-5" aria-hidden="true">
-            <MoldiraCelular className="w-[168px] -rotate-3 sm:w-[200px]">
-              <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Link da cliente</p>
+          <div className="relative flex justify-center pb-10 pr-6 lg:justify-end lg:pr-10" aria-hidden="true">
+            <MolduraComputador className="w-full max-w-md">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Vendas do dia</p>
+              <TelaVendas />
+            </MolduraComputador>
+            <MoldiraCelular className="absolute -bottom-2 -right-2 w-[168px] rotate-[-4deg] sm:w-[200px]">
+              <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Link de agendamento</p>
               <TelaAgendamentoPublico />
-            </MoldiraCelular>
-            <MoldiraCelular className="mb-8 hidden w-[200px] rotate-3 min-[400px]:block">
-              <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Sua agenda</p>
-              <TelaAgenda compacta limite={3} />
             </MoldiraCelular>
           </div>
         </div>
       </section>
 
-      {/* Salão em destaque */}
-      <section id="salao" className="scroll-mt-16 border-y border-slate-200 bg-white py-16 dark:border-slate-700 dark:bg-slate-800/40">
+      {/* Para quem é: os quatro tipos lado a lado, com o mesmo peso */}
+      <section id="para-quem" className="scroll-mt-16 border-y border-slate-200 bg-white py-16 dark:border-slate-700 dark:bg-slate-800/40">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-300">Para salões de beleza</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight">Menos conversa no WhatsApp, mais cadeira ocupada</h2>
+            <h2 className="text-3xl font-bold tracking-tight">Um sistema, do jeito do seu negócio</h2>
             <p className="mt-3 text-slate-600 dark:text-slate-300">
-              Pensado para a rotina de quem atende o dia inteiro e resolve tudo pelo celular.
+              Cada tipo de negócio recebe as telas da sua rotina, sem menu cheio de coisa que você não usa.
             </p>
           </div>
-
-          <div className="mt-12 grid items-center gap-12 lg:grid-cols-2">
-            <ul className="grid gap-6">
-              {DESTAQUES_DO_SALAO.map((d, i) => (
-                <li key={d.titulo} className="flex gap-4">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-100 text-sm font-bold text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <h3 className="font-semibold">{d.titulo}</h3>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{d.texto}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            <div className="flex items-start justify-center gap-3 overflow-hidden sm:gap-4" aria-hidden="true">
-              <MoldiraCelular className="w-[150px] sm:w-[180px]">
-                <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">A cliente</p>
-                <TelaAvaliacaoPorFoto />
-              </MoldiraCelular>
-              <div className="flex flex-col gap-4">
-                <MoldiraCelular className="w-[150px] sm:w-[180px]">
-                  <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Você</p>
-                  <TelaRespostaDaDona />
-                </MoldiraCelular>
-                <MoldiraCelular className="hidden w-[180px] sm:block">
-                  <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Cardápio</p>
-                  <TelaCardapioDoSalao />
-                </MoldiraCelular>
-              </div>
-            </div>
-          </div>
-
-          <p className="mt-10 text-center text-xs text-slate-500 dark:text-slate-400">Telas ilustrativas, com nomes e preços de exemplo.</p>
+          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {NICHOS_DA_LANDING.map((n) => (
+              <li key={n.perfil} className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-700 dark:bg-slate-800">
+                <span className="text-3xl" aria-hidden="true">
+                  {n.icone}
+                </span>
+                <h3 className="mt-3 text-lg font-semibold">{n.nome}</h3>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{n.publico}</p>
+                <ul className="mt-4 flex flex-1 flex-col gap-2 text-sm">
+                  {n.recursos.slice(0, 3).map((r) => (
+                    <li key={r.titulo} className="flex items-start gap-2 text-slate-700 dark:text-slate-200">
+                      <span className="mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true">
+                        ✓
+                      </span>
+                      {r.titulo}
+                    </li>
+                  ))}
+                </ul>
+                <Link href={linkDeCadastro(n.perfil)} className="mt-5 text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300">
+                  Testar grátis →
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -163,7 +131,7 @@ export default function LandingPage() {
       <section id="recursos" className="scroll-mt-16 py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto mb-8 max-w-2xl text-center">
-            <h2 className="text-3xl font-bold tracking-tight">O que vem no seu tipo de negócio</h2>
+            <h2 className="text-3xl font-bold tracking-tight">Veja tudo que vem em cada tipo</h2>
             <p className="mt-3 text-slate-600 dark:text-slate-300">
               Você escolhe o tipo no cadastro e o menu mostra só o que serve para você.
             </p>
@@ -215,7 +183,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-3xl rounded-3xl bg-gradient-to-br from-violet-200 via-violet-100 to-amber-100 p-8 text-center shadow-sm dark:from-violet-400/20 dark:via-violet-400/10 dark:to-amber-400/10 sm:p-12">
           <h2 className="text-3xl font-bold tracking-tight text-violet-950 dark:text-violet-50">Teste no seu negócio, sem compromisso</h2>
           <p className="mt-3 text-violet-900/80 dark:text-violet-100/80">
-            {DIAS_TESTE_GRATIS} dias grátis e sem cartão de crédito. Crie a conta, cadastre um serviço e mande o link para uma cliente.
+            {DIAS_TESTE_GRATIS} dias grátis e sem cartão de crédito. Crie a conta, cadastre um serviço ou produto e veja funcionando no seu dia.
           </p>
           <Link href="/cadastro" className={`${botaoPrimario} mt-8 h-12 w-full justify-center bg-white px-6 text-base sm:w-auto`}>
             Criar minha conta grátis

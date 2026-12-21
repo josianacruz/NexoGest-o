@@ -251,8 +251,8 @@ export const PERGUNTAS_FREQUENTES = [
     resposta: "Não. O sistema abre o seu WhatsApp com a mensagem pronta e você só confere e envia. Nada sai sem você ver.",
   },
   {
-    pergunta: "Minha cliente precisa baixar aplicativo para marcar?",
-    resposta: "Não. Ela abre o seu link, escolhe o serviço e o horário e pronto.",
+    pergunta: "Meu cliente precisa baixar aplicativo?",
+    resposta: "Não. Ele abre o seu link pelo celular para marcar um horário ou pedir um produto.",
   },
   {
     pergunta: "Vejo telas que não são do meu ramo?",

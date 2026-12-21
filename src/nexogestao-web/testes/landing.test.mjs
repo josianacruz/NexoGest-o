@@ -66,6 +66,17 @@ test("nenhum texto promete o que o sistema não faz", () => {
   for (const regra of proibidos) assert.doesNotMatch(todosOsTextos, regra, String(regra));
 });
 
+test("a página apresenta todos os tipos com o mesmo peso, sem virar página só de salão", () => {
+  const pagina = readFileSync(new URL("../src/app/_landing/LandingPage.tsx", import.meta.url), "utf8");
+  // A abertura fala de todos os tipos e o botão principal não escolhe um tipo pela pessoa.
+  const h1 = pagina.slice(pagina.indexOf("<h1"), pagina.indexOf("</h1>"));
+  assert.doesNotMatch(h1, /sal[aã]o|sal[õo]es/i);
+  assert.doesNotMatch(pagina, /linkDeCadastro\("Salao"\)/);
+  assert.ok((pagina.match(/sal[aã]o|sal[õo]es/gi) ?? []).length <= 1, "salão aparece demais na página");
+  // A seção "Para quem é" mostra os quatro tipos lado a lado, lendo da mesma lista.
+  assert.match(pagina, /NICHOS_DA_LANDING\.map/);
+});
+
 test("o endereço do cadastro já leva o tipo escolhido", () => {
   assert.equal(linkDeCadastro("Salao"), "/cadastro?tipo=salao");
   assert.equal(linkDeCadastro(), "/cadastro");
