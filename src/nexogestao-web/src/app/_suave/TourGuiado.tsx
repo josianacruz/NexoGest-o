@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname, useRouter } from "next/navigation";
 import { chaveTourVisto, chaveTreino, deveAbrirSozinho, lerFeitos, marcarFeito, passosDoTour, progresso, resumoDoTreino, rotuloNoMenu, type PassoDoTour } from "../../lib/tour";
 import { chaveTipoDispensado } from "./EscolherTipoDeNegocio";
+import { podeAbrirRota } from "../../lib/modulos";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 
@@ -43,7 +44,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const jaDecidiu = useRef<number | null>(null); // empresa em que já vimos se abre sozinho
 
   const passos = useMemo<PassoDoTour[]>(
-    () => (empresa ? passosDoTour({ modulos: empresa.modulos, comandasHabilitadas: empresa.comandasHabilitadas, tipoNegocio: empresa.tipoNegocio }) : []),
+    () => (empresa ? passosDoTour({ modulos: empresa.modulos, comandasHabilitadas: empresa.comandasHabilitadas, tipoNegocio: empresa.tipoNegocio, nicho: empresa.nicho }, (href) => podeAbrirRota(href, empresa)) : []),
     [empresa]
   );
 

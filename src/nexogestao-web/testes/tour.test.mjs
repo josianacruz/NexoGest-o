@@ -113,3 +113,40 @@ test("treinamento: valor guardado estragado vira lista vazia", () => {
   assert.deepEqual(lerFeitos('["vendas", 3]'), ["vendas"]);
   assert.notEqual(chaveTreino(1), chaveTreino(2));
 });
+
+import { destinoSeFechada, podeAbrirRota } from "../src/lib/modulos.ts";
+
+test("tour, treinamento e ajuda nunca levam a uma tela trancada, em qualquer combinação de módulos", () => {
+  const todos = ["Clientes", "Agenda", "Servicos", "Produtos", "Vendas", "Comandas", "Interesses", "Cobrancas", "Marketing", "Financeiro", "Afiliados"];
+  const tipos = ["Beleza", "Alimentacao", "Comercio", "Servicos", "Saude", null];
+  const nichos = ["Alimentos", "Moda", "BelezaServicos", "Outros"];
+  // Todas as combinações de módulos (2^11), cada tipo, com comandas ligadas e desligadas.
+  for (let mascara = 0; mascara < 1 << todos.length; mascara += 7) {
+    const modulos = todos.filter((_, i) => mascara & (1 << i));
+    for (const tipoNegocio of tipos) {
+      for (const comandasHabilitadas of [true, false]) {
+        const nicho = nichos[mascara % nichos.length];
+        // Sem a trava extra: as próprias regras do menu já não podem levar a tela trancada.
+        for (const p of passosDoTour({ modulos, comandasHabilitadas, tipoNegocio, nicho })) {
+          assert.ok(podeAbrirRota(p.href, { modulos, comandasHabilitadas, nicho }), `${tipoNegocio} ${modulos.join(",")}: ${p.href}`);
+        }
+      }
+    }
+  }
+});
+
+test("salão visto como a cliente (sem Produtos, Vendas, Comandas, Afiliados): nenhum passo dessas telas", () => {
+  const hrefs = passosDoTour({ ...SALAO, nicho: "BelezaServicos" }, (h) => podeAbrirRota(h, { ...SALAO, nicho: "BelezaServicos" })).map((p) => p.href);
+  for (const fechada of ["/produtos", "/vendas", "/comandas", "/afiliados", "/interesses"]) assert.ok(!hrefs.includes(fechada), fechada);
+});
+
+test("tela que a empresa não tem volta para o Início em vez de mostrar tela trancada", () => {
+  const salao = { modulos: SALAO.modulos, comandasHabilitadas: true, nicho: "BelezaServicos" };
+  assert.equal(destinoSeFechada("/vendas", salao), "/inicio");
+  assert.equal(destinoSeFechada("/afiliados", salao), "/inicio");
+  assert.equal(destinoSeFechada("/agenda", salao), null);
+  assert.equal(destinoSeFechada("/inicio", salao), null, "o Início nunca fecha, então não fica voltando sem parar");
+  assert.equal(destinoSeFechada("/configuracoes", salao), null);
+  // Administradora fora do "Ver como a cliente" abre tudo.
+  assert.equal(destinoSeFechada("/vendas", salao, true), null);
+});

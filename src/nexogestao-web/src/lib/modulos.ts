@@ -77,6 +77,13 @@ export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; com
   return true;
 }
 
+// Tela que a empresa não tem: em vez de mostrar uma tela trancada, volta para o Início (sempre aberto para todos).
+// Acontece ao digitar um endereço de outro tipo de negócio, ao abrir um link antigo ou quando a administradora marca
+// "Ver como a cliente" estando numa tela que a cliente não tem.
+export function destinoSeFechada(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }, acessoTotal = false): string | null {
+  return podeAbrirRota(caminho, empresa, acessoTotal) ? null : "/inicio";
+}
+
 // Empresas podem guardar "Nome | tagline" no próprio campo Nome (sem precisar
 // de coluna nova) — usado em Nav e nas páginas públicas de Story/Interesse.
 export function separarNomeEslogan(nomeEmpresa: string): { nome: string; slogan: string | null } {
