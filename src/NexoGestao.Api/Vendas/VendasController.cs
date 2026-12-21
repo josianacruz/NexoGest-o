@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Shared;
@@ -35,6 +36,9 @@ public class VendasController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Vendas);
         if (empresaAutorizada is null)
             return Forbid();
+
+        if (await CaixaUtil.BloqueiaVendaAsync(Context, empresaAutorizada.Value))
+            return CaixaUtil.RespostaCaixaFechado();
 
         if (request.Itens is null || request.Itens.Count == 0)
             return BadRequest(new { mensagem = "A venda precisa ter pelo menos um item." });

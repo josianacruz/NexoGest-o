@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Produtos;
@@ -139,6 +140,9 @@ public class ContasController : TenantControllerBase
             return NotFound(new { mensagem = "Conta não encontrada." });
         if (conta.FechadaEm is not null)
             return Conflict(new { mensagem = "Essa conta já foi fechada." });
+
+        if (await CaixaUtil.BloqueiaVendaAsync(Context, empresa.Value))
+            return CaixaUtil.RespostaCaixaFechado();
 
         var servicoJaPago = conta.Agendamento?.Status == StatusAgendamento.Concluido;
         var valorServico = servicoJaPago ? 0 : conta.Agendamento?.Valor ?? 0;

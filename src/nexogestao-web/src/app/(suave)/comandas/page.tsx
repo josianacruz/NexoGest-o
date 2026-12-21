@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Drawer from "../../_components/Drawer";
 import PageHeader from "../../_components/PageHeader";
+import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
+import { useCaixa } from "../../_suave/caixa/useCaixa";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, botaoPerigo, cardStyle } from "../../_components/ui";
 import { avisarPagamento } from "../../../lib/pagamentoOk";
@@ -51,6 +53,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
 }
 
 export default function ComandasPage() {
+  const { liberado: caixaLiberado } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -449,6 +452,7 @@ export default function ComandasPage() {
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
         <PageHeader titulo="Comandas" />
+        <AvisoCaixaFechado mostrar={!caixaLiberado} oQue="fechar comandas" />
 
         <div className={`${cardStyle} p-4 mb-4 flex flex-wrap gap-3 items-end`}>
           <div className="flex flex-col gap-1">

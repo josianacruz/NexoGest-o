@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
 import PageHeader from "../../_components/PageHeader";
+import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
+import { useCaixa } from "../../_suave/caixa/useCaixa";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle } from "../../_components/ui";
 import { avisarPagamento } from "../../../lib/pagamentoOk";
@@ -87,6 +89,8 @@ export default function VendasPage() {
 
 function VendasConteudo() {
   const searchParams = useSearchParams();
+  // Igual ao balcão de verdade: sem caixa aberto, a venda não começa (a API também confere).
+  const { liberado: caixaLiberado } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -445,7 +449,7 @@ function VendasConteudo() {
         <PageHeader
           titulo="Vendas"
           acao={
-            !mostrarNovaVenda && (
+            !mostrarNovaVenda && caixaLiberado && (
               <button data-ajuda="venda-nova" onClick={() => setMostrarNovaVenda(true)} className={`${botaoPrimario} h-11 px-5 text-base`}>
                 + Nova venda
               </button>
@@ -453,7 +457,9 @@ function VendasConteudo() {
           }
         />
 
-        {mostrarNovaVenda && (
+        <AvisoCaixaFechado mostrar={!caixaLiberado} />
+
+        {mostrarNovaVenda && caixaLiberado && (
         <div className={`${cardStyle} p-5 mb-6`}>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold">Nova venda</h2>

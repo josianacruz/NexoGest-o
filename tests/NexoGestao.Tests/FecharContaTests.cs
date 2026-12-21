@@ -47,6 +47,7 @@ public class FecharContaTests
         var cafe = new Produto { EmpresaId = 1, Nome = "Café", Categoria = "Bebida", Preco = 5, Estoque = 1, Ativo = true };
         db.Clientes.Add(cliente);
         db.Produtos.Add(cafe);
+        db.Caixas.Add(new Caixa { EmpresaId = 1, ValorAbertura = 0 }); // caixa aberto: sem ele o sistema não registra a venda
         await db.SaveChangesAsync();
         var ag = new Agendamento { EmpresaId = 1, ClienteId = cliente.Id, ServicoNome = "Escova", DataHora = HojeAs(10), DuracaoMinutos = 60, Valor = 80 };
         db.Agendamentos.Add(ag);

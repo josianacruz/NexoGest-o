@@ -43,6 +43,7 @@ public class AtendimentoNoCaixaTests
             db.ConfiguracoesAgenda.Add(new ConfiguracaoAgenda { EmpresaId = 1, HorasMinimasCancelamento = 24, CobrarCancelamentoForaPrazo = true });
         var cliente = new Cliente { EmpresaId = 1, Nome = "Maria", Telefone = "11912345678" };
         db.Clientes.Add(cliente);
+        db.Caixas.Add(new Caixa { EmpresaId = 1, ValorAbertura = 0 }); // caixa aberto: sem ele o sistema não registra a venda
         await db.SaveChangesAsync();
         var ag = new Agendamento { EmpresaId = 1, ClienteId = cliente.Id, ServicoNome = "Escova", DataHora = quando, DuracaoMinutos = 60, Valor = 80 };
         db.Agendamentos.Add(ag);

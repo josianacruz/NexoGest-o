@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Shared;
@@ -197,6 +198,9 @@ public class ComandasController : TenantControllerBase
 
         if (comanda.Itens.Count == 0)
             return BadRequest(new { mensagem = "A comanda precisa ter pelo menos um item para ser fechada." });
+
+        if (await CaixaUtil.BloqueiaVendaAsync(Context, empresaAutorizada.Value))
+            return CaixaUtil.RespostaCaixaFechado();
 
         if (string.IsNullOrWhiteSpace(request.FormaPagamento))
             return BadRequest(new { mensagem = "Informe a forma de pagamento." });
