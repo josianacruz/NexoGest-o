@@ -43,6 +43,53 @@ export function acharPorCodigo<T extends ProdutoComCodigo>(produtos: T[], codigo
   return produtos.find((p) => p.codigoBarras && normalizarCodigo(p.codigoBarras) === alvo);
 }
 
+/**
+ * Texto que parece código de barras (e não nome de produto): sem espaço, só letras/números/ponto/hífen
+ * e com pelo menos um número. "7894900011517" e "LOJA-01" sim; "Jesus" e "Coca Cola" não.
+ */
+export function pareceCodigo(texto: string): boolean {
+  const t = (texto ?? "").trim();
+  return t.length >= 3 && t.length <= MAX_CODIGO && /^[A-Za-z0-9.\-]+$/.test(t) && /\d/.test(t);
+}
+
+function semAcento(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export type ResultadoDaBusca<T> =
+  | { tipo: "produto"; produto: T; porNome: boolean }
+  | { tipo: "varios"; produtos: T[] }
+  | { tipo: "codigoNovo"; codigo: string }
+  | { tipo: "nada" };
+
+/**
+ * O campo da venda aceita código (câmera, leitor USB ou digitado) e também o nome do produto.
+ * Ordem: código cadastrado → nome igual → nome que começa ou contém o texto.
+ * Só oferece cadastrar produto novo quando o texto parece código e nada foi achado.
+ */
+export function buscarPorCodigoOuNome<T extends ProdutoComCodigo>(produtos: T[], texto: string): ResultadoDaBusca<T> {
+  const bruto = (texto ?? "").trim();
+  if (!bruto) return { tipo: "nada" };
+
+  const porCodigo = acharPorCodigo(produtos, bruto);
+  if (porCodigo) return { tipo: "produto", produto: porCodigo, porNome: false };
+
+  const alvo = semAcento(bruto);
+  if (alvo.length >= 2) {
+    const iguais = produtos.filter((p) => semAcento(p.nome) === alvo);
+    if (iguais.length === 1) return { tipo: "produto", produto: iguais[0], porNome: true };
+    if (iguais.length > 1) return { tipo: "varios", produtos: iguais };
+    const comecam = produtos.filter((p) => semAcento(p.nome).startsWith(alvo));
+    const contem = comecam.length > 0 ? comecam : produtos.filter((p) => semAcento(p.nome).includes(alvo));
+    if (contem.length === 1) return { tipo: "produto", produto: contem[0], porNome: true };
+    if (contem.length > 1) return { tipo: "varios", produtos: contem };
+  }
+
+  const codigo = normalizarCodigo(bruto);
+  if (pareceCodigo(bruto) && !erroDoCodigo(codigo)) return { tipo: "codigoNovo", codigo };
+  return { tipo: "nada" };
+}
+
 export interface LinhaCarrinho {
   produtoId: number;
   nome: string;

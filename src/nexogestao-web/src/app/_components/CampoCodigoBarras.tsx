@@ -3,7 +3,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { inputStyle } from "./ui";
 import LeitorDeCodigo, { type AvisoDaLeitura } from "./LeitorDeCodigo";
-import { erroDoCodigo, normalizarCodigo } from "../../lib/codigoBarras";
+import { normalizarCodigo } from "../../lib/codigoBarras";
 
 // Campo único para o código de barras: aceita leitor USB/Bluetooth (que "digita" o código e aperta Enter),
 // digitação à mão + Enter, e o botão 📷 que abre a câmera do celular.
@@ -12,16 +12,17 @@ export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void;
 const CampoCodigoBarras = forwardRef<
   CampoCodigoBarrasRef,
   {
-    aoLer: (codigo: string) => AvisoDaLeitura | void | Promise<AvisoDaLeitura | void>;
+    /** `digitado` vem só quando a pessoa escreveu no campo (pode ser o nome do produto); a câmera manda só o código. */
+    aoLer: (codigo: string, digitado?: string) => AvisoDaLeitura | void | Promise<AvisoDaLeitura | void>;
     /** Câmera fica aberta lendo vários (venda). Sem isso fecha na primeira leitura (cadastro). */
     cameraContinua?: boolean;
     autoFocus?: boolean;
     placeholder?: string;
     tituloDaCamera?: string;
   }
->(function CampoCodigoBarras({ aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe ou digite o código", tituloDaCamera }, ref) {
+>(function CampoCodigoBarras({ aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera }, ref) {
   const [texto, setTexto] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<AvisoDaLeitura>(null);
   const [camera, setCamera] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
@@ -32,15 +33,13 @@ const CampoCodigoBarras = forwardRef<
   }));
 
   async function enviar() {
-    const codigo = normalizarCodigo(texto);
-    const problema = erroDoCodigo(codigo);
-    if (problema) {
-      setErro(problema);
+    const digitado = texto.trim();
+    if (!digitado) {
+      setAviso({ texto: "Bipe o código ou escreva o nome do produto.", tipo: "erro" });
       return;
     }
-    setErro(null);
     setTexto("");
-    await aoLer(codigo);
+    setAviso((await aoLer(normalizarCodigo(digitado), digitado)) || null);
     // pronto para o próximo bipe do leitor USB
     input.current?.focus();
   }
@@ -53,7 +52,7 @@ const CampoCodigoBarras = forwardRef<
           value={texto}
           onChange={(e) => {
             setTexto(e.target.value);
-            if (erro) setErro(null);
+            if (aviso) setAviso(null);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -80,12 +79,16 @@ const CampoCodigoBarras = forwardRef<
           📷
         </button>
       </div>
-      {erro && <p className="text-xs text-red-600">{erro}</p>}
+      {aviso && (
+        <p role="status" className={`text-xs font-medium ${aviso.tipo === "ok" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-300"}`}>
+          {aviso.texto}
+        </p>
+      )}
       {camera && (
         <LeitorDeCodigo
           titulo={tituloDaCamera}
           continuo={cameraContinua}
-          aoLer={aoLer}
+          aoLer={(codigo) => aoLer(codigo)}
           onFechar={() => setCamera(false)}
         />
       )}

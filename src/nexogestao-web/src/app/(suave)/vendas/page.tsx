@@ -16,7 +16,7 @@ import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
-import { acharPorCodigo, mudarQuantidadeNoCarrinho, somarNoCarrinho } from "../../../lib/codigoBarras";
+import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 
 interface Produto {
   id: number;
@@ -240,14 +240,27 @@ function VendasConteudo() {
     setQuantidade("1");
   }
 
-  // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1); desconhecido abre o cadastro rápido.
-  function lerCodigo(codigo: string): AvisoDaLeitura {
-    const produto = acharPorCodigo(produtos, codigo);
-    if (!produto) {
-      campoCodigo.current?.fecharCamera();
-      setCodigoNovo(codigo);
-      return { texto: `Código ${codigo} ainda não está cadastrado.`, tipo: "erro" };
+  // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1). Digitado também aceita o nome.
+  // Só código desconhecido (que parece código de barras) abre o cadastro rápido.
+  function lerCodigo(codigo: string, digitado?: string): AvisoDaLeitura {
+    const busca: ResultadoDaBusca<Produto> =
+      digitado === undefined
+        ? (() => {
+            const p = acharPorCodigo(produtos, codigo);
+            return p ? { tipo: "produto", produto: p, porNome: false } : { tipo: "codigoNovo", codigo };
+          })()
+        : buscarPorCodigoOuNome(produtos, digitado);
+    if (busca.tipo === "varios") {
+      const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
     }
+    if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
+    if (busca.tipo === "codigoNovo") {
+      campoCodigo.current?.fecharCamera();
+      setCodigoNovo(busca.codigo);
+      return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
+    }
+    const produto = busca.produto;
     const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
     setCarrinho((atual) => somarNoCarrinho(atual, produto));
     return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
@@ -486,7 +499,7 @@ function VendasConteudo() {
 
           {!interesseId && (
             <div data-ajuda="venda-codigo" className="mb-3">
-              <label className={labelStyle}>Código de barras</label>
+              <label className={labelStyle}>Código de barras ou nome</label>
               <div className="mt-1">
                 <CampoCodigoBarras
                   ref={campoCodigo}

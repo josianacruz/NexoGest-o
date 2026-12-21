@@ -31,7 +31,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/vendas": [
     { alvo: "venda-nova", titulo: "Nova venda", texto: "Abre o formulário para registrar uma venda." },
-    { alvo: "venda-codigo", titulo: "Código de barras", texto: "Toque no 📷 e aponte a câmera, ou bipe com o leitor. Produto novo abre o cadastro." },
+    { alvo: "venda-codigo", titulo: "Código de barras", texto: "Toque no 📷, bipe com o leitor ou escreva o nome e dê Enter. Código novo abre o cadastro." },
     { alvo: "venda-produto", titulo: "Produto", texto: "Produto sem código? Escolha pelo nome aqui." },
     { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Cobranças até você receber." },
     { alvo: "venda-finalizar", titulo: "Finalizar venda", texto: "Confira o total e toque aqui para salvar a venda." },
@@ -39,7 +39,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/comandas": [
     { alvo: "comanda-abrir", titulo: "Abrir comanda", texto: "Abre uma comanda nova para uma mesa ou cliente. O nome é opcional." },
-    { alvo: "comanda-codigo", titulo: "Código de barras", texto: "Com a comanda aberta, toque no 📷 ou bipe o produto para lançar." },
+    { alvo: "comanda-codigo", titulo: "Código de barras", texto: "Com a comanda aberta, toque no 📷, bipe ou escreva o nome do produto para lançar." },
     { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui." },
   ],
   "/produtos": [
