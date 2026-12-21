@@ -76,3 +76,14 @@ test("a mensagem leva o produto, o preço e o link no fim", () => {
 test("a frase da arte é de Story", () => {
   assert.match(FRASE_DO_STORY, /link/i);
 });
+
+test("arte com preço por quantidade: todos ou só o escolhido", async () => {
+  const { precosDaArte, textoDosPrecos, mensagemDoProduto } = await import("../src/lib/storyProduto.ts");
+  const faixas = [{ quantidade: 2, preco: 25 }];
+  assert.deepEqual(precosDaArte(15, faixas, "todos"), [{ quantidade: 1, preco: 15 }, { quantidade: 2, preco: 25 }]);
+  assert.deepEqual(precosDaArte(15, faixas, 2), [{ quantidade: 2, preco: 25 }]);
+  assert.deepEqual(precosDaArte(15, faixas, 9), [{ quantidade: 1, preco: 15 }]);
+  assert.match(textoDosPrecos(precosDaArte(15, faixas, "todos")), /1 por R\$\s15,00 · 2 por R\$\s25,00/);
+  assert.match(mensagemDoProduto("Kit Jesus", 15, "https://x/i/1", precosDaArte(15, faixas, "todos")), /Kit Jesus 1 por .* · 2 por /);
+  assert.match(mensagemDoProduto("Kit Jesus", 15, "https://x/i/1"), /Kit Jesus por R\$/);
+});

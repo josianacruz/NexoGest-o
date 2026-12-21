@@ -8,7 +8,7 @@ import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle, ARTE
 import { API_URL } from "../../../../lib/api";
 import { temModulo } from "../../../../lib/modulos";
 import { rotaDaPromocao } from "../../../../lib/promocao";
-import { precoSeparado, resumoDoCombo, type ItemDoCombo } from "../../../../lib/combos";
+import { precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../../lib/combos";
 import { escolherEmpresa } from "../../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../../lib/minhasEmpresas";
 
@@ -18,6 +18,7 @@ interface Produto {
   preco: number;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
+  faixasPreco?: FaixaPreco[] | null;
 }
 
 interface Paleta {
@@ -142,6 +143,12 @@ export default function CriarPromocaoPage() {
         setPrecoNormal(separado > produto.preco ? String(separado) : "");
       } else {
         setPrecoNormal(String(produto.preco));
+        setDescricao("");
+      }
+      // Preço por quantidade: a descrição já diz "1 por R$ 15 · 2 por R$ 25".
+      if ((produto.faixasPreco?.length ?? 0) > 0) {
+        const faixasTexto = textoDasFaixas(produto.preco, produto.faixasPreco);
+        setDescricao((d) => (d ? `${d} · ${faixasTexto}` : faixasTexto));
       }
     }
   }
