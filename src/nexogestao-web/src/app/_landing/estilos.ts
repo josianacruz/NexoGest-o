@@ -1,7 +1,11 @@
-// Cores da página inicial: fundo claro e neutro, igual ao sistema por dentro, com detalhes em verde menta.
-// Botão principal escuro e arredondado, como os sites de sistemas americanos.
-const foco = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500";
+// Cores da página inicial: as mesmas do sistema por dentro (tema Claro do visual suave, em _suave/tokens.ts).
+// Fundo cinza bem claro, cartões brancos com cantos arredondados e sombra leve, texto escuro e detalhes em lilás claro.
+import { SUAVE } from "../_suave/tokens";
 
-export const BOTAO_PRINCIPAL = `inline-flex items-center justify-center gap-2 rounded-full bg-slate-900 px-6 font-semibold text-white shadow-sm transition hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 ${foco}`;
-export const BOTAO_SECUNDARIO = `inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-6 font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 ${foco}`;
-export const DESTAQUE = "text-emerald-700 dark:text-emerald-300";
+export const BOTAO_PRINCIPAL = `${SUAVE.botaoPrimario} px-6`;
+export const BOTAO_SECUNDARIO = `${SUAVE.botaoSecundario} border border-slate-200 bg-white px-6 dark:border-slate-600 dark:bg-slate-800`;
+// Destaque em texto: o lilás escuro do aviso de suporte do sistema (legível, sem roxo forte).
+export const DESTAQUE = "text-violet-900 dark:text-violet-200";
+// Selo/numeração em lilás claro.
+export const SELO_LILAS = "bg-violet-100 text-violet-900 dark:bg-violet-300/20 dark:text-violet-50";
+export const CARTAO = SUAVE.cartao;

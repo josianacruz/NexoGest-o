@@ -27,7 +27,7 @@ export default function SeletorDeNicho() {
               onClick={() => setPerfil(n.perfil)}
               className={`inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${
                 ativo
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                  ? "bg-violet-200 text-violet-950 ring-2 ring-violet-300 dark:bg-violet-300/25 dark:text-violet-50 dark:ring-violet-300/30"
                   : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-700"
               }`}
             >
@@ -40,12 +40,12 @@ export default function SeletorDeNicho() {
 
       <div id="painel-nicho" role="tabpanel" aria-labelledby={`aba-${nicho.parametro}`} className="mt-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{nicho.publico}</p>
+          <p className="text-sm font-semibold text-violet-900 dark:text-violet-200">{nicho.publico}</p>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-300">{nicho.resumo}</p>
         </div>
         <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {nicho.recursos.map((r) => (
-            <li key={r.titulo} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+            <li key={r.titulo} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <span className="text-2xl" aria-hidden="true">
                 {r.icone}
               </span>

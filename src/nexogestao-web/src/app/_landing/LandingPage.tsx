@@ -6,7 +6,11 @@ import ThemeToggle from "../_components/ThemeToggle";
 import { MoldiraCelular, TelaAgendamentoPublico } from "./DeviceFrames";
 import { JanelaDoSistema } from "./TelasDoSistema";
 import SeletorDeNicho from "./SeletorDeNicho";
-import { BOTAO_PRINCIPAL, BOTAO_SECUNDARIO, DESTAQUE } from "./estilos";
+import { BOTAO_PRINCIPAL, BOTAO_SECUNDARIO, CARTAO, DESTAQUE, SELO_LILAS } from "./estilos";
+import { Plus_Jakarta_Sans } from "next/font/google";
+
+// Mesma letra das telas de dentro do sistema.
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-suave", display: "swap" });
 import { PASSOS_PARA_COMECAR, PERGUNTAS_FREQUENTES, TELAS_DO_SISTEMA, linkDeCadastro } from "../../lib/landing";
 
 export const DIAS_TESTE_GRATIS = 14;
@@ -15,7 +19,7 @@ const FUNCOES = ["Caixa", "Comandas", "Agenda", "Clientes", "Cobranças", "Relat
 
 export default function LandingPage() {
   return (
-    <main className="min-h-dvh bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+    <main className={`${jakarta.variable} min-h-dvh bg-slate-50 text-slate-800 [font-family:var(--font-suave),system-ui,sans-serif] dark:bg-slate-900 dark:text-slate-100`}>
       {/* Cabeçalho */}
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -48,7 +52,7 @@ export default function LandingPage() {
       </header>
 
       {/* Abertura */}
-      <section className="bg-gradient-to-b from-slate-50 to-white dark:from-slate-800/40 dark:to-slate-900">
+      <section>
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16">
           <div className="mx-auto max-w-3xl text-center">
             <h1 className="text-[2.2rem] font-bold leading-[1.1] tracking-tight sm:text-6xl">
@@ -59,7 +63,7 @@ export default function LandingPage() {
             </p>
             <ul className="mt-6 flex flex-wrap justify-center gap-2" aria-label="Funções do sistema">
               {FUNCOES.map((f) => (
-                <li key={f} className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <li key={f} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${SELO_LILAS}`}>
                   {f}
                 </li>
               ))}
@@ -112,7 +116,7 @@ export default function LandingPage() {
       </section>
 
       {/* Contrate só o que precisa: recursos por tipo de negócio */}
-      <section id="recursos" className="scroll-mt-16 border-y border-slate-200 bg-slate-50 py-16 dark:border-slate-700 dark:bg-slate-800/40">
+      <section id="recursos" className="scroll-mt-16 border-y border-slate-200 bg-white py-16 dark:border-slate-700 dark:bg-slate-800/40">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto mb-8 max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Contrate só o que o seu negócio precisa</h2>
@@ -130,8 +134,8 @@ export default function LandingPage() {
           <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">Comece hoje, em três passos</h2>
           <ol className="mt-10 grid gap-5 sm:grid-cols-3">
             {PASSOS_PARA_COMECAR.map((p, i) => (
-              <li key={p.titulo} className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-800">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-100 font-bold text-emerald-900 dark:bg-emerald-400/20 dark:text-emerald-100">
+              <li key={p.titulo} className={`${CARTAO} p-6`}>
+                <span className={`grid h-10 w-10 place-items-center rounded-full font-bold ${SELO_LILAS}`}>
                   {i + 1}
                 </span>
                 <h3 className="mt-4 text-lg font-semibold">{p.titulo}</h3>
@@ -143,12 +147,12 @@ export default function LandingPage() {
       </section>
 
       {/* Dúvidas */}
-      <section id="perguntas" className="scroll-mt-16 border-t border-slate-200 bg-slate-50 py-16 dark:border-slate-700 dark:bg-slate-800/40">
+      <section id="perguntas" className="scroll-mt-16 border-t border-slate-200 bg-white py-16 dark:border-slate-700 dark:bg-slate-800/40">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
           <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">Dúvidas comuns</h2>
           <div className="mt-8 grid gap-3">
             {PERGUNTAS_FREQUENTES.map((f) => (
-              <details key={f.pergunta} className="group rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+              <details key={f.pergunta} className={`group ${CARTAO} p-5`}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold">
                   {f.pergunta}
                   <span className={`text-2xl transition group-open:rotate-45 ${DESTAQUE}`} aria-hidden="true">
@@ -164,14 +168,14 @@ export default function LandingPage() {
 
       {/* Chamada final */}
       <section className="px-4 py-16 sm:px-6">
-        <div className="mx-auto max-w-4xl rounded-3xl bg-slate-900 p-8 text-center text-white shadow-xl dark:bg-slate-800 sm:p-14">
+        <div className="mx-auto max-w-4xl rounded-3xl border border-violet-200 bg-violet-100 p-8 text-center text-violet-950 shadow-sm dark:border-violet-300/20 dark:bg-violet-300/10 dark:text-violet-50 sm:p-14">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Teste no seu negócio, sem compromisso</h2>
-          <p className="mx-auto mt-3 max-w-xl text-lg text-slate-300">
+          <p className="mx-auto mt-3 max-w-xl text-lg text-violet-900/80 dark:text-violet-100/80">
             {DIAS_TESTE_GRATIS} dias grátis e sem cartão de crédito. Crie a conta e veja funcionando no seu dia.
           </p>
           <Link
             href="/cadastro"
-            className="mt-8 inline-flex h-12 w-full items-center justify-center rounded-full bg-white px-8 text-base font-semibold text-slate-900 transition hover:bg-emerald-50 sm:w-auto"
+            className={`${BOTAO_SECUNDARIO} mt-8 h-12 w-full text-base sm:w-auto`}
           >
             Criar minha conta grátis
           </Link>
