@@ -460,7 +460,7 @@ export default function ComandasPage() {
               className={`${inputStyle} w-48`}
             />
           </div>
-          <button onClick={abrirComanda} disabled={salvando} className={botaoPrimario}>
+          <button data-ajuda="comanda-abrir" onClick={abrirComanda} disabled={salvando} className={botaoPrimario}>
             {salvando ? "Abrindo..." : "+ Abrir comanda"}
           </button>
         </div>
@@ -591,7 +591,7 @@ export default function ComandasPage() {
               </div>
             )}
 
-            <div className="flex flex-col gap-1">
+            <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
               <label className={labelStyle}>Código de barras</label>
               <CampoCodigoBarras ref={campoCodigo} aoLer={lerCodigo} cameraContinua tituloDaCamera="Passe os produtos da comanda" />
             </div>
@@ -781,7 +781,7 @@ export default function ComandasPage() {
               {erro && <p className="text-sm text-red-600">{erro}</p>}
 
               <div className="flex gap-2">
-                <button
+                <button data-ajuda="comanda-fechar"
                   onClick={fecharComanda}
                   disabled={
                     comandaAberta.itens.length === 0 ||

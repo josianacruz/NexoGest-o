@@ -230,12 +230,12 @@ export default function ClientesPage() {
           <h1 className="text-2xl font-bold tracking-tight">Clientes</h1>
           <p className={`text-sm ${SUAVE.textoSuave}`}>{carregando ? "Carregando…" : `${clientes.length} ${clientes.length === 1 ? "cliente" : "clientes"}`}</p>
         </div>
-        <button type="button" onClick={() => abrirForm("novo")} className={SUAVE.botaoPrimario}>
+        <button data-ajuda="cliente-novo" type="button" onClick={() => abrirForm("novo")} className={SUAVE.botaoPrimario}>
           + Novo cliente
         </button>
       </div>
 
-      {clientes.length > 0 && <input className={SUAVE.campo} placeholder="Buscar por nome, telefone ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
+      {clientes.length > 0 && <input data-ajuda="cliente-busca" className={SUAVE.campo} placeholder="Buscar por nome, telefone ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
 
       {erroGeral && (
         <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>

@@ -89,7 +89,7 @@ export const NICHOS_DA_LANDING: NichoDaLanding[] = [
     parametro: "varejo",
     nome: "Lojas e revenda",
     icone: "🛍️",
-    publico: "Loja, semijoias, roupas, revenda",
+    publico: "Loja, adega, depósito de bebidas, roupas, revenda",
     resumo: "Mostre seus produtos, receba pedidos pelo link e anote cada venda.",
     recursos: [
       {

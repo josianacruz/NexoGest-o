@@ -371,10 +371,10 @@ export default function ProdutosPage() {
           titulo="Produtos"
           acao={
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => setCamera("cadastro")} className={botaoSecundario}>
+              <button data-ajuda="produto-ler-codigo" onClick={() => setCamera("cadastro")} className={botaoSecundario}>
                 📷 Ler código
               </button>
-              <button onClick={abrirNovo} className={botaoPrimario}>
+              <button data-ajuda="produto-novo" onClick={abrirNovo} className={botaoPrimario}>
                 + Novo produto
               </button>
             </div>

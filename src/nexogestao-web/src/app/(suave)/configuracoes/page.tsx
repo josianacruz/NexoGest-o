@@ -204,7 +204,7 @@ export default function ConfiguracoesPage() {
         <PageHeader titulo="Configurações" />
 
         <section className={`${cardStyle} p-5`}>
-          <h2 className="font-semibold mb-1">Nome da loja</h2>
+          <h2 data-ajuda="cfg-nome" className="font-semibold mb-1">Nome da loja</h2>
           <p className="text-sm text-black/60 dark:text-white/60 mb-4">
             Aparece no menu, na página onde seus clientes agendam, nas páginas de interesse e de vaga, e nas artes de divulgação que você criar a
             partir de agora. Artes e links que você já baixou ou enviou não mudam.
@@ -269,7 +269,7 @@ export default function ConfiguracoesPage() {
         <HorarioDeTrabalho />
 
         <section className={`${cardStyle} p-5`}>
-          <h2 className="font-semibold mb-1">WhatsApp da loja</h2>
+          <h2 data-ajuda="cfg-whatsapp" className="font-semibold mb-1">WhatsApp da loja</h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
             É o número que recebe a confirmação quando a cliente agenda pela sua página. Se ficar em branco, o botão de WhatsApp não aparece para ela.
           </p>
@@ -329,7 +329,7 @@ export default function ConfiguracoesPage() {
         </section>
 
         <section className={`${cardStyle} p-5`}>
-          <h2 className="font-semibold mb-1">Aparência</h2>
+          <h2 data-ajuda="cfg-aparencia" className="font-semibold mb-1">Aparência</h2>
           <p className="text-sm text-black/60 dark:text-white/60 mb-4">
             Escolha o modo claro ou o escuro. A escolha fica salva neste aparelho e vale em todas as telas do sistema. As artes de divulgação não
             mudam de cor com este modo.
