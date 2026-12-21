@@ -135,3 +135,122 @@ export function tamanhoDoNome(nome: string): number {
   const n = nome.trim().length;
   return n > 40 ? 26 : n > 24 ? 32 : 40;
 }
+
+// ---------- Arte de promoção (post quadrado e Story/Status) ----------
+// Cores chamativas tiradas da foto, ofertas do tipo "2 por R$ 25" e exemplos que seguem o ramo da loja.
+
+export interface PaletaPromocao {
+  fundo: string; // cor viva da foto, firme o bastante para o texto branco
+  fundoEscuro: string; // fim do degradê
+  preco: string; // selo do preço: claro e chamativo
+  textoNoPreco: string;
+  faixa: string; // faixa da frase ("Só hoje!"): amarelo de oferta
+  textoNaFaixa: string;
+  texto: string;
+  textoSuave: string;
+}
+
+export const PALETA_PROMOCAO_PADRAO: PaletaPromocao = {
+  fundo: "#6d28d9",
+  fundoEscuro: "#2e1065",
+  preco: "#ffffff",
+  textoNoPreco: "#3b0764",
+  faixa: "#ffd43b",
+  textoNaFaixa: "#1f1300",
+  texto: "#ffffff",
+  textoSuave: "rgba(255,255,255,0.85)",
+};
+
+const melhorTexto = (cor: string) => (contraste("#ffffff", cor) >= contraste("#141414", cor) ? "#ffffff" : "#141414");
+
+// Diferente do Story (fundo escuro e calmo), a promoção usa a cor VIVA da foto no fundo: chama mais atenção.
+export function paletaDaPromocao(cores: { escura?: string | null; viva?: string | null }): PaletaPromocao {
+  if (!cores.escura && !cores.viva) return PALETA_PROMOCAO_PADRAO;
+  let fundo = cores.viva ?? cores.escura!;
+  // Escurece só o necessário para o nome em branco ler bem (sem apagar a cor).
+  for (let i = 0; i < 14 && contraste("#ffffff", fundo) < 4.5; i++) fundo = misturar(fundo, "#000000", 0.12);
+  const fundoEscuro = misturar(cores.escura && cores.viva ? cores.escura : fundo, "#000000", 0.45);
+
+  // Selo do preço: um tom bem claro da própria cor, para o preço "saltar" do fundo.
+  let preco = misturar(fundo, "#ffffff", 0.88);
+  for (let i = 0; i < 6 && contraste(preco, fundo) < 4; i++) preco = misturar(preco, "#ffffff", 0.5);
+
+  // Faixa amarela de oferta; se o fundo já for amarelado, vira branca para não sumir.
+  const faixa = contraste("#ffd43b", fundo) >= 3 ? "#ffd43b" : "#ffffff";
+
+  return {
+    fundo,
+    fundoEscuro,
+    preco,
+    textoNoPreco: contraste(fundoEscuro, preco) >= 4.5 ? fundoEscuro : melhorTexto(preco),
+    faixa,
+    textoNaFaixa: "#1f1300",
+    texto: "#ffffff",
+    textoSuave: "rgba(255,255,255,0.85)",
+  };
+}
+
+export interface Oferta {
+  quantidade: number;
+  preco: number;
+}
+
+// "2 por R$ 25,00"
+export const textoDaOferta = (o: Oferta) => `${o.quantidade} por ${precoBr(o.preco)}`;
+
+// Só entram ofertas completas e que valem a pena (mais de 1 unidade e preço maior que zero), sem repetir quantidade.
+export function ofertasValidas(ofertas: { quantidade: number | null; preco: number | null }[]): Oferta[] {
+  const vistas = new Set<number>();
+  const saida: Oferta[] = [];
+  for (const o of ofertas) {
+    if (!o.quantidade || !Number.isInteger(o.quantidade) || o.quantidade < 2 || !o.preco || o.preco <= 0) continue;
+    if (vistas.has(o.quantidade)) continue;
+    vistas.add(o.quantidade);
+    saida.push({ quantidade: o.quantidade, preco: o.preco });
+  }
+  return saida.sort((a, b) => a.quantidade - b.quantidade).slice(0, 3);
+}
+
+// Texto que vai junto com a imagem (e no WhatsApp). O link, se houver, fica no fim para virar clicável.
+export function mensagemDaPromocao(d: { nome: string; preco: number; frase?: string; ofertas?: Oferta[]; link?: string | null }): string {
+  const linhas = [`${d.frase?.trim() ? `${d.frase.trim()} ` : ""}✨ ${d.nome.trim()} por ${precoBr(d.preco)}`];
+  for (const o of d.ofertas ?? []) linhas.push(`Leve ${textoDaOferta(o)}`);
+  if (d.link) linhas.push(`Garanta o seu pelo link:\n${d.link}`);
+  return linhas.join("\n");
+}
+
+export type NichoDaLoja = "Alimentos" | "Moda" | "BelezaServicos" | "Outros";
+
+// Exemplos dos campos de acordo com o ramo: loja de presentes não vê "X-Bacon".
+export function exemplosDaPromocao(nicho: NichoDaLoja | string | undefined, vendeProdutos: boolean): { nome: string; descricao: string } {
+  if (!vendeProdutos) return { nome: "Ex.: Corte de cabelo", descricao: "Ex.: Corte + escova" };
+  switch (nicho) {
+    case "Alimentos":
+      return { nome: "Ex.: X-Bacon", descricao: "Ex.: Pão, carne, bacon e queijo" };
+    case "Moda":
+      return { nome: "Ex.: Vestido midi floral", descricao: "Ex.: Tamanhos P ao G" };
+    case "BelezaServicos":
+      return { nome: "Ex.: Kit hidratação", descricao: "Ex.: Shampoo + máscara" };
+    default:
+      return { nome: "Ex.: Kit presente", descricao: "Ex.: Caneca + chocolate + cartão" };
+  }
+}
+
+export const FRASES_DE_PROMOCAO = ["Só hoje!", "Oferta especial", "Últimas unidades", "Presente perfeito", "Leve mais, pague menos"];
+
+// Tamanho da letra do nome: encolhe quando é comprido, para caber em duas linhas.
+export function tamanhoDoNomePromo(nome: string, formato: "quadrado" | "story"): number {
+  const n = nome.trim().length;
+  if (formato === "story") return n > 30 ? 28 : n > 16 ? 36 : 42;
+  return n > 24 ? 22 : n > 12 ? 27 : 34;
+}
+
+// Tamanho da foto no Story: encolhe quando a arte tem mais coisa (nome em duas linhas, descrição, ofertas),
+// para tudo caber e sobrar o espaço do adesivo de link embaixo.
+export function ladoDaFotoNoStory(d: { nome: string; descricao?: string; ofertas: number }): number {
+  let lado = 270;
+  if (d.nome.trim().length > 16) lado -= 46;
+  if (d.descricao?.trim()) lado -= 28;
+  if (d.ofertas > 0) lado -= d.ofertas > 2 ? 84 : 44;
+  return Math.max(160, lado);
+}

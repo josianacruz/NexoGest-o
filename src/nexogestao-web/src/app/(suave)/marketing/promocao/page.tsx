@@ -1,429 +1,400 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Nav from "../../../_components/Nav";
-import PageHeader from "../../../_components/PageHeader";
-import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle, ARTE_COR_BASE } from "../../../_components/ui";
-import { API_URL } from "../../../../lib/api";
-import { temModulo } from "../../../../lib/modulos";
-import { rotaDaPromocao } from "../../../../lib/promocao";
+import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../../../lib/exportarArte";
+import { lerPreco, rotaDaPromocao } from "../../../../lib/promocao";
 import { precoSeparado, resumoDoCombo, type ItemDoCombo } from "../../../../lib/combos";
-import { escolherEmpresa } from "../../../../lib/empresaAtiva";
-import { buscarMinhasEmpresas } from "../../../../lib/minhasEmpresas";
+import {
+  FRASES_DE_PROMOCAO,
+  exemplosDaPromocao,
+  linkDoProduto,
+  linkDoWhatsApp,
+  mensagemDaPromocao,
+  ofertasValidas,
+  paletaDaPromocao,
+} from "../../../../lib/storyProduto";
+import ArtePromocao from "../../../_suave/ArtePromocao";
+import BibliotecaRapida from "../../../_suave/BibliotecaRapida";
+import { PreviewEscalado, fotoDaBiblioteca } from "../../../_suave/arte-chic/comum";
+import { useEmpresa } from "../../../_suave/EmpresaContext";
+import { SUAVE } from "../../../_suave/tokens";
+import { useCoresDaFoto } from "../../../_suave/useCoresDaFoto";
 
 interface Produto {
   id: number;
   nome: string;
   preco: number;
+  fotoUrl?: string | null;
+  linkStoryToken?: string | null;
+  linkStoryAtivo?: boolean;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
 }
 
-interface Paleta {
-  background: string;
-  surface: string;
-  accent: string;
-  text: string;
-  mutedText: string;
-}
+type Formato = "quadrado" | "story";
 
-// Paleta usada quando não há foto (ou a extração falha) — elegante, na linha
-// visual roxa do NexoGestão, sem virar o antigo card roxo genérico.
-const PALETA_PADRAO: Paleta = {
-  background: "#1e1b3a",
-  surface: "#2f2a54",
-  accent: "#a78bfa",
-  text: "#ffffff",
-  mutedText: "rgba(255,255,255,0.65)",
-};
+const precoTexto = (n: number) => n.toFixed(2).replace(".", ",");
+const soPreco = (t: string) => t.replace(/[^\d,.]/g, "");
 
-const frasesSugeridas = ["Só hoje!", "Oferta especial!", "Promoção!", "Aproveite!"];
-
-function hexParaRgb(hex: string) {
-  const h = hex.replace("#", "");
-  const norm = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
-  const num = parseInt(norm, 16);
-  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
-}
-
-function rgbParaHex(r: number, g: number, b: number) {
-  return `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")}`;
-}
-
-function misturarCores(hexA: string, hexB: string, t: number) {
-  const a = hexParaRgb(hexA);
-  const b = hexParaRgb(hexB);
-  return rgbParaHex(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
-}
-
-// Fórmula de luminância relativa (WCAG) pra decidir se um texto em cima dessa
-// cor deve ser claro ou escuro, garantindo contraste legível.
-function corDeContraste(hex: string) {
-  const { r, g, b } = hexParaRgb(hex);
-  const [rl, gl, bl] = [r, g, b].map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-  });
-  const luminancia = 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
-  return luminancia > 0.5 ? "#000000" : "#ffffff";
-}
-
-function formatarPrecoBr(valor: string) {
-  const n = Number(valor);
-  if (!valor || Number.isNaN(n)) return null;
-  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
+// Promoção de produto ou combo: escolhe o produto, a arte pega as cores da foto, e dá para postar no Story/Status,
+// mandar no WhatsApp ou baixar. Salão (serviços) vai para a promoção do serviço.
 export default function CriarPromocaoPage() {
-  const [empresaNome, setEmpresaNome] = useState("");
-  const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
+  const { empresa, api } = useEmpresa();
+  const router = useRouter();
   const [produtos, setProdutos] = useState<Produto[]>([]);
-  const [temProdutos, setTemProdutos] = useState(true);
-  const [produtoSelecionado, setProdutoSelecionado] = useState("");
-  const [nomeProduto, setNomeProduto] = useState("");
+  const [produtoId, setProdutoId] = useState("");
+  const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
-  const [precoNormal, setPrecoNormal] = useState("");
-  const [precoPromo, setPrecoPromo] = useState("");
+  const [precoDe, setPrecoDe] = useState("");
+  const [precoPor, setPrecoPor] = useState("");
+  const [ofertas, setOfertas] = useState<{ quantidade: string; preco: string }[]>([]);
   const [frase, setFrase] = useState("Só hoje!");
   const [foto, setFoto] = useState<string | null>(null);
-  const [formato, setFormato] = useState<"quadrado" | "story">("quadrado");
-  const [baixando, setBaixando] = useState(false);
-  const [paleta, setPaleta] = useState<Paleta>(PALETA_PADRAO);
-  const previewRef = useRef<HTMLDivElement>(null);
-  const fotoRef = useRef<HTMLImageElement>(null);
-  const router = useRouter();
+  const [fotoId, setFotoId] = useState<number | null>(null);
+  const [formato, setFormato] = useState<Formato>("story");
+  const [origem, setOrigem] = useState("");
+  const [imagem, setImagem] = useState<Blob | null>(null);
+  const [gerando, setGerando] = useState(false);
+  const [podeCompartilhar, setPodeCompartilhar] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const arteRef = useRef<HTMLDivElement>(null);
+
+  const vendeProdutos = !!empresa?.modulos.includes("Produtos");
+  const exemplos = exemplosDaPromocao(empresa?.nicho, vendeProdutos);
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null;
-    if (!token) {
-      router.push("/login");
+    setOrigem(window.location.origin);
+    setPodeCompartilhar(typeof navigator !== "undefined" && typeof navigator.share === "function");
+  }, []);
+
+  useEffect(() => {
+    if (!empresa) return;
+    const destino = rotaDaPromocao(empresa.modulos);
+    if (destino !== "/marketing/promocao") {
+      router.replace(destino);
       return;
     }
+    if (!empresa.modulos.includes("Produtos")) return;
     (async () => {
-      const resEmpresas = await buscarMinhasEmpresas(token);
-      if (resEmpresas.status === 401) {
-        router.push("/login");
-        return;
+      try {
+        const r = await api("/produtos");
+        if (r.ok) setProdutos(await r.json());
+      } catch {
+        /* sem a lista, dá para digitar à mão */
       }
-      const empresas = await resEmpresas.json();
-      if (empresas.length === 0) return;
-      // Salão (serviços) usa a tela única de promoção do serviço: preenche nome e preço sozinha.
-      const destino = rotaDaPromocao(escolherEmpresa(empresas).modulos ?? []);
-      if (destino !== "/marketing/promocao") {
-        router.replace(destino);
-        return;
-      }
-      setEmpresaNome(escolherEmpresa(empresas).nome);
-      setComandasHabilitadas(escolherEmpresa(empresas).comandasHabilitadas ?? true);
-
-      const usaProdutos = temModulo(escolherEmpresa(empresas).modulos ?? [], "Produtos");
-      setTemProdutos(usaProdutos);
-
-      const resItens = await fetch(
-        `${API_URL}/api/empresas/${escolherEmpresa(empresas).id}/${usaProdutos ? "produtos" : "servicos"}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setProdutos(await resItens.json());
     })();
-  }, [router]);
+  }, [empresa?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function selecionarProduto(id: string) {
-    setProdutoSelecionado(id);
-    const produto = produtos.find((p) => p.id === Number(id));
-    if (produto) {
-      setNomeProduto(produto.nome);
-      // O preço do produto já entra na arte (antes ficava R$ 0,00 até digitar o preço promocional).
-      setPrecoPromo(String(produto.preco));
-      if (produto.ehCombo && produto.itensCombo?.length) {
-        // Combo: a descrição diz o que vem dentro e o "de" mostra quanto sairia comprando separado.
-        setDescricao(resumoDoCombo(produto.itensCombo));
-        const separado = precoSeparado(produto.itensCombo, new Map(produtos.map((p) => [p.id, p.preco])));
-        setPrecoNormal(separado > produto.preco ? String(separado) : "");
+  const produto = produtos.find((p) => p.id === Number(produtoId)) ?? null;
+
+  function escolherProduto(id: string) {
+    setProdutoId(id);
+    const p = produtos.find((x) => x.id === Number(id));
+    if (!p) return;
+    setNome(p.nome);
+    setPrecoPor(precoTexto(p.preco));
+    if (p.ehCombo && p.itensCombo?.length) {
+      // Combo: a descrição diz o que vem dentro, e o "de" mostra quanto sairia comprando separado.
+      setDescricao(resumoDoCombo(p.itensCombo, new Map(produtos.map((x) => [x.id, x.nome]))));
+      const separado = precoSeparado(p.itensCombo, new Map(produtos.map((x) => [x.id, x.preco])));
+      setPrecoDe(separado > p.preco ? precoTexto(separado) : "");
+    } else {
+      setDescricao("");
+      setPrecoDe("");
+    }
+    if (p.fotoUrl) {
+      setFoto(p.fotoUrl);
+      setFotoId(null);
+    }
+  }
+
+  const cores = useCoresDaFoto(foto);
+  const paleta = useMemo(() => paletaDaPromocao(cores), [cores]);
+  const valorPor = lerPreco(precoPor);
+  const valorDe = lerPreco(precoDe);
+  const listaDeOfertas = useMemo(
+    () => ofertasValidas(ofertas.map((o) => ({ quantidade: Number(o.quantidade) || null, preco: lerPreco(o.preco) }))),
+    [ofertas]
+  );
+  const link = produto?.linkStoryToken && produto.linkStoryAtivo && origem ? linkDoProduto(origem, produto.linkStoryToken) : null;
+  const pronto = !!nome.trim() && valorPor != null;
+  const mensagem = pronto && valorPor != null ? mensagemDaPromocao({ nome, preco: valorPor, frase, ofertas: listaDeOfertas, link }) : "";
+  const nomeArquivo = `promocao-${nome.trim().replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "arte"}.png`;
+
+  // A imagem fica pronta logo que a arte muda: no toque, o celular abre a lista de apps na hora.
+  useEffect(() => {
+    setImagem(null);
+    if (!pronto) return;
+    let vivo = true;
+    const espera = setTimeout(async () => {
+      if (!arteRef.current) return;
+      try {
+        const blob = await artePng(arteRef.current, 1080);
+        if (vivo) setImagem(blob);
+      } catch {
+        /* gera de novo no toque */
+      }
+    }, 800);
+    return () => {
+      vivo = false;
+      clearTimeout(espera);
+    };
+  }, [pronto, nome, descricao, precoDe, precoPor, listaDeOfertas, frase, foto, paleta, formato]);
+
+  async function pegarImagem() {
+    if (imagem) return imagem;
+    if (!arteRef.current) throw new Error("Não consegui gerar a imagem.");
+    const blob = await artePng(arteRef.current, 1080);
+    setImagem(blob);
+    return blob;
+  }
+
+  function copiarLink() {
+    if (!link) return false;
+    navigator.clipboard?.writeText(link).catch(() => {});
+    return true;
+  }
+
+  async function compartilhar() {
+    setErro(null);
+    setAviso(null);
+    const copiou = copiarLink();
+    setGerando(true);
+    try {
+      const blob = await pegarImagem();
+      if (podeCompartilharImagem(blob, nomeArquivo)) {
+        await compartilharImagem(blob, nomeArquivo, mensagem || undefined);
+        if (copiou) setAviso("O link já está copiado. No Instagram, toque no adesivo Link e cole. No WhatsApp, ele vai na legenda.");
       } else {
-        setPrecoNormal(String(produto.preco));
+        baixarPng(blob, nomeArquivo);
+        setAviso(copiou ? "Imagem baixada e link copiado." : "Imagem baixada.");
       }
-    }
-  }
-
-  function onFotoChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const arquivo = e.target.files?.[0];
-    if (!arquivo) {
-      setFoto(null);
-      setPaleta(PALETA_PADRAO);
-      return;
-    }
-    const leitor = new FileReader();
-    leitor.onload = () => setFoto(leitor.result as string);
-    leitor.readAsDataURL(arquivo);
-  }
-
-  // Roda no navegador assim que a foto termina de carregar — extrai as cores
-  // predominantes da própria imagem e monta a paleta da arte automaticamente.
-  async function extrairPaletaDaFoto() {
-    if (!fotoRef.current) return;
-    try {
-      const { getSwatchesSync } = await import("colorthief");
-      const swatches = getSwatchesSync(fotoRef.current, { colorCount: 8 });
-
-      const escura = swatches.DarkMuted?.color ?? swatches.DarkVibrant?.color ?? swatches.Muted?.color;
-      const vibrante =
-        swatches.Vibrant?.color ?? swatches.LightVibrant?.color ?? swatches.DarkVibrant?.color ?? escura;
-
-      if (!escura || !vibrante) {
-        setPaleta(PALETA_PADRAO);
-        return;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      try {
+        baixarPng(await pegarImagem(), nomeArquivo);
+        setAviso("Imagem baixada.");
+      } catch {
+        setErro(e instanceof Error ? e.message : "Não consegui gerar a imagem.");
       }
-
-      const background = escura.hex();
-      const accent = vibrante.hex();
-      const text = escura.textColor;
-
-      setPaleta({
-        background,
-        surface: misturarCores(background, accent, 0.25),
-        accent,
-        text,
-        mutedText: text === "#ffffff" ? "rgba(255,255,255,0.65)" : "rgba(0,0,0,0.6)",
-      });
-    } catch {
-      // Se a extração falhar por qualquer motivo, mantém a arte com a paleta padrão.
-      setPaleta(PALETA_PADRAO);
-    }
-  }
-
-  async function baixarImagem() {
-    if (!previewRef.current) return;
-    setBaixando(true);
-    try {
-      const { toPng } = await import("html-to-image");
-      const dataUrl = await toPng(previewRef.current, { pixelRatio: 2 });
-      const link = document.createElement("a");
-      link.download = `promocao-${nomeProduto || "arte"}.png`;
-      link.href = dataUrl;
-      link.click();
     } finally {
-      setBaixando(false);
+      setGerando(false);
     }
   }
 
-  const dimensoes = formato === "quadrado" ? "aspect-square" : "aspect-[9/16]";
+  async function baixar() {
+    setErro(null);
+    setAviso(null);
+    setGerando(true);
+    try {
+      baixarPng(await pegarImagem(), nomeArquivo);
+      setAviso("Imagem baixada.");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não consegui gerar a imagem.");
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  if (!empresa) return null;
 
   return (
-    <>
-      <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
-      <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader titulo="Criar Promoção" />
+    <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+      <Link href="/marketing" className="text-sm font-semibold text-violet-800 hover:underline dark:text-violet-200">
+        ← Marketing
+      </Link>
+      <h1 className="mb-1 mt-2 text-2xl font-bold tracking-tight">Criar promoção</h1>
+      <p className={`mb-6 text-sm ${SUAVE.textoSuave}`}>Escolha o produto ou combo. A arte pega as cores da foto, e você posta no Story, no Status ou manda no WhatsApp.</p>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Formulário */}
-          <div className={`${cardStyle} p-5 flex flex-col gap-3`}>
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle}>{temProdutos ? "Produto cadastrado (opcional)" : "Serviço cadastrado (opcional)"}</label>
-              <select
-                value={produtoSelecionado}
-                onChange={(e) => selecionarProduto(e.target.value)}
-                className={inputStyle}
-              >
-                <option value="">Digitar manualmente</option>
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <section className={`${SUAVE.cartao} grid content-start gap-4 p-5`}>
+          {vendeProdutos && (
+            <div>
+              <label htmlFor="promo-produto" className={SUAVE.rotulo}>
+                Produto ou combo (opcional)
+              </label>
+              <select id="promo-produto" className={SUAVE.campo} value={produtoId} onChange={(e) => escolherProduto(e.target.value)}>
+                <option value="">Digitar à mão</option>
                 {produtos.map((p) => (
                   <option key={p.id} value={p.id}>
+                    {p.ehCombo ? "🎁 " : ""}
                     {p.nome}
                   </option>
                 ))}
               </select>
             </div>
+          )}
 
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle}>{temProdutos ? "Nome do produto" : "Nome do serviço"}</label>
-              <input
-                value={nomeProduto}
-                onChange={(e) => setNomeProduto(e.target.value)}
-                placeholder={temProdutos ? "Ex: X-Bacon" : "Ex: Corte de cabelo"}
-                className={inputStyle}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Descrição (opcional)</label>
-              <input
-                value={descricao}
-                onChange={(e) => setDescricao(e.target.value)}
-                placeholder={temProdutos ? "Ex: Pão, carne, bacon e queijo" : "Ex: Corte + escova"}
-                className={inputStyle}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex min-w-0 flex-col gap-1">
-                <label className={labelStyle}>Preço normal (opcional)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={precoNormal}
-                  onChange={(e) => setPrecoNormal(e.target.value)}
-                  className={`${inputStyle} w-full min-w-0`}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                <label className={labelStyle}>Preço promocional</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={precoPromo}
-                  onChange={(e) => setPrecoPromo(e.target.value)}
-                  className={`${inputStyle} w-full min-w-0`}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Frase promocional</label>
-              <input
-                value={frase}
-                onChange={(e) => setFrase(e.target.value)}
-                list="frases-sugeridas"
-                className={inputStyle}
-              />
-              <datalist id="frases-sugeridas">
-                {frasesSugeridas.map((f) => (
-                  <option key={f} value={f} />
-                ))}
-              </datalist>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className={labelStyle}>Foto (opcional)</span>
-              <div className="flex items-center gap-3">
-                {foto && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={foto} alt="Foto escolhida" className="h-16 w-16 rounded-2xl object-cover" />
-                )}
-                <label className={`${botaoSecundario} cursor-pointer`}>
-                  📷 {foto ? "Trocar foto" : "Escolher foto"}
-                  <input type="file" accept="image/*" onChange={onFotoChange} className="sr-only" />
-                </label>
-                {foto && (
-                  <button type="button" onClick={() => setFoto(null)} className="text-sm font-semibold underline">
-                    Tirar
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Formato</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFormato("quadrado")}
-                  className={formato === "quadrado" ? botaoPrimario : botaoSecundario}
-                >
-                  Post quadrado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormato("story")}
-                  className={formato === "story" ? botaoPrimario : botaoSecundario}
-                >
-                  Story/Status
-                </button>
-              </div>
-            </div>
-
-            <button
-              onClick={baixarImagem}
-              disabled={baixando || !nomeProduto || !precoPromo}
-              className={`${botaoPrimario} mt-2`}
-            >
-              {baixando ? "Gerando..." : "Baixar imagem"}
-            </button>
+          <div>
+            <label htmlFor="promo-nome" className={SUAVE.rotulo}>
+              Nome
+            </label>
+            <input id="promo-nome" className={SUAVE.campo} maxLength={60} value={nome} onChange={(e) => setNome(e.target.value)} placeholder={exemplos.nome} />
           </div>
 
-          {/* Preview */}
-          <div className="flex flex-col items-center">
-            <div
-              ref={previewRef}
-              data-arte
-              className={`w-full max-w-sm ${dimensoes} overflow-hidden relative flex flex-col`}
-              // A arte não segue o tema da interface: cor e esquema fixos, independentes do modo claro/escuro.
-              style={{
-                color: ARTE_COR_BASE,
-                colorScheme: "light",
-                ...(foto
-                  ? { background: paleta.background }
-                  : { backgroundImage: `linear-gradient(160deg, ${paleta.surface}, ${paleta.background})` }),
+          <div>
+            <label htmlFor="promo-desc" className={SUAVE.rotulo}>
+              Descrição (opcional)
+            </label>
+            <input id="promo-desc" className={SUAVE.campo} maxLength={90} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={exemplos.descricao} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label htmlFor="promo-de" className={SUAVE.rotulo}>
+                Preço normal (opcional)
+              </label>
+              <input id="promo-de" className={SUAVE.campo} inputMode="decimal" placeholder="R$" value={precoDe} onChange={(e) => setPrecoDe(soPreco(e.target.value))} />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="promo-por" className={SUAVE.rotulo}>
+                Preço da promoção
+              </label>
+              <input id="promo-por" className={SUAVE.campo} inputMode="decimal" placeholder="R$" value={precoPor} onChange={(e) => setPrecoPor(soPreco(e.target.value))} />
+            </div>
+          </div>
+
+          <div className="grid gap-2">
+            <p className={SUAVE.rotulo}>Leve mais, pague menos (opcional)</p>
+            {ofertas.map((o, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="text-sm">Leve</span>
+                <input
+                  aria-label="Quantidade"
+                  className={`${SUAVE.campo} !w-20`}
+                  inputMode="numeric"
+                  placeholder="2"
+                  value={o.quantidade}
+                  onChange={(e) => setOfertas((l) => l.map((x, j) => (j === i ? { ...x, quantidade: e.target.value.replace(/\D/g, "").slice(0, 3) } : x)))}
+                />
+                <span className="text-sm">por</span>
+                <input
+                  aria-label="Preço"
+                  className={`${SUAVE.campo} min-w-0 flex-1`}
+                  inputMode="decimal"
+                  placeholder="R$ 25,00"
+                  value={o.preco}
+                  onChange={(e) => setOfertas((l) => l.map((x, j) => (j === i ? { ...x, preco: soPreco(e.target.value) } : x)))}
+                />
+                <button type="button" aria-label="Tirar oferta" className="min-h-11 px-2 text-sm font-semibold text-red-700 dark:text-red-300" onClick={() => setOfertas((l) => l.filter((_, j) => j !== i))}>
+                  ✕
+                </button>
+              </div>
+            ))}
+            {ofertas.length < 3 && (
+              <button type="button" className={`${SUAVE.botaoSecundario} !min-h-0 w-fit !py-2 text-sm`} onClick={() => setOfertas((l) => [...l, { quantidade: String(l.length + 2), preco: "" }])}>
+                + Oferta (ex.: 2 por R$ 25)
+              </button>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="promo-frase" className={SUAVE.rotulo}>
+              Chamada
+            </label>
+            <div className="mb-2 flex flex-wrap gap-2">
+              {FRASES_DE_PROMOCAO.map((f) => (
+                <button key={f} type="button" onClick={() => setFrase(f)} className={frase === f ? SUAVE.chipAtivo : SUAVE.chip}>
+                  {f}
+                </button>
+              ))}
+            </div>
+            <input id="promo-frase" className={SUAVE.campo} maxLength={28} value={frase} onChange={(e) => setFrase(e.target.value)} placeholder="Escreva a sua chamada" />
+          </div>
+
+          <div className="grid gap-2">
+            <p className={SUAVE.rotulo}>Foto — toque em uma recente ou envie outra</p>
+            <BibliotecaRapida
+              selecionadaId={fotoId}
+              aoEscolher={async (m, d) => {
+                try {
+                  setFoto(await fotoDaBiblioteca(api, m, d));
+                  setFotoId(m.id);
+                } catch (e) {
+                  setErro(e instanceof Error ? e.message : "Não consegui carregar essa foto.");
+                }
               }}
-            >
-              {/* Foto ocupa ~60% da arte — o resto é sempre reservado pras informações,
-                  então o texto nunca fica espremido no rodapé. */}
-              {foto && (
-                <div className="relative shrink-0 overflow-hidden" style={{ height: "60%" }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    ref={fotoRef}
-                    src={foto}
-                    alt=""
-                    crossOrigin="anonymous"
-                    onLoad={extrairPaletaDaFoto}
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                  {/* Transição suave entre a foto e o fundo da arte, pra foto parecer parte da composição */}
-                  <div
-                    className="absolute inset-0"
-                    style={{ background: `linear-gradient(to bottom, transparent 45%, ${paleta.background} 100%)` }}
-                  />
-                </div>
-              )}
-
-              <span
-                className="absolute top-4 left-4 text-xs font-semibold tracking-wide"
-                style={{ color: paleta.text }}
-              >
-                {empresaNome}
-              </span>
-
-              {/* Bloco de informações: ocupa o espaço restante e centraliza o
-                  conteúdo verticalmente, então funciona com ou sem descrição/preço
-                  antigo e com nomes de produto de uma ou duas linhas. */}
-              <div className="flex-1 min-h-0 flex flex-col justify-center gap-1.5 px-6 py-5">
-                {frase && (
-                  <span
-                    className="inline-block w-fit text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 mb-1"
-                    style={{ background: paleta.accent, color: corDeContraste(paleta.accent) }}
-                  >
-                    {frase}
-                  </span>
-                )}
-                <h2 className="text-2xl font-bold leading-tight" style={{ color: paleta.text }}>
-                  {nomeProduto || (temProdutos ? "Nome do produto" : "Nome do serviço")}
-                </h2>
-                {descricao && (
-                  <p className="text-sm" style={{ color: paleta.mutedText }}>
-                    {descricao}
-                  </p>
-                )}
-                <div className="flex items-baseline gap-2 mt-1">
-                  {precoNormal &&
-                    precoPromo &&
-                    Number(precoNormal) > Number(precoPromo) &&
-                    formatarPrecoBr(precoNormal) && (
-                      <span className="text-sm line-through" style={{ color: paleta.mutedText }}>
-                        {formatarPrecoBr(precoNormal)}
-                      </span>
-                    )}
-                  <span className="text-3xl font-extrabold" style={{ color: paleta.accent }}>
-                    {formatarPrecoBr(precoPromo) ?? "R$ --,--"}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <p className="text-xs text-black/60 dark:text-white/55 mt-2">Pré-visualização da arte</p>
+            />
           </div>
+
+          <div>
+            <p className={SUAVE.rotulo}>Formato</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setFormato("story")} className={formato === "story" ? SUAVE.chipAtivo : SUAVE.chip}>
+                Story/Status
+              </button>
+              <button type="button" onClick={() => setFormato("quadrado")} className={formato === "quadrado" ? SUAVE.chipAtivo : SUAVE.chip}>
+                Post quadrado
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div className="order-first grid content-start gap-3 lg:order-none">
+          <div className={`mx-auto w-full ${formato === "story" ? "max-w-[260px]" : "max-w-[340px]"}`}>
+            <PreviewEscalado larguraArte={360}>
+              <ArtePromocao
+                ref={arteRef}
+                d={{
+                  formato,
+                  nome,
+                  descricao,
+                  ehCombo: !!produto?.ehCombo,
+                  frase,
+                  precoDe: valorDe,
+                  precoPor: valorPor,
+                  ofertas: listaDeOfertas,
+                  foto,
+                  paleta,
+                }}
+              />
+            </PreviewEscalado>
+          </div>
+
+          <button type="button" disabled={!pronto || gerando} onClick={compartilhar} className={`${SUAVE.botaoPrimario} w-full text-base`}>
+            {gerando ? "Gerando imagem…" : podeCompartilhar ? "📲 Postar no Story ou Status" : "📲 Baixar para postar"}
+          </button>
+          {pronto ? (
+            <a href={linkDoWhatsApp(mensagem)} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} w-full text-base`}>
+              💬 Mandar no WhatsApp
+            </a>
+          ) : (
+            <button type="button" disabled className={`${SUAVE.botaoSucesso} w-full text-base`}>
+              💬 Mandar no WhatsApp
+            </button>
+          )}
+          <div className={`grid gap-2 ${link ? "grid-cols-2" : "grid-cols-1"}`}>
+            <button type="button" disabled={!pronto || gerando} onClick={baixar} className={`${SUAVE.botaoSecundario} !min-h-0 !py-2.5 text-sm`}>
+              🖼️ Baixar imagem
+            </button>
+            {link && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (copiarLink()) setAviso("Link copiado. Cole no adesivo Link do Instagram ou na legenda.");
+                }}
+                className={`${SUAVE.botaoSecundario} !min-h-0 !py-2.5 text-sm`}
+              >
+                🔗 Copiar link
+              </button>
+            )}
+          </div>
+          {!pronto && <p className={`text-xs ${SUAVE.textoSuave}`}>Escreva o nome e o preço da promoção para liberar os botões.</p>}
+          {erro && (
+            <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
+              {erro}
+            </p>
+          )}
+          {aviso && (
+            <p role="status" className={`rounded-2xl p-3 text-sm ${SUAVE.seloOk}`}>
+              {aviso}
+            </p>
+          )}
         </div>
-      </main>
-    </>
+      </div>
+    </main>
   );
 }

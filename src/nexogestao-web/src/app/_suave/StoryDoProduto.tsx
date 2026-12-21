@@ -1,12 +1,10 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem } from "../../lib/exportarArte";
 import { familiaCorpo, familiaTitulo, fonteCorpo, fonteTitulo } from "../../lib/chic";
 import {
   FRASE_DO_STORY,
-  PALETA_STORY_PADRAO,
-  coresDosPixels,
   linkDoWhatsApp,
   mensagemDoProduto,
   paletaDoStory,
@@ -16,41 +14,7 @@ import {
 } from "../../lib/storyProduto";
 import { PreviewEscalado } from "../_comum/PreviewEscalado";
 import { SUAVE } from "./tokens";
-
-// Lê a foto num quadradinho de 48 x 48 e tira dela as cores da arte (tudo no celular, nada vai ao servidor).
-function usePaletaDaFoto(foto: string | null): PaletaStory {
-  const [paleta, setPaleta] = useState<PaletaStory>(PALETA_STORY_PADRAO);
-  useEffect(() => {
-    if (!foto) {
-      setPaleta(PALETA_STORY_PADRAO);
-      return;
-    }
-    let vivo = true;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      try {
-        const lado = 48;
-        const tela = document.createElement("canvas");
-        tela.width = lado;
-        tela.height = lado;
-        const ctx = tela.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, lado, lado);
-        const cores = coresDosPixels(ctx.getImageData(0, 0, lado, lado).data);
-        if (vivo) setPaleta(paletaDoStory(cores));
-      } catch {
-        if (vivo) setPaleta(PALETA_STORY_PADRAO);
-      }
-    };
-    img.onerror = () => vivo && setPaleta(PALETA_STORY_PADRAO);
-    img.src = foto;
-    return () => {
-      vivo = false;
-    };
-  }, [foto]);
-  return paleta;
-}
+import { useCoresDaFoto } from "./useCoresDaFoto";
 
 export interface DadosArteProduto {
   nome: string;
@@ -198,7 +162,8 @@ export default function StoryDoProduto({
   escolherFoto: ReactNode;
   aoAlternarLink: () => void;
 }) {
-  const paleta = usePaletaDaFoto(foto);
+  const cores = useCoresDaFoto(foto);
+  const paleta = useMemo(() => paletaDoStory(cores), [cores]);
   const arteRef = useRef<HTMLDivElement>(null);
   const [imagem, setImagem] = useState<Blob | null>(null);
   const [gerando, setGerando] = useState(false);
