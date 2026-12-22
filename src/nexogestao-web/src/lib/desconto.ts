@@ -23,3 +23,14 @@ export function conferirPrecoCombinado(combinado: number | null, subtotalNormal:
     return { valido: false, erro: "O preço combinado não pode ser maior que o normal." };
   return { valido: true, erro: null };
 }
+
+/**
+ * Valor final: a dona digita quanto vai cobrar e o sistema calcula o desconto (total - valor final).
+ * Valor final maior que o total não vira desconto negativo: devolve 0 e a mensagem.
+ */
+export function descontoPorValorFinal(subtotal: number, valorFinal: number | null): { desconto: number; erro: string | null } {
+  if (valorFinal === null || subtotal <= 0) return { desconto: 0, erro: null };
+  if (Math.round(valorFinal * 100) > Math.round(subtotal * 100))
+    return { desconto: 0, erro: `O valor final não pode ser maior que o total (R$ ${subtotal.toFixed(2)}).` };
+  return { desconto: Math.round((subtotal - valorFinal) * 100) / 100, erro: null };
+}
