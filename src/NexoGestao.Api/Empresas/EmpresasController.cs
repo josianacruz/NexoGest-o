@@ -40,9 +40,16 @@ public class EmpresasController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome da empresa é obrigatório." });
 
+        var nome = request.Nome.Trim();
+        if (nome.Length > TamanhoMaximoDoNome)
+            return BadRequest(new { mensagem = $"O nome do negócio pode ter até {TamanhoMaximoDoNome} letras." });
+
+        if (request.TipoNegocio is { } tipoPedido && !Enum.IsDefined(tipoPedido))
+            return BadRequest(new { mensagem = "Escolha o tipo do seu negócio." });
+
         var empresa = new Empresa
         {
-            Nome = request.Nome,
+            Nome = nome,
             Segmento = request.Segmento,
             ComandasHabilitadas = request.ComandasHabilitadas,
             TipoNegocio = request.TipoNegocio,
@@ -70,15 +77,46 @@ public class EmpresasController : ControllerBase
 
         await _context.SaveChangesAsync();
 
-        // Avisa a administradora no celular (se Alertas__NtfyTopico estiver configurado): só nome, tipo e totais.
-        var alerta = HttpContext?.RequestServices?.GetService<AlertaAdmin>();
-        if (alerta is not null && alerta.Configurado)
-        {
-            var totalEmpresas = await _context.Empresas.CountAsync();
-            _ = alerta.EnviarAsync("Nova conta no NexoGestão", $"{empresa.Nome} ({empresa.TipoNegocio?.ToString() ?? "sem tipo"}). Agora são {totalEmpresas} empresas.");
-        }
+        var dono = await _context.Users.AsNoTracking().Where(u => u.Id == UsuarioId).Select(u => u.Email).FirstOrDefaultAsync();
+        var nomePessoa = await _context.UserClaims.AsNoTracking().Where(c => c.UserId == UsuarioId && c.ClaimType == NexoGestao.Api.Auth.AuthController.ClaimNome).Select(c => c.ClaimValue).FirstOrDefaultAsync();
+        await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.LojaCadastrada, UsuarioId, dono, nomePessoa, empresa.Id, empresa.Nome);
+
+        await AvisarAdministradoraAsync(empresa, nomePessoa);
 
         return Ok(new { empresa.Id, empresa.Nome });
+    }
+
+    public const int TamanhoMaximoDoNome = 120;
+
+    // Loja nova: avisa a administradora no celular (ntfy, se ligado) e por e-mail (Admin__Emails, pelo Brevo).
+    // Nunca atrapalha o cadastro: qualquer falha no aviso fica só no log.
+    private async Task AvisarAdministradoraAsync(Empresa empresa, string? nomePessoa)
+    {
+        if (EhAdminMaster)
+            return;
+        var servicos = HttpContext?.RequestServices;
+        var configuracao = servicos?.GetService<IConfiguration>();
+        var alerta = servicos?.GetService<AlertaAdmin>();
+        var email = servicos?.GetService<IEnvioDeEmail>();
+        var destinos = AdminMaster.Lista(configuracao);
+        var mandaEmail = email is not null && email.Configurado && destinos.Count > 0;
+        if ((alerta is null || !alerta.Configurado) && !mandaEmail)
+            return;
+
+        var totalEmpresas = await _context.Empresas.CountAsync();
+        var dono = await _context.Users.AsNoTracking().Where(u => u.Id == UsuarioId).Select(u => new { u.Email, u.PhoneNumber }).FirstOrDefaultAsync();
+
+        if (alerta is not null && alerta.Configurado)
+            _ = alerta.EnviarAsync("Nova loja no NexoGestão", $"{empresa.Nome} ({AvisoDeNovaEmpresa.NomeDoRamo(empresa.TipoNegocio)}). Agora são {totalEmpresas} lojas.");
+
+        if (mandaEmail)
+        {
+            var site = configuracao?["Site:Url"]?.Trim().TrimEnd('/') is { Length: > 0 } u ? u : OrigensPermitidas.Producao[0];
+            var msg = AvisoDeNovaEmpresa.Montar(empresa.Nome, empresa.TipoNegocio, nomePessoa, dono?.Email, dono?.PhoneNumber, totalEmpresas, site);
+            var envio = email!;
+            foreach (var para in destinos)
+                _ = Task.Run(() => envio.EnviarAsync(para, msg.Assunto, msg.Texto, msg.Html));
+        }
     }
 
     [HttpGet("minhas")]
@@ -207,8 +245,8 @@ public class EmpresasController : ControllerBase
         var empresa = await _context.Empresas.FirstOrDefaultAsync(e => e.Id == empresaId);
         if (empresa is null)
             return NotFound();
-        if (!EhAdminMaster && empresa.TipoNegocio is not null)
-            return Conflict(new { mensagem = "O tipo do negócio já foi escolhido. Para mudar, fale com o suporte." });
+        // A dona pode trocar o ramo depois (quem vende produtos e marcou "salão" no cadastro corrige sozinha em
+        // Configurações). Só muda as telas ligadas; nada é apagado.
 
         await AplicadorDePerfil.AplicarAsync(_context, empresa, perfil);
         return Ok(new { empresaId, Perfil = perfil });

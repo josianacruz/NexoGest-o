@@ -46,6 +46,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MidiaLoja> MidiasLoja => Set<MidiaLoja>();
     public DbSet<PromocaoServico> PromocoesServico => Set<PromocaoServico>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<RegistroAcesso> RegistrosAcesso => Set<RegistroAcesso>();
     public DbSet<AvaliacaoServico> AvaliacoesServico => Set<AvaliacaoServico>();
     public DbSet<FotoAvaliacao> FotosAvaliacao => Set<FotoAvaliacao>();
     public DbSet<ContaAtendimento> ContasAtendimento => Set<ContaAtendimento>();
@@ -160,6 +161,14 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Produto>().Property(p => p.AtributosJson).HasMaxLength(4000);
         builder.Entity<RefreshToken>().HasIndex(r => r.TokenHash).IsUnique();
         builder.Entity<RefreshToken>().HasIndex(r => r.UsuarioId);
+
+        // Registro de acessos (só a administradora lê): sem filtro por empresa, textos curtos.
+        builder.Entity<RegistroAcesso>().HasIndex(r => r.Data);
+        builder.Entity<RegistroAcesso>().Property(r => r.Tipo).HasConversion<string>().HasMaxLength(20);
+        builder.Entity<RegistroAcesso>().Property(r => r.UsuarioId).HasMaxLength(64);
+        builder.Entity<RegistroAcesso>().Property(r => r.Email).HasMaxLength(256);
+        builder.Entity<RegistroAcesso>().Property(r => r.Nome).HasMaxLength(80);
+        builder.Entity<RegistroAcesso>().Property(r => r.EmpresaNome).HasMaxLength(120);
 
         // Avaliação por foto: cada empresa só enxerga as suas (o mesmo "porteiro" das outras tabelas).
         builder.Entity<AvaliacaoServico>().HasQueryFilter(a => EmpresaAtualId != null && a.EmpresaId == EmpresaAtualId);

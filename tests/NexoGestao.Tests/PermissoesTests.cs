@@ -76,7 +76,8 @@ public class PermissoesTests
                     gravam.Add($"{t.Name}.{m.Name}");
             }
         }
-        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "InteressePublicoController.Criar", "VagaPublicaController.Confirmar" }.OrderBy(x => x),
+        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "InteressePublicoController.Criar", "VagaPublicaController.Confirmar",
+            "VisitaDoCadastroController.AbriuCadastro" }.OrderBy(x => x),
             gravam.OrderBy(x => x));
     }
 
@@ -267,7 +268,7 @@ public class PermissoesTests
     }
 
     [Fact]
-    public async Task Dono_escolhe_o_tipo_no_primeiro_acesso_uma_vez_so_e_sem_virar_administrador()
+    public async Task Dono_escolhe_o_tipo_e_pode_trocar_depois_sem_virar_administrador()
     {
         var db = await Cenario();
         db.Empresas.Add(new Empresa { Id = 3, Nome = "Recém-criada" });
@@ -291,8 +292,13 @@ public class PermissoesTests
         Assert.Equal(TipoNegocio.Alimentacao, empresa.TipoNegocio);
         Assert.Equal(NichoLoja.Alimentos, empresa.Nicho);
 
-        // segunda tentativa (trocar de ideia) é recusada: mudança só pela administradora
-        Assert.IsType<ConflictObjectResult>(await dono.EscolherTipo(3, new EscolherTipoRequest("Salao")));
+        // trocar de ideia depois (escolheu errado no cadastro) muda as telas ligadas
+        Assert.IsType<OkObjectResult>(await dono.EscolherTipo(3, new EscolherTipoRequest("Loja")));
+        var depois = await db.ModulosEmpresa.IgnoreQueryFilters().Where(m => m.EmpresaId == 3 && m.Habilitado).Select(m => m.Modulo).ToListAsync();
+        Assert.Equal(PerfisDeAcesso.Modulos["Loja"].OrderBy(x => x), depois.OrderBy(x => x));
+        Assert.Equal(TipoNegocio.Comercio, (await db.Empresas.IgnoreQueryFilters().SingleAsync(e => e.Id == 3)).TipoNegocio);
+        // e continua sem poder virar "Completo"
+        Assert.IsType<BadRequestObjectResult>(await dono.EscolherTipo(3, new EscolherTipoRequest("Completo")));
     }
 
     [Fact]

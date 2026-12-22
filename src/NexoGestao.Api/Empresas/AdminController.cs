@@ -76,6 +76,122 @@ public class AdminController : ControllerBase
         }));
     }
 
+    // Novos clientes: cada conta criada, a loja que ela cadastrou (nome, ramo, data), o telefone para chamar no WhatsApp
+    // e quantas vezes entrou. "Entrar" = login com e-mail e senha; "último acesso" também conta quando o app renova a
+    // sessão sozinho ao abrir. Contas sem loja são quem criou o login mas não terminou o cadastro do negócio.
+    [HttpGet("novos-clientes")]
+    public async Task<IActionResult> NovosClientes()
+    {
+        if (!EhAdmin)
+            return Forbid();
+
+        var agora = DateTime.UtcNow;
+        var admins = AdminMaster.Lista(_configuracao);
+
+        var usuarios = await _context.Users.AsNoTracking().Select(u => new { u.Id, u.Email, u.PhoneNumber }).ToListAsync();
+        var nomes = await _context.UserClaims.AsNoTracking().Where(c => c.ClaimType == NexoGestao.Api.Auth.AuthController.ClaimNome)
+            .Select(c => new { c.UserId, c.ClaimValue }).ToListAsync();
+        var nomePorUsuario = nomes.GroupBy(n => n.UserId).ToDictionary(g => g.Key, g => g.First().ClaimValue);
+        var sessoes = await _context.RefreshTokens.AsNoTracking()
+            .GroupBy(r => r.UsuarioId)
+            .Select(g => new { Usuario = g.Key, Primeiro = g.Min(r => r.CriadoEm), Ultimo = g.Max(r => r.CriadoEm) })
+            .ToDictionaryAsync(x => x.Usuario);
+        // Login de verdade = token que não nasceu da renovação de outro.
+        var entradas = await _context.RefreshTokens.AsNoTracking()
+            .Where(r => !_context.RefreshTokens.Any(o => o.SubstituidoPorHash == r.TokenHash))
+            .Select(r => new { r.UsuarioId, r.CriadoEm })
+            .ToListAsync();
+        var entradasPorUsuario = entradas.GroupBy(e => e.UsuarioId).ToDictionary(g => g.Key, g => g.Select(e => e.CriadoEm).ToList());
+        var lojas = await _context.MembrosEmpresa.AsNoTracking()
+            .Where(m => m.Papel == PapelUsuario.Dono)
+            .Select(m => new { m.UsuarioId, m.Empresa.Id, m.Empresa.Nome, m.Empresa.TipoNegocio, m.Empresa.DataCriacao })
+            .ToListAsync();
+        var lojasPorUsuario = lojas.GroupBy(l => l.UsuarioId).ToDictionary(g => g.Key, g => g.OrderBy(l => l.DataCriacao).ToList());
+
+        var linhas = usuarios
+            .Select(u =>
+            {
+                lojasPorUsuario.TryGetValue(u.Id, out var suas);
+                sessoes.TryGetValue(u.Id, out var sessao);
+                var logins = entradasPorUsuario.TryGetValue(u.Id, out var l) ? l : new List<DateTime>();
+                var cadastro = new[] { suas?.FirstOrDefault()?.DataCriacao, sessao?.Primeiro }.Where(d => d is not null).Min();
+                return new
+                {
+                    Nome = nomePorUsuario.GetValueOrDefault(u.Id),
+                    u.Email,
+                    Telefone = u.PhoneNumber,
+                    WhatsApp = WhatsAppUtil.Normalizar(u.PhoneNumber),
+                    EhAdministradora = u.Email is not null && admins.Contains(u.Email),
+                    CadastroEm = cadastro,
+                    UltimoAcesso = sessao?.Ultimo,
+                    Entradas = logins.Count,
+                    EntradasUltimos7Dias = logins.Count(d => d > agora.AddDays(-7)),
+                    Lojas = (suas ?? new()).Select(x => new { x.Id, x.Nome, Ramo = AvisoDeNovaEmpresa.NomeDoRamo(x.TipoNegocio), x.DataCriacao }).ToList(),
+                };
+            })
+            .OrderByDescending(x => x.CadastroEm ?? DateTime.MinValue)
+            .ToList();
+
+        var clientes = linhas.Where(x => !x.EhAdministradora).ToList();
+        var hojeSp = agora.AddHours(-3).Date;
+        return Ok(new
+        {
+            Agora = agora,
+            Hoje = clientes.Count(x => x.CadastroEm is { } d && d.AddHours(-3).Date == hojeSp),
+            Ultimos7Dias = clientes.Count(x => x.CadastroEm > agora.AddDays(-7)),
+            Ultimos30Dias = clientes.Count(x => x.CadastroEm > agora.AddDays(-30)),
+            SemLoja = clientes.Count(x => x.Lojas.Count == 0),
+            Total = clientes.Count,
+            Contas = linhas,
+        });
+    }
+
+    // Registro de acessos: cada cadastro de conta e de loja, cada entrada (nome, e-mail, loja, dia e hora) e quantas
+    // vezes abriram a tela de cadastro. Mostra os últimos 30 dias, no máximo 500 linhas.
+    [HttpGet("acessos")]
+    public async Task<IActionResult> Acessos([FromQuery] int dias = 30)
+    {
+        if (!EhAdmin)
+            return Forbid();
+
+        dias = Math.Clamp(dias, 1, RegistroDeAcessos.DiasGuardados);
+        var agora = DateTime.UtcNow;
+        var desde = agora.AddDays(-dias);
+        var admins = AdminMaster.Lista(_configuracao);
+        var hojeSp = agora.AddHours(-3).Date;
+        var inicioHojeUtc = DateTime.SpecifyKind(hojeSp.AddHours(3), DateTimeKind.Utc);
+
+        var contagem = await _context.RegistrosAcesso.AsNoTracking()
+            .Where(r => r.Data >= desde)
+            .GroupBy(r => r.Tipo)
+            .Select(g => new { Tipo = g.Key, Total = g.Count(), Hoje = g.Count(r => r.Data >= inicioHojeUtc) })
+            .ToListAsync();
+        int Total(TipoAcesso t) => contagem.FirstOrDefault(c => c.Tipo == t)?.Total ?? 0;
+        int Hoje(TipoAcesso t) => contagem.FirstOrDefault(c => c.Tipo == t)?.Hoje ?? 0;
+
+        var linhas = await _context.RegistrosAcesso.AsNoTracking()
+            .Where(r => r.Data >= desde && r.Tipo != TipoAcesso.AbriuCadastro)
+            .OrderByDescending(r => r.Data)
+            .Take(500)
+            .Select(r => new { r.Id, Tipo = r.Tipo.ToString(), r.Data, r.Email, r.Nome, r.EmpresaId, r.EmpresaNome })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            Agora = agora,
+            Dias = dias,
+            AbriramCadastro = new { Hoje = Hoje(TipoAcesso.AbriuCadastro), Periodo = Total(TipoAcesso.AbriuCadastro) },
+            ContasCriadas = new { Hoje = Hoje(TipoAcesso.ContaCriada), Periodo = Total(TipoAcesso.ContaCriada) },
+            LojasCadastradas = new { Hoje = Hoje(TipoAcesso.LojaCadastrada), Periodo = Total(TipoAcesso.LojaCadastrada) },
+            Entradas = new { Hoje = Hoje(TipoAcesso.Login), Periodo = Total(TipoAcesso.Login) },
+            Registros = linhas.Select(r => new
+            {
+                r.Id, r.Tipo, r.Data, r.Email, r.Nome, r.EmpresaId, r.EmpresaNome,
+                EhAdministradora = r.Email is not null && admins.Contains(r.Email),
+            }),
+        });
+    }
+
     // Uso do servidor: quanto do banco gratuito está ocupado e o que cada empresa consome (para você se antecipar antes
     // de o limite estourar). Só números: nada de dados de clientes finais.
     [HttpGet("uso")]

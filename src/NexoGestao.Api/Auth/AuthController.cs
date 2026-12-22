@@ -15,7 +15,7 @@ namespace NexoGestao.Api.Auth;
 
 // Telefone é obrigatório no cadastro: é por ele que a administradora fala com quem acabou de criar conta (aparece na tela
 // Administração). Fica no campo de telefone da própria conta (AspNetUsers.PhoneNumber), sem tabela nova.
-public record RegisterRequest(string Email, string Senha, string? Telefone = null);
+public record RegisterRequest(string Email, string Senha, string? Telefone = null, string? Nome = null);
 public record LoginRequest(string Email, string Senha);
 public record RefreshRequest(string RefreshToken);
 public record LogoutRequest(string RefreshToken);
@@ -39,6 +39,11 @@ public class AuthController : ControllerBase
         _email = email;
     }
 
+    public const string JaTemCadastro = "Esse e-mail já tem cadastro no NexoGestão. Entre com ele, ou toque em \"Esqueci minha senha\" se não lembrar a senha.";
+
+    // Nome da pessoa (informado no cadastro), guardado como claim da conta: sem coluna nova em AspNetUsers.
+    public const string ClaimNome = "nexo_nome";
+
     [HttpPost("registrar")]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> Registrar(RegisterRequest request)
@@ -56,11 +61,29 @@ public class AuthController : ControllerBase
         if (telefone is null)
             return BadRequest(new { mensagem = "Informe seu telefone com DDD (ex.: 16 99999-9999)." });
 
-        var usuario = new IdentityUser { UserName = request.Email, Email = request.Email, PhoneNumber = telefone };
+        var email = EmailDoCadastro.Limpar(request.Email);
+        if (EmailDoCadastro.Validar(email) is { } erroEmail)
+            return BadRequest(new { mensagem = erroEmail, campo = "email" });
+
+        if (await _userManager.FindByEmailAsync(email) is not null)
+            return Conflict(new { mensagem = JaTemCadastro, campo = "email" });
+
+        var nome = RegistroDeAcessos.Cortar(request.Nome, 80);
+
+        var usuario = new IdentityUser { UserName = email, Email = email, PhoneNumber = telefone };
         var resultado = await _userManager.CreateAsync(usuario, request.Senha);
 
         if (!resultado.Succeeded)
+        {
+            // Dois cliques ao mesmo tempo: o segundo chega depois que o primeiro criou a conta.
+            if (resultado.Errors.Any(e => e.Code is "DuplicateUserName" or "DuplicateEmail"))
+                return Conflict(new { mensagem = JaTemCadastro, campo = "email" });
             return BadRequest(resultado.Errors);
+        }
+
+        if (nome is not null)
+            await _userManager.AddClaimAsync(usuario, new Claim(ClaimNome, nome));
+        await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.ContaCriada, usuario.Id, email, nome);
 
         return Ok(new { mensagem = "Usuário criado com sucesso." });
     }
@@ -69,16 +92,18 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        var usuario = await _userManager.FindByEmailAsync(request.Email);
-        if (usuario is null)
-            return Unauthorized(new { mensagem = "Email ou senha inválidos." });
+        var email = EmailDoCadastro.Limpar(request.Email);
+        var usuario = email.Length is > 0 and < 256 ? await _userManager.FindByEmailAsync(email) : null;
+        if (usuario is null || string.IsNullOrEmpty(request.Senha))
+            return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
 
         var senhaValida = await _userManager.CheckPasswordAsync(usuario, request.Senha);
         if (!senhaValida)
-            return Unauthorized(new { mensagem = "Email ou senha inválidos." });
+            return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
 
         var token = GerarToken(usuario);
         var refreshToken = await CriarRefreshTokenAsync(usuario.Id);
+        await RegistrarLoginAsync(usuario);
         return Ok(new { token, refreshToken });
     }
 
@@ -198,6 +223,15 @@ public class AuthController : ControllerBase
 
     // Endereço do site para o link do e-mail: Site__Url se existir; senão, o endereço de onde veio o pedido, se for um
     // dos endereços do próprio site; senão, o principal.
+    private async Task RegistrarLoginAsync(IdentityUser usuario)
+    {
+        var nome = await _context.UserClaims.AsNoTracking().Where(c => c.UserId == usuario.Id && c.ClaimType == ClaimNome).Select(c => c.ClaimValue).FirstOrDefaultAsync();
+        var empresa = await _context.MembrosEmpresa.AsNoTracking().Where(m => m.UsuarioId == usuario.Id)
+            .OrderBy(m => m.Papel).ThenBy(m => m.EmpresaId)
+            .Select(m => new { m.EmpresaId, m.Empresa.Nome }).FirstOrDefaultAsync();
+        await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.Login, usuario.Id, usuario.Email, nome, empresa?.EmpresaId, empresa?.Nome);
+    }
+
     private string EnderecoDoSite()
     {
         var configurado = _configuration["Site:Url"]?.Trim().TrimEnd('/');

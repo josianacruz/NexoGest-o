@@ -10,6 +10,7 @@ import { API_URL } from "../../../lib/api";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
+import RamoDoNegocio from "../../_suave/RamoDoNegocio";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas, esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
@@ -40,6 +41,7 @@ export default function ConfiguracoesPage() {
   const [nome, setNome] = useState("");
   const [slogan, setSlogan] = useState("");
   const [nicho, setNicho] = useState<Nicho>("Outros");
+  const [tipoNegocio, setTipoNegocio] = useState<string | number | null>(null);
   const [whatsapp, setWhatsapp] = useState("");
   const [whatsappSalvo, setWhatsappSalvo] = useState("");
   const [salvandoZap, setSalvandoZap] = useState(false);
@@ -76,6 +78,7 @@ export default function ConfiguracoesPage() {
         setComandasHabilitadas(e.comandasHabilitadas ?? true);
         setPapel(e.ehAdmin ? "Dono" : (e.papel ?? "")); // administradora máster edita como Dono
         setNicho((e.nicho as Nicho) ?? "Outros");
+        setTipoNegocio(e.tipoNegocio ?? null);
         const zapSalvo: string = e.whatsApp ?? e.whatsapp ?? "";
         setWhatsapp(formatarZap(zapSalvo));
         setWhatsappSalvo(zapSalvo);
@@ -292,8 +295,10 @@ export default function ConfiguracoesPage() {
           </form>
         </section>
 
+        {empresaId && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
+
         <section className={`${cardStyle} p-5`}>
-          <h2 className="font-semibold mb-1">Tipo da loja</h2>
+          <h2 className="font-semibold mb-1">Tipo de produto que você vende</h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
             Escolha o que mais combina com a sua loja. O cadastro de produtos mostra só os campos que fazem sentido para ela, para você cadastrar mais rápido.
           </p>

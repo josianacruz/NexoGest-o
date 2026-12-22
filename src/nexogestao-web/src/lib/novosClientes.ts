@@ -1,0 +1,113 @@
+// Tela "Novos clientes" da administradora: quem se cadastrou, com que loja e se está usando.
+
+export interface LojaDaConta {
+  id: number;
+  nome: string;
+  ramo: string;
+  dataCriacao: string;
+}
+
+export interface ContaNova {
+  nome: string | null;
+  email: string | null;
+  telefone: string | null;
+  whatsApp: string | null;
+  ehAdministradora: boolean;
+  cadastroEm: string | null;
+  ultimoAcesso: string | null;
+  entradas: number;
+  entradasUltimos7Dias: number;
+  lojas: LojaDaConta[];
+}
+
+export interface NovosClientes {
+  agora: string;
+  hoje: number;
+  ultimos7Dias: number;
+  ultimos30Dias: number;
+  semLoja: number;
+  total: number;
+  contas: ContaNova[];
+}
+
+export type FiltroNovos = "todos" | "semana" | "semLoja";
+
+const DIA = 24 * 60 * 60 * 1000;
+
+// A administradora fica fora da lista: os cadastros dela são de teste.
+export function filtrarContas(contas: ContaNova[], filtro: FiltroNovos, agora: Date): ContaNova[] {
+  const clientes = contas.filter((c) => !c.ehAdministradora);
+  if (filtro === "semLoja") return clientes.filter((c) => c.lojas.length === 0);
+  if (filtro === "semana") return clientes.filter((c) => c.cadastroEm && agora.getTime() - new Date(c.cadastroEm).getTime() <= 7 * DIA);
+  return clientes;
+}
+
+// Situação em palavras simples, para saber quem chamar no WhatsApp.
+export function situacaoDaConta(c: ContaNova, agora: Date): { texto: string; tom: "ok" | "aviso" | "neutro" } {
+  if (c.lojas.length === 0) return { texto: "Criou a conta, mas não cadastrou a loja", tom: "aviso" };
+  if (!c.ultimoAcesso) return { texto: "Ainda não voltou", tom: "aviso" };
+  const dias = (agora.getTime() - new Date(c.ultimoAcesso).getTime()) / DIA;
+  if (dias <= 2) return { texto: "Usando", tom: "ok" };
+  if (dias <= 7) return { texto: "Entrou nesta semana", tom: "neutro" };
+  return { texto: "Sumiu há mais de uma semana", tom: "aviso" };
+}
+
+export function textoEntradas(n: number): string {
+  if (n <= 0) return "nenhuma entrada";
+  return n === 1 ? "1 entrada" : `${n} entradas`;
+}
+
+// Mensagem pronta de boas-vindas para abrir no WhatsApp.
+export function linkBoasVindas(c: ContaNova): string | null {
+  if (!c.whatsApp) return null;
+  const loja = c.lojas[0]?.nome;
+  const texto = loja
+    ? `Oi! Aqui é do NexoGestão. Vi que você cadastrou a ${loja}. Posso te ajudar a começar?`
+    : "Oi! Aqui é do NexoGestão. Vi que você criou sua conta. Posso te ajudar a cadastrar sua loja?";
+  return `https://wa.me/${c.whatsApp}?text=${encodeURIComponent(texto)}`;
+}
+
+// Aba "Acessos": cada cadastro e cada entrada, com dia e hora.
+export type TipoDeAcesso = "ContaCriada" | "LojaCadastrada" | "Login";
+
+export interface RegistroDeAcesso {
+  id: number;
+  tipo: TipoDeAcesso;
+  data: string;
+  email: string | null;
+  nome: string | null;
+  empresaId: number | null;
+  empresaNome: string | null;
+  ehAdministradora: boolean;
+}
+
+export interface Contador {
+  hoje: number;
+  periodo: number;
+}
+
+export interface Acessos {
+  agora: string;
+  dias: number;
+  abriramCadastro: Contador;
+  contasCriadas: Contador;
+  lojasCadastradas: Contador;
+  entradas: Contador;
+  registros: RegistroDeAcesso[];
+}
+
+export const NOME_DO_ACESSO: Record<TipoDeAcesso, string> = {
+  ContaCriada: "Criou a conta",
+  LojaCadastrada: "Cadastrou a loja",
+  Login: "Entrou",
+};
+
+export function filtrarAcessos(registros: RegistroDeAcesso[], tipo: TipoDeAcesso | "todos", mostrarAdministradora = false): RegistroDeAcesso[] {
+  return registros.filter((r) => (mostrarAdministradora || !r.ehAdministradora) && (tipo === "todos" || r.tipo === tipo));
+}
+
+// Quantos de quem abriu o cadastro chegaram a criar a conta (em %), para ver se a tela está espantando gente.
+export function taxaDeCadastro(abriram: number, criaram: number): number | null {
+  if (abriram <= 0) return null;
+  return Math.min(100, Math.round((criaram / abriram) * 100));
+}
