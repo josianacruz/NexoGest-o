@@ -190,7 +190,8 @@ export default function ProdutosPage() {
     setErro(null);
     setProdutoEditando(p);
     const r = ignorarRascunho ? restaurar(null) : restaurar(lerRascunho<Rascunho>(`produto-${p.id}`));
-    setForm(r?.form ?? {
+    // O estoque sempre abre com o número de agora (um rascunho antigo traria um estoque de antes das vendas).
+    setForm(r?.form ? { ...r.form, estoque: String(p.estoque) } : {
       nome: p.nome,
       categoria: p.categoria ?? "",
       preco: String(p.preco),
@@ -276,6 +277,9 @@ export default function ProdutosPage() {
           mostrarItensCombo: combo.ligado ? combo.mostrarItens !== false : undefined,
           // Combo não tem estoque próprio: quem baixa são os produtos de dentro.
           estoque: combo.ligado ? 0 : Number(form.estoque),
+          // O estoque que estava na tela ao abrir: a API soma só a diferença, e uma venda feita enquanto a tela
+          // estava aberta não é desfeita.
+          estoqueAnterior: editando && !produtoEditando?.ehCombo ? produtoEditando!.estoque : undefined,
           estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
           fotoUrl: form.fotoUrl || null,
           // Frase embaixo do nome: texto vazio apaga; rascunho antigo sem o campo não manda nada.
@@ -789,6 +793,49 @@ export default function ProdutosPage() {
                 />
               </div>
             </div>
+            {combo.ligado ? (
+              <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-white/5">
+                <span className="font-semibold">Estoque do combo: </span>
+                {modalAberto === "editar" && produtoEditando?.ehCombo
+                  ? `dá para montar ${produtoEditando.estoque} agora.`
+                  : "sai dos produtos de dentro."}
+                <span className="block text-xs text-slate-600 dark:text-slate-300">Para mudar, ajuste o estoque de cada produto do combo.</span>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-3">
+                  <div className="flex flex-col gap-1 flex-1 min-w-0">
+                    <label className={labelStyle} htmlFor="produto-estoque">Estoque</label>
+                    <input
+                      id="produto-estoque"
+                      type="number" min={0} inputMode="numeric"
+                      value={form.estoque}
+                      onChange={(e) => setForm({ ...form, estoque: e.target.value })}
+                      required
+                      className={inputStyle}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 flex-1 min-w-0">
+                    <label className={labelStyle} htmlFor="produto-estoque-min">Estoque mín.</label>
+                    <input
+                      id="produto-estoque-min"
+                      type="number" min={0} inputMode="numeric"
+                      value={form.estoqueMinimo}
+                      onChange={(e) => setForm({ ...form, estoqueMinimo: e.target.value })}
+                      required
+                      className={inputStyle}
+                    />
+                  </div>
+                </div>
+                {modalAberto === "editar" && (
+                  <AjusteDeEstoque
+                    atual={Number(form.estoque) || 0}
+                    aoMudar={(novo) => setForm((f) => ({ ...f, estoque: String(novo) }))}
+                    original={produtoEditando?.estoque ?? 0}
+                  />
+                )}
+              </div>
+            )}
             <div className="flex flex-col gap-2">
               <span className={labelStyle}>Preço por quantidade (opcional)</span>
               <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -836,30 +883,6 @@ export default function ProdutosPage() {
                 </button>
               )}
             </div>
-            {!combo.ligado && (
-            <div className="flex gap-3">
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Estoque</label>
-                <input
-                  type="number" min={0} inputMode="numeric"
-                  value={form.estoque}
-                  onChange={(e) => setForm({ ...form, estoque: e.target.value })}
-                  required
-                  className={inputStyle}
-                />
-              </div>
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Estoque mín.</label>
-                <input
-                  type="number" min={0} inputMode="numeric"
-                  value={form.estoqueMinimo}
-                  onChange={(e) => setForm({ ...form, estoqueMinimo: e.target.value })}
-                  required
-                  className={inputStyle}
-                />
-              </div>
-            </div>
-            )}
             {erro && <p className="text-sm text-red-600">{erro}</p>}
             <div className="flex justify-end gap-2 mt-1">
               <button type="button" onClick={fecharModal} className="h-10 px-3 text-sm rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
@@ -924,5 +947,56 @@ export default function ProdutosPage() {
         />
       )}
     </>
+  );
+}
+
+// Entrada (chegou mercadoria) ou saída (perdeu, quebrou, deu de presente): soma ou tira do número do estoque.
+// Só muda o campo; grava quando tocar em "Salvar produto".
+function AjusteDeEstoque({ atual, original, aoMudar }: { atual: number; original: number; aoMudar: (novo: number) => void }) {
+  const [tipo, setTipo] = useState<"entrada" | "saida" | null>(null);
+  const [qtd, setQtd] = useState("");
+  const n = Math.floor(Number(qtd));
+  const valido = n > 0 && (tipo === "entrada" || n <= atual);
+
+  function aplicar() {
+    if (!valido || !tipo) return;
+    aoMudar(tipo === "entrada" ? atual + n : atual - n);
+    setTipo(null);
+    setQtd("");
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setTipo(tipo === "entrada" ? null : "entrada")} className={`min-h-11 rounded-xl px-3 text-sm font-semibold ${tipo === "entrada" ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"}`}>
+          + Entrada
+        </button>
+        <button type="button" onClick={() => setTipo(tipo === "saida" ? null : "saida")} className={`min-h-11 rounded-xl px-3 text-sm font-semibold ${tipo === "saida" ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-800 dark:bg-rose-400/10 dark:text-rose-200"}`}>
+          − Saída
+        </button>
+        {atual !== original && (
+          <span className="self-center text-xs text-slate-600 dark:text-slate-300">
+            Era {original}, vai ficar {atual} ao salvar.
+          </span>
+        )}
+      </div>
+      {tipo && (
+        <div className="flex gap-2">
+          <input
+            type="number" min={1} inputMode="numeric" autoFocus
+            value={qtd}
+            onChange={(e) => setQtd(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); aplicar(); } }}
+            placeholder={tipo === "entrada" ? "Quantos chegaram?" : "Quantos saíram?"}
+            aria-label={tipo === "entrada" ? "Quantos chegaram" : "Quantos saíram"}
+            className={`${inputStyle} min-w-0 flex-1`}
+          />
+          <button type="button" onClick={aplicar} disabled={!valido} className={botaoSecundario}>
+            {tipo === "entrada" ? "Somar" : "Tirar"}
+          </button>
+        </div>
+      )}
+      {tipo === "saida" && n > atual && <p className="text-xs text-red-600">Não dá para tirar mais do que tem ({atual}).</p>}
+    </div>
   );
 }
