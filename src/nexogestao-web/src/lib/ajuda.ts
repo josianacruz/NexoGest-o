@@ -52,7 +52,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
     { alvo: "caixa-retirada", titulo: "Retirada", texto: "Para dinheiro que sai da gaveta, como pagar um fornecedor ou levar ao banco." },
     { alvo: "caixa-fechar", titulo: "Fechar caixa", texto: "No fim do dia, toque aqui e conte o dinheiro da gaveta." },
     { alvo: "caixa-historico", titulo: "Histórico", texto: "Os caixas já fechados ficam guardados aqui." },
-    { alvo: "caixa-regra", titulo: "Só vender com o caixa aberto", texto: "Ligado, Vendas, Comandas e Contas pedem para abrir o caixa antes de receber." },
+    { alvo: "caixa-regra", titulo: "Só vender com o caixa aberto", texto: "Ligado, as telas onde você recebe pedem para abrir o caixa antes." },
     { alvo: "caixa-troco", titulo: "Dinheiro para troco", texto: "Quanto de dinheiro já tem na gaveta agora, antes da primeira venda." },
     { alvo: "caixa-contado", titulo: "Dinheiro contado", texto: "Conte as notas e moedas da gaveta e digite o total." },
     { alvo: "caixa-diferenca", titulo: "Sobrou ou faltou", texto: "O sistema compara o que você contou com o que devia ter na gaveta." },
@@ -83,7 +83,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/configuracoes": [
     { alvo: "cfg-nome", titulo: "Nome da loja", texto: "É o nome que aparece no sistema e nas páginas dos seus clientes." },
-    { alvo: "cfg-whatsapp", titulo: "WhatsApp da loja", texto: "Com o WhatsApp salvo, o botão para falar com você aparece na página de agendamento." },
+    { alvo: "cfg-whatsapp", titulo: "WhatsApp da loja", texto: "Com o WhatsApp salvo, o botão para falar com você aparece nas páginas da loja." },
     { alvo: "cfg-aparencia", titulo: "Aparência", texto: "Escolha o modo claro ou o escuro. Vale para este aparelho." },
   ],
   "/interesses": [{ alvo: "interesse-reservar", titulo: "Reservar", texto: "Separa o produto para quem pediu. Depois marque se vendeu ou se não avançou." }],

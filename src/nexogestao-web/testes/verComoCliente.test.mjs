@@ -26,3 +26,19 @@ test("aviso do teste grátis aparece para a dona e em Ver como a cliente", () =>
   assert.equal(mostraCoisasDaDona(adminComoCliente), true);
   assert.equal(mostraCoisasDaDona(admin), false);
 });
+
+import { destinoDaAdministradora, mostraFaixaDeSuporte, naAreaDaPlataforma } from "../src/lib/verComoCliente.ts";
+
+test("administradora que loga sem ter entrado numa loja abre na Administração", () => {
+  assert.equal(destinoDaAdministradora({ ehAdmin: true, lojaEscolhida: false, caminho: "/inicio" }), "/admin");
+  assert.equal(destinoDaAdministradora({ ehAdmin: true, lojaEscolhida: true, caminho: "/inicio" }), null); // entrou na loja de propósito
+  assert.equal(destinoDaAdministradora({ ehAdmin: false, lojaEscolhida: true, caminho: "/inicio" }), null); // a dona fica no Início
+});
+
+test("na Administração não há faixa de suporte; dentro da loja, há", () => {
+  assert.equal(naAreaDaPlataforma("/admin/monitor"), true);
+  assert.equal(naAreaDaPlataforma("/administrativo"), false);
+  assert.equal(mostraFaixaDeSuporte({ modoSuporte: true, caminho: "/admin" }), false);
+  assert.equal(mostraFaixaDeSuporte({ modoSuporte: true, caminho: "/inicio" }), true);
+  assert.equal(mostraFaixaDeSuporte({ modoSuporte: false, caminho: "/inicio" }), false);
+});
