@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
+import { artePng } from "../../../lib/exportarArte";
+import { separarNomeEslogan } from "../../../lib/modulos";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
@@ -69,6 +71,8 @@ export default function PedidosOnlinePage() {
   const [mesa, setMesa] = useState("");
   const [qr, setQr] = useState<string | null>(null);
   const [qrBlob, setQrBlob] = useState<Blob | null>(null);
+  const [cartaoBlob, setCartaoBlob] = useState<Blob | null>(null);
+  const cartaoRef = useRef<HTMLDivElement>(null);
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
   const origem = typeof window !== "undefined" ? window.location.origin : "";
 
@@ -116,6 +120,23 @@ export default function PedidosOnlinePage() {
       });
   }, [link]);
 
+  // O cartão de mesa (nome da loja + QR + "Mesa 3") vira imagem assim que o QR fica pronto. Fica pronto antes do toque,
+  // porque no iPhone a lista de compartilhar só abre se for na hora do toque.
+  useEffect(() => {
+    if (!qr || !cartaoRef.current) return;
+    let vivo = true;
+    const no = cartaoRef.current;
+    const relogio = setTimeout(() => {
+      artePng(no, 1080)
+        .then((b) => vivo && setCartaoBlob(b))
+        .catch(() => vivo && setCartaoBlob(null));
+    }, 300);
+    return () => {
+      vivo = false;
+      clearTimeout(relogio);
+    };
+  }, [qr, mesa, empresaNome]);
+
   async function salvar() {
     const t = token();
     if (!t || !empresaId || salvando) return;
@@ -152,9 +173,21 @@ export default function PedidosOnlinePage() {
             </Link>
           }
         />
-        <p className="text-sm text-black/70 dark:text-white/70">
-          O cliente abre o seu cardápio pelo celular, escolhe e manda o pedido. Ele aparece em Comandas, marcado “Pelo site”. Só aparecem os produtos ativos com estoque.
-        </p>
+        <section className={`${cardStyle} p-4 space-y-2`}>
+          <h2 className="font-semibold">Como funciona</h2>
+          <p className="text-sm text-black/70 dark:text-white/70">
+            O seu cliente faz o pedido pelo próprio celular, sem baixar nada. Você não precisa anotar: o pedido chega pronto no sistema.
+          </p>
+          <ol className="text-sm space-y-1 list-decimal pl-5">
+            <li>Marque <strong>Receber pedidos pelo site</strong> e toque em <strong>Salvar</strong>.</li>
+            <li>Mande o link pelo WhatsApp ou imprima o QR Code e coloque no balcão ou nas mesas.</li>
+            <li>O cliente aponta a câmera do celular para o QR Code. Abre o seu cardápio, ele escolhe e manda o pedido.</li>
+            <li>O pedido aparece em <strong>Comandas</strong> com o selo “Pelo site”. Você prepara, recebe e fecha a comanda como sempre.</li>
+          </ol>
+          <p className="text-xs text-black/60 dark:text-white/60">
+            Se a loja tiver a chave Pix cadastrada, o cliente vê o QR Code de pagamento com o valor certo depois de mandar o pedido. No cardápio só aparecem os produtos ativos que têm estoque.
+          </p>
+        </section>
 
         {carregando && <p className="text-sm">Carregando…</p>}
         {erro && <p className="text-sm text-red-600">{erro}</p>}
@@ -163,10 +196,12 @@ export default function PedidosOnlinePage() {
         {!carregando && empresaId && (
           <>
             <section className={`${cardStyle} p-4 space-y-3`}>
+              <h2 className="font-semibold">Ligar os pedidos</h2>
               <label className="flex items-center gap-2 font-medium">
                 <input type="checkbox" checked={c.ativo} onChange={marcar("ativo")} className="w-4 h-4" />
                 Receber pedidos pelo site
               </label>
+              <p className="text-xs text-black/60 dark:text-white/60">Desmarcado, o cardápio mostra “Pedidos fechados” e ninguém consegue pedir. Marcado e salvo, o link e o QR Code do cardápio aparecem no fim desta tela. Escolha abaixo como o cliente pode receber:</p>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={c.aceitaNoLocal} onChange={marcar("aceitaNoLocal")} /> Comer no local (mesa)
@@ -222,12 +257,18 @@ export default function PedidosOnlinePage() {
 
             {c.ativo && (
               <section className={`${cardStyle} p-4 space-y-3`}>
-                <h2 className="font-semibold">Link e QR Code para os clientes</h2>
+                <h2 className="font-semibold">QR Code do cardápio para os clientes</h2>
+                <p className="text-sm text-black/70 dark:text-white/70">
+                  Este QR Code e este link abrem o <strong>seu cardápio</strong> no celular do cliente, para ele fazer o pedido. Não é QR de pagamento: o Pix aparece para o cliente só depois que ele manda o pedido.
+                </p>
                 <div className="flex flex-col gap-1">
-                  <label className={labelStyle}>Número da mesa (opcional, para o QR da mesa)</label>
-                  <input value={mesa} onChange={(e) => setMesa(e.target.value.slice(0, 10))} className={`${inputStyle} w-32`} />
+                  <label className={labelStyle}>Número da mesa (opcional)</label>
+                  <input value={mesa} onChange={(e) => setMesa(e.target.value.slice(0, 10))} inputMode="numeric" placeholder="Ex.: 3" className={`${inputStyle} w-32`} />
+                  <span className="text-xs text-black/60 dark:text-white/60">
+                    Para o balcão ou o WhatsApp, deixe vazio. Para mesas, coloque o número e salve um cartão para cada mesa: o pedido já chega dizendo de qual mesa é.
+                  </span>
                 </div>
-                <p className="text-sm break-all">{link}</p>
+                <p className="text-sm break-all text-black/70 dark:text-white/70">{link}</p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     className={botaoSecundario}
@@ -245,27 +286,45 @@ export default function PedidosOnlinePage() {
                   >
                     Enviar link
                   </button>
-                  {qrBlob && (
+                  {(cartaoBlob || qrBlob) && (
                     <button
                       className={botaoSecundario}
                       onClick={async () => {
-                        const nome = mesa.trim() ? `qr-mesa-${mesa.trim()}` : "qr-cardapio";
+                        const nome = mesa.trim() ? `cartao-mesa-${mesa.trim()}` : "cartao-cardapio";
                         try {
-                          const abriuLista = await salvarImagem(qrBlob, nome);
+                          const abriuLista = await salvarImagem((cartaoBlob ?? qrBlob)!, nome);
                           setAvisoLink(abriuLista ? "Escolha Salvar Imagem para guardar nas Fotos." : "QR Code baixado.");
                         } catch {
                           setAvisoLink("Não consegui salvar. Toque e segure no QR Code abaixo e escolha Salvar.");
                         }
                       }}
                     >
-                      Salvar QR Code
+                      Salvar cartão com QR Code
                     </button>
                   )}
                 </div>
                 {avisoLink && <p className="text-sm text-emerald-700 dark:text-emerald-400">{avisoLink}</p>}
                 {qr && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={qr} alt="QR Code do cardápio" className="w-48 h-48 bg-white rounded" />
+                  <>
+                    <p className="text-xs text-black/60 dark:text-white/60">Assim fica o cartão para imprimir ou mostrar no celular:</p>
+                    <div
+                      ref={cartaoRef}
+                      style={{ width: 320, background: "#FFFFFF", color: "#2F3036", borderRadius: 24, padding: 24, textAlign: "center", border: "1px solid #EADFD6" }}
+                    >
+                      <p style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>{separarNomeEslogan(empresaNome || "Cardápio").nome}</p>
+                      <p style={{ fontSize: 15, margin: "6px 0 14px" }}>Faça seu pedido pelo celular</p>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={qr} alt="QR Code do cardápio" style={{ width: 220, height: 220, margin: "0 auto", display: "block" }} />
+                      {mesa.trim() && <p style={{ fontSize: 26, fontWeight: 700, margin: "12px 0 0" }}>Mesa {mesa.trim()}</p>}
+                      <p style={{ fontSize: 13, margin: "12px 0 0", lineHeight: 1.5 }}>
+                        1. Aponte a câmera do celular para o código
+                        <br />
+                        2. Escolha o que quer
+                        <br />
+                        3. Toque em Mandar pedido
+                      </p>
+                    </div>
+                  </>
                 )}
               </section>
             )}
