@@ -12,6 +12,8 @@ import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
 import RamoDoNegocio from "../../_suave/RamoDoNegocio";
+import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
+import { avisoWhatsAppSalvo, exemplosDoNome, nichosDoRamo, ondeApareceONome, paraQueServeOWhatsApp, ramoDaLoja } from "../../../lib/textosDoRamo";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas, esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
@@ -34,6 +36,7 @@ function tirarBarra(texto: string) {
 
 export default function ConfiguracoesPage() {
   const router = useRouter();
+  const modulosDaLoja = useEmpresaOpcional()?.empresa?.modulos ?? [];
   const [carregando, setCarregando] = useState(true);
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -157,7 +160,7 @@ export default function ConfiguracoesPage() {
       const zapNovo: string = dados.whatsApp ?? dados.whatsapp ?? "";
       setWhatsappSalvo(zapNovo);
       setWhatsapp(formatarZap(zapNovo));
-      setAvisoZap({ tipo: "ok", texto: zapNovo ? "Salvo. O botão de WhatsApp já aparece na página de agendamento das clientes." : "WhatsApp removido da página de agendamento." });
+      setAvisoZap({ tipo: "ok", texto: avisoWhatsAppSalvo(modulosDaLoja, !!zapNovo) });
     } finally {
       setSalvandoZap(false);
     }
@@ -210,8 +213,7 @@ export default function ConfiguracoesPage() {
         <section className={`${cardStyle} p-5`}>
           <h2 data-ajuda="cfg-nome" className="font-semibold mb-1">Nome da loja</h2>
           <p className="text-sm text-black/60 dark:text-white/60 mb-4">
-            Aparece no menu, na página onde seus clientes agendam, nas páginas de interesse e de vaga, e nas artes de divulgação que você criar a
-            partir de agora. Artes e links que você já baixou ou enviou não mudam.
+            {ondeApareceONome(modulosDaLoja)}
           </p>
 
           <form onSubmit={salvar} className="space-y-4 max-w-md">
@@ -226,7 +228,7 @@ export default function ConfiguracoesPage() {
                 maxLength={MAX_NOME}
                 disabled={!ehDono}
                 onChange={(e) => setNome(e.target.value)}
-                placeholder="Ex.: Studio da Débora"
+                placeholder={exemplosDoNome(ramoDaLoja(tipoNegocio, modulosDaLoja)).nome}
                 autoComplete="off"
               />
             </div>
@@ -241,7 +243,7 @@ export default function ConfiguracoesPage() {
                 maxLength={MAX_SLOGAN}
                 disabled={!ehDono}
                 onChange={(e) => setSlogan(e.target.value)}
-                placeholder="Ex.: Cabelo e unhas com carinho"
+                placeholder={exemplosDoNome(ramoDaLoja(tipoNegocio, modulosDaLoja)).frase}
                 autoComplete="off"
               />
             </div>
@@ -275,7 +277,7 @@ export default function ConfiguracoesPage() {
         <section className={`${cardStyle} p-5`}>
           <h2 data-ajuda="cfg-whatsapp" className="font-semibold mb-1">WhatsApp da loja</h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-            É o número que recebe a confirmação quando a cliente agenda pela sua página. Se ficar em branco, o botão de WhatsApp não aparece para ela.
+            {paraQueServeOWhatsApp(modulosDaLoja)}
           </p>
           <form onSubmit={salvarWhatsapp} className="grid max-w-md gap-3">
             <div>
@@ -306,7 +308,7 @@ export default function ConfiguracoesPage() {
             Escolha o que mais combina com a sua loja. O cadastro de produtos mostra só os campos que fazem sentido para ela, para você cadastrar mais rápido.
           </p>
           <div role="radiogroup" aria-label="Tipo da loja" className="grid gap-2 sm:grid-cols-2">
-            {NICHOS.map((n) => (
+            {NICHOS.filter((n) => n.valor === nicho || nichosDoRamo(ramoDaLoja(tipoNegocio, modulosDaLoja)).includes(n.valor)).map((n) => (
               <button
                 key={n.valor}
                 type="button"

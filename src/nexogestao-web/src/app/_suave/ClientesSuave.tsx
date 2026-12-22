@@ -7,13 +7,14 @@ import type { ClienteResumo } from "./AgendamentoRapido";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE, brl } from "./tokens";
 import { filtrarNomeDePessoa, mascaraTelefone } from "../../lib/campos";
+import { acoesDoCliente } from "../../lib/acoesDoCliente";
 
 interface Cliente extends ClienteResumo {
   totalPendente: number;
   totalVencido: number;
 }
 
-// Clientes em cartões: nome, situação financeira em selo suave e dois botões grandes (Agendar e WhatsApp).
+// Clientes em cartões: nome, situação financeira em selo suave e botões grandes (Agendar, só com Agenda, e WhatsApp).
 export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: number; aoAgendar: (c: ClienteResumo) => void }) {
   const { empresa, api } = useEmpresa();
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -56,7 +57,7 @@ export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: num
       setTelefone("");
       setNovo(false);
       setRecarregar((n) => n + 1);
-      aoAgendar({ id: criado.id, nome: criado.nome ?? nome.trim(), telefone: telefone.trim() || null });
+      if (empresa?.modulos.includes("Agenda")) aoAgendar({ id: criado.id, nome: criado.nome ?? nome.trim(), telefone: telefone.trim() || null });
     } finally {
       setSalvando(false);
     }
@@ -93,7 +94,7 @@ export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: num
             <input id="novo-tel" className={SUAVE.campo} type="tel" inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascaraTelefone(e.target.value))} placeholder="(11) 98765-4321" />
           </div>
           <button type="submit" disabled={nome.trim().length < 2 || salvando} className={`${SUAVE.botaoPrimario} self-end`}>
-            {salvando ? "Salvando…" : "Salvar e agendar"}
+            {salvando ? "Salvando…" : acoesDoCliente(empresa.modulos, false).textoSalvar}
           </button>
           {erro && (
             <p role="alert" className={`rounded-2xl p-3 text-sm sm:col-span-3 ${SUAVE.seloErro}`}>
@@ -113,6 +114,7 @@ export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: num
         <ul className="grid gap-3 sm:grid-cols-2">
           {filtrados.map((c) => {
             const wa = criarLinkWhatsApp(c.telefone, `Oi, ${c.nome.split(" ")[0]}! Tudo bem? 😊`);
+            const acoes = acoesDoCliente(empresa.modulos, !!wa);
             return (
               <li key={c.id} className={`${SUAVE.cartaoClicavel} flex flex-col gap-3 p-4`}>
                 <div className="flex items-start justify-between gap-2">
@@ -128,16 +130,20 @@ export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: num
                     <span className={`${SUAVE.selo} ${SUAVE.seloOk}`}>Em dia</span>
                   )}
                 </div>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => aoAgendar({ id: c.id, nome: c.nome, telefone: c.telefone })} className={`${SUAVE.botaoPrimario} flex-1 !py-2.5`}>
-                    Agendar
-                  </button>
-                  {wa && (
-                    <a href={wa} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} flex-1 !py-2.5`}>
-                      WhatsApp
-                    </a>
-                  )}
-                </div>
+                {(acoes.agendar || acoes.whatsapp) && (
+                  <div className="flex gap-2">
+                    {acoes.agendar && (
+                      <button type="button" onClick={() => aoAgendar({ id: c.id, nome: c.nome, telefone: c.telefone })} className={`${SUAVE.botaoPrimario} flex-1 !py-2.5`}>
+                        Agendar
+                      </button>
+                    )}
+                    {wa && (
+                      <a href={wa} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} flex-1 !py-2.5`}>
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

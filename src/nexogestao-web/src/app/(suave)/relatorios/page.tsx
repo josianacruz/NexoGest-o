@@ -9,6 +9,7 @@ import { inputStyle, labelStyle, botaoSecundario, cardStyle } from "../../_compo
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
 
 type Periodo = "hoje" | "semana" | "mes" | "personalizado";
 
@@ -84,6 +85,7 @@ function formatarDataCurta(iso: string) {
 }
 
 export default function RelatoriosPage() {
+  const temServicos = !!useEmpresaOpcional()?.empresa?.modulos.includes("Servicos");
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -350,7 +352,7 @@ export default function RelatoriosPage() {
               </div>
             )}
 
-            {vendasRelatorio && (vendasRelatorio.servicosMaisFeitos?.length ?? 0) > 0 && (
+            {vendasRelatorio && temServicos && (vendasRelatorio.servicosMaisFeitos?.length ?? 0) > 0 && (
               <div className={`${cardStyle} p-4 mb-6`}>
                 <h3 className="text-sm font-semibold mb-3">Serviços mais feitos</h3>
                 <div className="flex flex-col gap-2">
