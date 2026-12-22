@@ -20,6 +20,8 @@ public record CriarAgendamentoPublicoRequest(
 [ApiController]
 [Route("api/publico/empresas/{empresaId:int}/agenda")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class AgendamentoPublicoController : ControllerBase
 {
     private readonly AppDbContext Context;

@@ -72,8 +72,13 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
         o.Lockout.AllowedForNewUsers = true;
         o.Lockout.MaxFailedAccessAttempts = NexoGestao.Api.Auth.AuthController.TentativasAntesDeTravar;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(NexoGestao.Api.Auth.AuthController.MinutosTravada);
+        // Senha: 10+ caracteres, sem obrigar símbolo; recusa senha comum e senha com o e-mail (ver RegraDeSenha).
+        NexoGestao.Api.Auth.RegraDeSenha.Aplicar(o.Password);
     })
-    .AddEntityFrameworkStores<AppDbContext>();
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddPasswordValidator<NexoGestao.Api.Auth.SenhaComumValidator>();
+// Hash da senha mais forte (PBKDF2-SHA512, 210 mil rodadas). Senhas antigas são refeitas sozinhas no próximo login.
+builder.Services.Configure<PasswordHasherOptions>(o => o.IterationCount = NexoGestao.Api.Auth.RegraDeSenha.RodadasDoHash);
 
 // Usada pra criptografar credenciais de API de afiliados (App Id/App Secret)
 // em repouso — nativa do ASP.NET Core, sem serviço externo.
@@ -139,6 +144,21 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtAudience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
+});
+
+// Login obrigatório por padrão: toda rota nova nasce fechada. Só as rotas públicas de propósito (página de agendar,
+// cardápio, login, cadastro...) têm [AllowAnonymous]. Antes, uma rota que esquecesse o [Authorize] ficava aberta.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+});
+
+// HTTPS obrigatório no navegador por 1 ano (o Render já entrega só HTTPS; isto impede o navegador de tentar HTTP).
+builder.Services.AddHsts(o =>
+{
+    o.MaxAge = TimeSpan.FromDays(365);
+    o.IncludeSubDomains = false;
+    o.Preload = false;
 });
 
 // Limite por IP nos endpoints públicos (sem login) — impede spam de
@@ -226,7 +246,7 @@ else
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     app.MapSwaggerUI("swagger", options =>
     {
         options.SwaggerEndpoint("/openapi/v1.json", "NexoGestao API v1");
@@ -253,6 +273,15 @@ opcoesProxy.KnownProxies.Clear();
 app.UseForwardedHeaders(opcoesProxy);
 
 app.UseResponseCompression();
+
+// Proteções do navegador em toda resposta da API (auditoria de segurança, B2). Ver CabecalhosDeSeguranca.
+app.Use(async (contexto, proximo) =>
+{
+    CabecalhosDeSeguranca.Aplicar(contexto);
+    await proximo();
+});
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
 
 // Falha de conexão com o banco (Neon acordando, rede oscilando): em vez de "erro 500" genérico, responde 503 com uma
 // mensagem clara e "Retry-After". As telas tentam de novo sozinhas nas leituras e mantêm o que a pessoa digitou.
@@ -291,7 +320,7 @@ app.Use(async (contexto, proximo) =>
 app.UseRateLimiter();
 
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok("ok"));
+app.MapGet("/health", () => Results.Ok("ok")).AllowAnonymous();
 
 // Saúde "de verdade": faz uma consulta mínima ao banco e mede o tempo. Serve para monitorar (ex.: um verificador de
 // disponibilidade gratuito) e para conferir a conexão servidor-banco depois de qualquer troca de configuração.
@@ -307,6 +336,6 @@ app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
     {
         return Results.Json(new { banco = "indisponivel", ms = relogio.ElapsedMilliseconds }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
-});
+}).AllowAnonymous();
 
 app.Run();

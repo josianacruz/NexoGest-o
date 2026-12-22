@@ -14,6 +14,8 @@ namespace NexoGestao.Api.Produtos;
 [ApiController]
 [Route("api/publico/empresas/{empresaId:int}/cardapio")]
 [EnableRateLimiting("publico-leitura")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class CardapioPublicoController : ControllerBase
 {
     private readonly AppDbContext Context;

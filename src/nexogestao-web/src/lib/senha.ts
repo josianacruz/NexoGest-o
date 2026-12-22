@@ -1,11 +1,13 @@
-// Regras da senha (as mesmas que o servidor exige): mostra na tela o que ainda falta, antes de enviar.
-export function oQueFaltaNaSenha(senha: string): string[] {
+// Regras da senha (as mesmas que o servidor exige, ver RegraDeSenha.cs): mostra na tela o que ainda falta, antes de enviar.
+// 10 ou mais caracteres, de qualquer tipo (uma frase serve), sem o próprio e-mail. Senhas muito comuns o servidor recusa.
+export const SENHA_MINIMO = 10;
+export const DICA_DA_SENHA = "Pelo menos 10 caracteres. Pode ser uma frase, como: cafe com bolo na varanda.";
+
+export function oQueFaltaNaSenha(senha: string, email?: string): string[] {
   const falta: string[] = [];
-  if (senha.length < 6) falta.push("6 ou mais caracteres");
-  if (!/[A-Z]/.test(senha)) falta.push("uma letra maiúscula");
-  if (!/[a-z]/.test(senha)) falta.push("uma letra minúscula");
-  if (!/[0-9]/.test(senha)) falta.push("um número");
-  if (!/[^A-Za-z0-9]/.test(senha)) falta.push("um símbolo (ex.: ! @ #)");
+  if (senha.length < SENHA_MINIMO) falta.push(`${SENHA_MINIMO} ou mais caracteres`);
+  const usuario = (email ?? "").split("@")[0].trim().toLowerCase();
+  if (usuario.length >= 4 && senha.toLowerCase().includes(usuario)) falta.push("tirar o seu e-mail da senha");
   return falta;
 }
 

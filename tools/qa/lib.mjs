@@ -15,7 +15,7 @@ export function check(nome, ok, info) {
 }
 let n = 0;
 export async function contaComEmpresa(tipoNegocio, nome = "Loja QA") {
-  const email = `qa${Date.now()}${n++}@teste.dev`, senha = "Teste@123";
+  const email = `qa${Date.now()}${n++}@teste.dev`, senha = "Teste@12345";
   const ip = novoIp();
   let r = await req("POST", "/api/auth/registrar", { email, senha, telefone: "16 99999-1234" }, null, ip);
   if (r.s !== 200) throw new Error("registrar " + JSON.stringify(r));
