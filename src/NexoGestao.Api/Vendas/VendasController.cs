@@ -89,7 +89,7 @@ public class VendasController : TenantControllerBase
 
         var produtoIds = request.Itens.Select(i => i.ProdutoId).ToList();
         var produtos = await Context.Produtos
-            .Where(p => produtoIds.Contains(p.Id))
+            .Where(p => produtoIds.Contains(p.Id) && !p.Excluido)
             .ToListAsync();
 
         if (produtos.Count != produtoIds.Distinct().Count())

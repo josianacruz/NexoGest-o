@@ -113,6 +113,7 @@ public class ProdutosController : TenantControllerBase
             return Forbid();
 
         var linhas = await Context.Produtos
+            .Where(p => !p.Excluido)
             .OrderBy(p => p.Nome)
             .Select(p => new
             {
@@ -287,7 +288,7 @@ public class ProdutosController : TenantControllerBase
         if (normalizado is null || CodigoDeBarras.Validar(normalizado) is not null)
             return BadRequest(new { mensagem = "Esse código não parece um código de barras." });
 
-        var p = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(x => x.CodigoBarras == normalizado);
+        var p = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(x => x.CodigoBarras == normalizado && !x.Excluido);
         if (p is null)
             return NotFound(new { mensagem = "Nenhum produto com esse código.", codigoBarras = normalizado });
 
@@ -363,5 +364,39 @@ public class ProdutosController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { produto.LinkStoryToken, produto.LinkStoryAtivo });
+    }
+
+    // Excluir produto: some da lista, da venda, do cardápio e do link, mas as vendas antigas continuam com o nome dele.
+    // Produto que está dentro de um combo não sai: o combo continuaria tirando estoque dele sem a dona ver.
+    [HttpDelete("{produtoId:int}")]
+    public async Task<IActionResult> Excluir(int empresaId, int produtoId)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == produtoId && !p.Excluido);
+        if (produto is null)
+            return NotFound(new { mensagem = "Produto não encontrado." });
+
+        var combos = await Context.ItensCombo
+            .Where(i => i.ProdutoId == produtoId && !i.Combo.Excluido)
+            .Select(i => i.Combo.Nome)
+            .Distinct()
+            .ToListAsync();
+        if (combos.Count > 0)
+        {
+            var nomes = string.Join(", ", combos.Select(n => $"\"{n}\""));
+            return Conflict(new { mensagem = $"{produto.Nome} está dentro do combo {nomes}. Tire ele do combo (ou exclua o combo) e depois exclua.", combos });
+        }
+
+        produto.Excluido = true;
+        produto.Ativo = false;
+        produto.LinkStoryAtivo = false;
+        // O código de barras fica livre para outro produto.
+        produto.CodigoBarras = null;
+        await Context.SaveChangesAsync();
+
+        return Ok(new { excluido = true });
     }
 }

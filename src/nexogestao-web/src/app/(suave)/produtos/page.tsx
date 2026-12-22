@@ -86,6 +86,7 @@ export default function ProdutosPage() {
   const [filtroEstoque, setFiltroEstoque] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState<"novo" | "editar" | null>(null);
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null);
@@ -206,12 +207,40 @@ export default function ProdutosPage() {
     setFaixas(r?.faixas ?? faixasDoProduto(p));
     setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
     setFotoMidiaId(null);
+    setConfirmarExcluir(false);
     setModalAberto("editar");
   }
 
   function fecharModal() {
     setModalAberto(null);
     setProdutoEditando(null);
+    setConfirmarExcluir(false);
+  }
+
+  // Excluir: some da lista, da venda e do link; as vendas antigas continuam no histórico.
+  async function excluirProduto() {
+    const token = getToken();
+    if (!token || !empresaId || !produtoEditando || salvando) return;
+    setSalvando(true);
+    setErro(null);
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/produtos/${produtoEditando.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        setErro(await mensagemDeErro(res, "Não consegui excluir o produto."));
+        setConfirmarExcluir(false);
+        return;
+      }
+      apagarRascunho(`produto-${produtoEditando.id}`);
+      fecharModal();
+      await carregarEmpresaEProdutos();
+    } catch {
+      setErro("Sem conexão. Tente de novo.");
+    } finally {
+      setSalvando(false);
+    }
   }
 
   // Leu um código pela câmera do botão "Ler código": já existe → abre para editar; novo → cadastro rápido.
@@ -884,6 +913,26 @@ export default function ProdutosPage() {
               )}
             </div>
             {erro && <p className="text-sm text-red-600">{erro}</p>}
+            {modalAberto === "editar" && produtoEditando && (
+              confirmarExcluir ? (
+                <div className="flex flex-col gap-2 rounded-xl border border-rose-200 p-3 text-sm dark:border-rose-400/30">
+                  <p className="font-semibold">Excluir {produtoEditando.nome}?</p>
+                  <p>Ele some da lista, da venda e do link. As vendas antigas continuam no histórico.</p>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => setConfirmarExcluir(false)} disabled={salvando} className={botaoSecundario}>
+                      Voltar
+                    </button>
+                    <button type="button" onClick={excluirProduto} disabled={salvando} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">
+                      {salvando ? "Excluindo..." : "Sim, excluir"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => { setErro(null); setConfirmarExcluir(true); }} className={`${botaoTexto} self-start text-rose-700 dark:text-rose-300`}>
+                  Excluir produto
+                </button>
+              )
+            )}
             <div className="flex justify-end gap-2 mt-1">
               <button type="button" onClick={fecharModal} className="h-10 px-3 text-sm rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
                 Cancelar

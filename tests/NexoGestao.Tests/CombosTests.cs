@@ -311,4 +311,28 @@ public class CombosTests
         Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, l.Folha, new AtualizarProdutoRequest("Folha", null, 1.8m, 0m, 30, 0)));
         Assert.Equal(30, (await l.Db.Produtos.FirstAsync(p => p.Id == l.Folha)).Estoque);
     }
+
+    [Fact]
+    public async Task Excluir_produto_some_da_lista_mas_nao_sai_se_estiver_dentro_de_combo()
+    {
+        var l = await Lojinha();
+        var combo = await CriarCombo(l, "Kit", 15m, new(l.Jesus, 1), new(l.Saquinho, 1));
+
+        // Jesus está dentro do Kit: não sai, e a mensagem diz qual combo.
+        var travado = Assert.IsType<ConflictObjectResult>(await Produtos(l.Db).Excluir(1, l.Jesus));
+        Assert.Contains("Kit", JsonSerializer.Serialize(travado.Value));
+
+        // A folha não está em combo: sai da lista e do código de barras, mas continua no banco.
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Excluir(1, l.Folha));
+        var lista = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await Produtos(l.Db).Listar(1)).Value);
+        Assert.DoesNotContain("\"Folha\"", lista);
+        var folha = await l.Db.Produtos.IgnoreQueryFilters().FirstAsync(p => p.Id == l.Folha);
+        Assert.True(folha.Excluido);
+        Assert.False(folha.Ativo);
+        Assert.IsType<NotFoundObjectResult>(await Produtos(l.Db).Excluir(1, l.Folha));
+
+        // Excluído não entra em combo novo; excluindo o combo, o Jesus pode sair.
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Excluir(1, combo));
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Excluir(1, l.Jesus));
+    }
 }
