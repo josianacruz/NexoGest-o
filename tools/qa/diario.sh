@@ -68,6 +68,7 @@ cadastro-e-login.mjs|alta|Cadastro e login (roteiro antigo)
 campos.mjs|media|Campos: nomes, telefone, e-mail, números
 cpf.mjs|media|CPF e CNPJ dos clientes
 teste-gratis.mjs|alta|Teste grátis: 15 dias, loja parada sem perder dados, prorrogar e liberar
+pix-da-loja.mjs|alta|Pix da loja: uma chave para todas as telas de pagamento
 online.mjs|baixa|Online agora em Novos clientes
 LISTA
 fi

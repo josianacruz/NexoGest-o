@@ -22,6 +22,7 @@ import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
+import PixNaHora from "../../_suave/pix/PixNaHora";
 
 interface Produto {
   id: number;
@@ -727,6 +728,8 @@ export default function ComandasPage() {
                     <option value="Fiado">Fiado</option>
                   </select>
                 </div>
+
+                {formaPagamento === "PIX" && <PixNaHora valor={totalAberta} referencia={`COMANDA${comandaAberta.numero}`} />}
 
                 {formaPagamento === "Crédito" && (
                   <div className="flex flex-col gap-1">

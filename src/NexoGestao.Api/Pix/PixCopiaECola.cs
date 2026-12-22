@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using NexoGestao.Api.Domain;
 
-namespace NexoGestao.Api.PedidoOnline;
+namespace NexoGestao.Api.Pix;
 
 // Gera o "Pix copia e cola" (o mesmo texto que vira o QR Code) com a chave da loja e o valor do pedido.
 // É o Pix estático do Banco Central (padrão EMV "BR Code"): não precisa de conta em empresa de pagamento nem tem taxa.
