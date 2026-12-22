@@ -1,6 +1,7 @@
 // Chamadas da página pública do pedido pelo site (separadas da lib para os testes rodarem sem a API).
 import { API_URL, FalhaDeRede, apiFetch } from "../../lib/api";
 import type { CardapioOnline, Modo, corpoDoPedido } from "../../lib/pedidoOnline";
+import type { Etapa } from "../../lib/entregas";
 
 // ---------- chamadas ----------
 
@@ -36,6 +37,8 @@ export interface PedidoAcompanhado {
   loja: { nome: string; whatsApp: string | null };
   numero: number;
   status: "Recebido" | "Concluido";
+  etapa?: Etapa; // versão antiga da API não manda
+  motoboy?: string | null; // primeiro nome de quem leva, só na entrega
   modo: Modo | null;
   mesa: string | null;
   nomeCliente: string | null;
@@ -51,3 +54,30 @@ export const acompanharPedido = (codigo: string) =>
 
 export const avisarQuePagou = (codigo: string) =>
   chamar<{ avisado: boolean }>(`${base}/acompanhar/${encodeURIComponent(codigo)}/paguei`, { method: "POST" }, "Não foi possível avisar a loja. Tente de novo.");
+
+// ---------- motoboy ----------
+
+export interface EntregaDoMotoboy {
+  loja: { nome: string; whatsApp: string | null };
+  numero: number;
+  entregue: boolean;
+  encerrado: boolean; // entregue ou link vencido: não mostra mais nada do cliente
+  entregador?: string | null;
+  nomeCliente?: string | null;
+  celular?: string | null;
+  endereco?: string | null;
+  observacao?: string | null;
+  itens?: { nome: string; quantidade: number }[];
+  total?: number;
+  pagarPorPix?: boolean;
+  clienteAvisouPix?: boolean;
+  jaPago?: boolean;
+}
+
+const baseEntrega = `${API_URL}/api/publico/entrega`;
+
+export const verEntrega = (codigo: string) =>
+  chamar<EntregaDoMotoboy>(`${baseEntrega}/${encodeURIComponent(codigo)}`, { cache: "no-store" }, "Não foi possível abrir a entrega. Tente de novo.");
+
+export const marcarEntregue = (codigo: string) =>
+  chamar<{ entregue: boolean }>(`${baseEntrega}/${encodeURIComponent(codigo)}/entreguei`, { method: "POST" }, "Não foi possível avisar a loja. Tente de novo.");

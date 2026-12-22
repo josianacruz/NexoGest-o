@@ -509,6 +509,10 @@ namespace NexoGestao.Api.Migrations
                     b.Property<bool>("ClienteAvisouPix")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("CodigoEntregador")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("CodigoPublico")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -522,6 +526,16 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("Endereco")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Entregador")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("EntregueEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Etapa")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Mesa")
                         .HasMaxLength(10)
@@ -546,6 +560,12 @@ namespace NexoGestao.Api.Migrations
                     b.Property<bool>("PagarPorPix")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("PreparandoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SaiuEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -553,6 +573,9 @@ namespace NexoGestao.Api.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CodigoEntregador")
+                        .IsUnique();
 
                     b.HasIndex("CodigoPublico")
                         .IsUnique();

@@ -76,6 +76,9 @@ public class ComandasController : TenantControllerBase
                 c.Observacao,
                 c.PagarPorPix,
                 c.ClienteAvisouPix,
+                c.Etapa,
+                c.Entregador,
+                c.CodigoEntregador,
                 Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
@@ -95,6 +98,9 @@ public class ComandasController : TenantControllerBase
             c.Observacao,
             c.PagarPorPix,
             c.ClienteAvisouPix,
+            c.Etapa,
+            c.Entregador,
+            c.CodigoEntregador,
             Itens = c.Itens.Select(i => new
             {
                 i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,

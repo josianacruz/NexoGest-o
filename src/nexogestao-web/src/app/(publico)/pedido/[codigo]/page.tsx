@@ -6,12 +6,13 @@ import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
 import { NOMES_DOS_MODOS } from "../../../../lib/pedidoOnline";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
+import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
 import { E } from "../../_estilo";
 import { acompanharPedido, avisarQuePagou, type PedidoAcompanhado } from "../../_pedidoOnline";
 
-// Página do cliente depois de mandar o pedido: número, itens, total e, se escolheu Pix, o QR Code com o valor certo.
-// Atualiza sozinha a cada 30 s com a tela à vista: quando a loja fecha a comanda, aparece "Pedido concluído".
+// Página do cliente depois de mandar o pedido: as etapas (Recebido, Preparando, Saiu para entrega, Entregue), itens,
+// total e, se escolheu Pix, o QR Code com o valor certo. Atualiza sozinha a cada 30 s com a tela à vista.
 export default function PedidoPage() {
   const params = useParams();
   const codigo = String(params.codigo ?? "");
@@ -56,6 +57,7 @@ export default function PedidoPage() {
 
   const { nome: nomeLoja } = separarNomeEslogan(pedido.loja.nome);
   const concluido = pedido.status === "Concluido";
+  const etapa = pedido.etapa ?? (concluido ? "Entregue" : "Recebido");
   const whatsapp = criarLinkWhatsAppComTexto(pedido.loja.whatsApp, `Olá! Sobre o meu pedido nº ${pedido.numero} pelo site.`);
 
   async function copiar() {
@@ -82,8 +84,29 @@ export default function PedidoPage() {
       <header className="text-center">
         <p className={E.suave}>{nomeLoja}</p>
         <h1 className={`${E.titulo} mt-1 text-3xl ${E.texto}`}>Pedido nº {pedido.numero}</h1>
-        <p className={`mt-3 ${concluido ? E.ok : E.selo}`}>{concluido ? "Pedido concluído. Obrigado!" : "A loja recebeu o seu pedido"}</p>
       </header>
+
+      <section className={`${E.cartao} p-5`} aria-label="Etapas do pedido">
+        <ol className="grid grid-cols-4 gap-1">
+          {ORDEM_DAS_ETAPAS.map((e) => {
+            const feita = etapaJaPassou(e, etapa);
+            const atual = e === etapa;
+            return (
+              <li key={e} className="flex flex-col items-center gap-1.5 text-center" aria-current={atual ? "step" : undefined}>
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
+                    feita ? "bg-[#1F6B4A] text-white" : "border border-[#DCCDBF] bg-white text-[#8a8a92]"
+                  } ${atual ? "ring-4 ring-[#BFD9CB]" : ""}`}
+                >
+                  {feita ? "✓" : ORDEM_DAS_ETAPAS.indexOf(e) + 1}
+                </span>
+                <span className={`text-xs leading-tight ${feita ? `font-semibold ${E.texto}` : E.suave}`}>{nomeDaEtapa(e, pedido.modo)}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className={`mt-4 text-center ${etapa === "Entregue" ? E.ok : E.texto}`}>{fraseParaOCliente(etapa, pedido.modo, pedido.motoboy)}</p>
+      </section>
 
       <section className={`${E.cartao} p-5`}>
         <ul className="space-y-1">

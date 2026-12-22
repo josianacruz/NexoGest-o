@@ -15,6 +15,8 @@ import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
+import { nomeDaEtapa, type Etapa } from "../../../lib/entregas";
+import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 import Link from "next/link";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
@@ -66,12 +68,16 @@ interface Comanda {
   observacao?: string | null;
   pagarPorPix?: boolean;
   clienteAvisouPix?: boolean;
+  etapa?: Etapa | null;
+  entregador?: string | null;
+  codigoEntregador?: string | null;
 }
 
 // Uma linha curta sobre o pedido do site: como recebe, mesa e pagamento.
 function resumoDoSite(c: Comanda): string {
   const partes: string[] = [];
   if (c.modo) partes.push(NOMES_DOS_MODOS[c.modo] + (c.mesa ? ` · mesa ${c.mesa}` : ""));
+  if (c.etapa && c.etapa !== "Recebido") partes.push(nomeDaEtapa(c.etapa, c.modo));
   if (c.pagarPorPix) partes.push(c.clienteAvisouPix ? "Pix: cliente diz que pagou" : "Pix pendente");
   return partes.join(" · ");
 }
@@ -506,9 +512,14 @@ export default function ComandasPage() {
         <PageHeader
           titulo="Comandas"
           acao={
-            <Link href="/pedidos-online" className={botaoSecundario}>
-              🌐 Pedidos pelo site
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/entregas" className={botaoSecundario}>
+                🛵 Entregas
+              </Link>
+              <Link href="/pedidos-online" className={botaoSecundario}>
+                🌐 Pedidos pelo site
+              </Link>
+            </div>
           }
         />
         <AvisoCaixaFechado mostrar={!caixaLiberado} oQue="fechar comandas" />
@@ -621,6 +632,11 @@ export default function ComandasPage() {
                 {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
                 {comandaAberta.pagarPorPix && (
                   <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
+                )}
+                {empresaId && (
+                  <div className="pt-2">
+                    <EtapasDoPedido empresaId={empresaId} pedido={comandaAberta} aoMudar={carregarTudo} />
+                  </div>
                 )}
               </div>
             )}

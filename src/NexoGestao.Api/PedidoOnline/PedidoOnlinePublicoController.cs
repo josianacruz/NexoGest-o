@@ -240,6 +240,10 @@ public class PedidoOnlinePublicoController : ControllerBase
             loja = new { empresa.Nome, empresa.WhatsApp },
             comanda.Numero,
             status = aberta ? "Recebido" : "Concluido",
+            // Comanda fechada sem a loja marcar as etapas conta como entregue/concluída.
+            etapa = aberta ? comanda.Etapa : EtapaPedido.Entregue,
+            motoboy = comanda.Modo == ModoPedido.Entrega && comanda.Etapa == EtapaPedido.Pronto ? PrimeiroNome(comanda.Entregador) : null,
+            comanda.SaiuEm,
             comanda.Modo,
             comanda.Mesa,
             comanda.NomeCliente,
@@ -275,6 +279,10 @@ public class PedidoOnlinePublicoController : ControllerBase
             .Include(c => c.Itens).ThenInclude(i => i.Produto)
             .FirstOrDefaultAsync(c => c.CodigoPublico == codigo && c.Origem == OrigemComanda.Site);
     }
+
+    // Para o cliente, só o primeiro nome de quem leva o pedido.
+    public static string? PrimeiroNome(string? nome) =>
+        string.IsNullOrWhiteSpace(nome) ? null : nome.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
 
     public static bool CodigoValido(string? codigo) =>
         codigo is { Length: >= 16 and <= 40 } && codigo.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');

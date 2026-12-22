@@ -21,6 +21,16 @@ public enum ModoPedido
     Entrega
 }
 
+// Em que pé está o pedido do site, como o cliente vê na página do pedido. A dona muda com um toque em Comandas.
+// "Pronto" é "Saiu para entrega" quando o pedido é para entregar; na mesa ou na retirada é "Pronto".
+public enum EtapaPedido
+{
+    Recebido,
+    Preparando,
+    Pronto,
+    Entregue
+}
+
 public class Comanda
 {
     public int Id { get; set; }
@@ -43,6 +53,15 @@ public class Comanda
     public string? Observacao { get; set; }
     public bool PagarPorPix { get; set; }
     public bool ClienteAvisouPix { get; set; } // o cliente tocou em "Já paguei": a loja ainda confere no banco
+
+    // Etapas e entrega (só pedido do site). O motoboy recebe um link com CodigoEntregador: código aleatório, sem login,
+    // que deixa de mostrar o endereço quando o pedido é entregue ou depois de algumas horas.
+    public EtapaPedido Etapa { get; set; } = EtapaPedido.Recebido;
+    public DateTime? PreparandoEm { get; set; }
+    public DateTime? SaiuEm { get; set; }
+    public DateTime? EntregueEm { get; set; }
+    public string? Entregador { get; set; }
+    public string? CodigoEntregador { get; set; }
 
     public ICollection<ItemComanda> Itens { get; set; } = new List<ItemComanda>();
 }

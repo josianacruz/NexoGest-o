@@ -93,6 +93,9 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Comanda>().Property(c => c.Mesa).HasMaxLength(10);
         builder.Entity<Comanda>().Property(c => c.Endereco).HasMaxLength(200);
         builder.Entity<Comanda>().Property(c => c.Observacao).HasMaxLength(200);
+        builder.Entity<Comanda>().HasIndex(c => c.CodigoEntregador).IsUnique();
+        builder.Entity<Comanda>().Property(c => c.CodigoEntregador).HasMaxLength(40);
+        builder.Entity<Comanda>().Property(c => c.Entregador).HasMaxLength(60);
         // Uma configuração por empresa; sem filtro de empresa porque a página pública lê antes de saber se a loja está aberta.
         builder.Entity<ConfiguracaoPedidoOnline>().HasIndex(c => c.EmpresaId).IsUnique();
         builder.Entity<ConfiguracaoPix>().HasIndex(c => c.EmpresaId).IsUnique();
