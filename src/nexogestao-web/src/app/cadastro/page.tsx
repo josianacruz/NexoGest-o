@@ -15,8 +15,8 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
 import { filtrarNomeDeItem, filtrarNomeDePessoa, mascaraTelefone } from "../../lib/campos";
 import { DICA_DA_SENHA, SENHA_MINIMO } from "../../lib/senha";
+import { DIAS_TESTE_GRATIS } from "../../lib/testeGratis";
 
-const DIAS_TESTE_GRATIS = 14;
 
 interface ErroIdentity {
   code?: string;
