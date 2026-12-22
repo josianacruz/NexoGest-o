@@ -40,6 +40,9 @@ public class ProdutosController : TenantControllerBase
         if (request.Estoque < 0 || request.EstoqueMinimo < 0)
             return BadRequest(new { mensagem = "Estoque e estoque mínimo não podem ser negativos." });
 
+        if (FotoDoProduto.Validar(request.FotoUrl) is { } erroFoto)
+            return BadRequest(new { mensagem = erroFoto });
+
         var (erroAtributos, atributosJson) = AtributosProdutoRegras.Sanitizar(request.Atributos);
         if (erroAtributos is not null)
             return BadRequest(new { mensagem = erroAtributos });
@@ -68,7 +71,7 @@ public class ProdutosController : TenantControllerBase
         var produto = new Produto
         {
             EmpresaId = empresaAutorizada.Value,
-            Nome = request.Nome,
+            Nome = request.Nome.Trim(),
             Categoria = request.Categoria,
             Preco = request.Preco,
             // Combo: custo é a soma do custo dos itens (saquinho + Jesus + folha), não o que veio digitado.
@@ -168,6 +171,10 @@ public class ProdutosController : TenantControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
 
+        // Foto que já estava salva passa (mesmo as antigas grandes), para a dona conseguir editar o resto do produto.
+        if (request.FotoUrl != produto.FotoUrl && FotoDoProduto.Validar(request.FotoUrl) is { } erroFoto)
+            return BadRequest(new { mensagem = erroFoto });
+
         List<ItemCombo>? novosItensCombo = null;
         decimal custoNovoCombo = 0;
         if (request.ItensCombo is { Count: > 0 })
@@ -194,7 +201,7 @@ public class ProdutosController : TenantControllerBase
             produto.CodigoBarras = codigo;
         }
 
-        produto.Nome = request.Nome;
+        produto.Nome = request.Nome.Trim();
         produto.Categoria = request.Categoria;
         produto.Preco = request.Preco;
         produto.Custo = request.Custo;

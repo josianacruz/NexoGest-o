@@ -124,6 +124,31 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
+  // Quando o app volta para a frente (celular: o app instalado fica aberto por trás e não recarrega), busca de novo o
+  // ramo e os módulos. Assim uma troca de ramo feita em Configurações ou pela administradora aparece no menu sem
+  // precisar fechar o app de vez.
+  useEffect(() => {
+    const atualizar = async () => {
+      if (document.visibilityState !== "visible") return;
+      const token = localStorage.getItem("nexo_token");
+      if (!token) return;
+      try {
+        const res = await buscarMinhasEmpresas(token);
+        if (!res.ok) return;
+        const lista: EmpresaApi[] = await res.json();
+        if (lista.length > 0) setBrutas((antes) => (JSON.stringify(antes) === JSON.stringify(lista) ? antes : lista));
+      } catch {
+        /* sem internet: fica com o que já tinha */
+      }
+    };
+    document.addEventListener("visibilitychange", atualizar);
+    window.addEventListener("pageshow", atualizar);
+    return () => {
+      document.removeEventListener("visibilitychange", atualizar);
+      window.removeEventListener("pageshow", atualizar);
+    };
+  }, []);
+
   const ehAdmin = brutas.some((e) => e.ehAdmin);
 
   const empresa = useMemo<EmpresaAtual | null>(() => {

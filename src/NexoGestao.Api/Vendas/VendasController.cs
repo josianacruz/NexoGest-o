@@ -50,6 +50,12 @@ public class VendasController : TenantControllerBase
         if (string.IsNullOrWhiteSpace(request.FormaPagamento))
             return BadRequest(new { mensagem = "Informe a forma de pagamento." });
 
+        if (RegrasDaVenda.ValidarForma(request.FormaPagamento) is { } erroForma)
+            return BadRequest(new { mensagem = erroForma });
+
+        if (request.ValorRecebido is < 0)
+            return BadRequest(new { mensagem = "O valor recebido não pode ser negativo." });
+
         if (request.Itens.Any(i => i.Quantidade <= 0))
             return BadRequest(new { mensagem = "A quantidade de cada item deve ser maior que zero." });
 
@@ -68,6 +74,9 @@ public class VendasController : TenantControllerBase
         if (request.FormaPagamento == "Fiado" && (request.ValorRecebido ?? 0) > 0 &&
             (request.FormaPagamentoRecebimento is null || !Enum.IsDefined(request.FormaPagamentoRecebimento.Value)))
             return BadRequest(new { mensagem = "Informe a forma de pagamento do valor recebido agora." });
+
+        if (await RegrasDaVenda.ValidarClienteAsync(Context, request.ClienteId) is { } erroCliente)
+            return BadRequest(new { mensagem = erroCliente });
 
         var produtoIds = request.Itens.Select(i => i.ProdutoId).ToList();
         var produtos = await Context.Produtos
@@ -187,17 +196,18 @@ public class VendasController : TenantControllerBase
 
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.
+        // Fiado, ou dinheiro a menos que o total: o resto fica em Cobranças.
         ContaReceber? contaReceber = null;
-        if (request.FormaPagamento == "Fiado" && venda.SaldoDevedor is > 0)
+        if (request.FormaPagamento is "Fiado" or "Dinheiro" && venda.SaldoDevedor is > 0 && request.ClienteId is not null)
         {
             contaReceber = new ContaReceber
             {
                 EmpresaId = empresaAutorizada.Value,
-                ClienteId = request.ClienteId!.Value,
+                ClienteId = request.ClienteId.Value,
                 Venda = venda,
                 ValorOriginal = total,
                 ValorPendente = venda.SaldoDevedor.Value,
-                DataVencimento = DateTime.SpecifyKind(request.DataVencimento!.Value, DateTimeKind.Utc),
+                DataVencimento = RegrasDaVenda.VencimentoDoResto(request.DataVencimento),
             };
             Context.ContasReceber.Add(contaReceber);
         }
@@ -362,6 +372,11 @@ public class VendasController : TenantControllerBase
         if (empresaAutorizada is null)
             return StatusCode(403, new { mensagem = "Só a dona da loja pode cancelar ou excluir vendas." });
 
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+        // Trava a venda antes de ler: o segundo clique espera o primeiro terminar e já a encontra cancelada.
+        if (transacao is not null)
+            await RegrasDaVenda.TravarECanceladaAsync(Context, vendaId);
+
         var venda = await Context.Vendas.FirstOrDefaultAsync(v => v.Id == vendaId);
         if (venda is null)
             return NotFound(new { mensagem = "Venda não encontrada." });
@@ -371,8 +386,6 @@ public class VendasController : TenantControllerBase
         var erro = await DesfazerVenda.PodeDesfazerAsync(Context, venda);
         if (erro is not null)
             return BadRequest(new { mensagem = erro });
-
-        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
 
         await DesfazerVenda.DesfazerAsync(Context, venda);
 
