@@ -27,9 +27,21 @@ const TODOS = [...new Set(ROTAS_DOS_MODULOS.map((r) => r.modulo))];
 // Telas onde aparecem os nomes de todos os ramos de propósito (escolher ou trocar o ramo): ali só os links contam.
 const SO_LINKS = ["/configuracoes"];
 
+// Abre a tela e espera ela assentar (algumas telas atualizam sozinhas a cada minuto, então não dá para esperar a
+// rede parar de vez).
+async function abrir(page, caminho) {
+  await page.goto(SITE + caminho, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+}
+
 async function conferirTela(page, caminho, proibidos, rotulo) {
-  await page.goto(SITE + caminho, { waitUntil: "networkidle" });
-  await page.waitForTimeout(800);
+  try {
+    await abrir(page, caminho);
+  } catch (e) {
+    check(`${rotulo} ${caminho}: a tela abriu`, false, String(e).slice(0, 200));
+    return;
+  }
   const atual = new URL(page.url()).pathname;
   const itens = await page.$$eval("a[href], button, [role=button], [role=tab], [role=menuitem]", (els) =>
     els.filter((e) => e.offsetParent !== null || e.getClientRects().length > 0).map((e) => ({ href: e.getAttribute("href"), texto: (e.innerText || e.getAttribute("aria-label") || "").trim().slice(0, 80) })));
@@ -64,7 +76,7 @@ async function rodar(navegador, rotulo, token, empresaId, extras = {}) {
   for (const m of proibidos) {
     const rota = ROTAS_DOS_MODULOS.find((r) => r.modulo === m && !r.prefixo.startsWith("/marketing"))?.prefixo;
     if (!rota) continue;
-    await page.goto(SITE + rota, { waitUntil: "networkidle" });
+    await abrir(page, rota).catch(() => {});
     await page.waitForURL((u) => u.pathname === "/inicio", { timeout: 8000 }).catch(() => {});
     check(`${rotulo}: ${rota} (${m}) digitado à mão volta para o Início`, new URL(page.url()).pathname === "/inicio", page.url());
   }

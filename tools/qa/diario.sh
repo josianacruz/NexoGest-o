@@ -136,7 +136,10 @@ REL="$SAIDA/$DIA.md"
 } > "$REL"
 echo "Relatório: $REL ($aprov aprovados, $reprov reprovados)"
 # No GitHub, cada falha sai inteira no registro (o relatório corta as linhas compridas).
-if [ "${CI:-}" = "true" ]; then grep -h '^FALHA' "$TMP"/*.txt 2>/dev/null | cut -c1-600 | sed 's/^/[falha] /' || true; fi
+if [ "${CI:-}" = "true" ]; then
+  grep -h '^FALHA' "$TMP"/*.txt 2>/dev/null | cut -c1-600 | sed 's/^/[falha] /' || true
+  [ -f "$TMP/telas.txt" ] && { echo "----- fim do teste de telas -----"; tail -25 "$TMP/telas.txt"; }
+fi
 # No GitHub, o relatório também aparece na página da execução.
 # No GitHub, o relatório também sai no registro da execução (é de lá que a rotina diária lê) e no resumo da página.
 if [ "${CI:-}" = "true" ]; then
