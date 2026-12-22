@@ -17,6 +17,7 @@ import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
 import { AjudaProvider, BotaoAjudaDaTela } from "./AjudaDaTela";
+import { BotaoTirarDuvida } from "./TirarDuvida";
 
 interface Item {
   chave: string | null; // módulo exigido (null = sempre aparece)
@@ -312,6 +313,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
               </>
             )}
           </div>
+          <BotaoTirarDuvida />
           <BotaoAjudaDaTela />
           <BotaoTutorial />
           <ThemeToggle suave />
