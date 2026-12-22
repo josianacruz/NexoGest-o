@@ -10,6 +10,34 @@ import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { NOMES_DAS_CHAVES, linkDoCardapio, type TipoChavePix } from "../../../lib/pedidoOnline";
+import { salvarImagem } from "../../../lib/exportarArte";
+
+// Copia texto no celular também: no iPhone o jeito novo às vezes falha em silêncio, então cai no jeito antigo.
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  } catch {
+    /* tenta o jeito antigo */
+  }
+  try {
+    const campo = document.createElement("textarea");
+    campo.value = texto;
+    campo.setAttribute("readonly", "");
+    campo.style.position = "fixed";
+    campo.style.opacity = "0";
+    document.body.appendChild(campo);
+    campo.select();
+    campo.setSelectionRange(0, texto.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(campo);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 interface Config {
   ativo: boolean;
@@ -40,6 +68,8 @@ export default function PedidosOnlinePage() {
   const [ok, setOk] = useState<string | null>(null);
   const [mesa, setMesa] = useState("");
   const [qr, setQr] = useState<string | null>(null);
+  const [qrBlob, setQrBlob] = useState<Blob | null>(null);
+  const [avisoLink, setAvisoLink] = useState<string | null>(null);
   const origem = typeof window !== "undefined" ? window.location.origin : "";
 
   const token = () => (typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null);
@@ -74,9 +104,16 @@ export default function PedidosOnlinePage() {
   useEffect(() => {
     if (!link) return;
     import("qrcode")
-      .then((m) => m.default.toDataURL(link, { margin: 1, width: 360 }))
-      .then(setQr)
-      .catch(() => setQr(null));
+      .then((m) => m.default.toDataURL(link, { margin: 1, width: 720 }))
+      .then(async (url) => {
+        setQr(url);
+        // A imagem já fica pronta para o toque em "Salvar QR Code" (no iPhone, compartilhar precisa ser na hora do toque).
+        setQrBlob(await (await fetch(url)).blob());
+      })
+      .catch(() => {
+        setQr(null);
+        setQrBlob(null);
+      });
   }, [link]);
 
   async function salvar() {
@@ -192,15 +229,40 @@ export default function PedidosOnlinePage() {
                 </div>
                 <p className="text-sm break-all">{link}</p>
                 <div className="flex flex-wrap gap-2">
-                  <button className={botaoSecundario} onClick={() => navigator.clipboard?.writeText(link)}>
+                  <button
+                    className={botaoSecundario}
+                    onClick={async () => setAvisoLink((await copiarTexto(link)) ? "Link copiado. Agora é só colar no WhatsApp." : "Não consegui copiar. Toque e segure no link acima para copiar.")}
+                  >
                     Copiar link
                   </button>
-                  {qr && (
-                    <a href={qr} download={mesa.trim() ? `qr-mesa-${mesa.trim()}.png` : "qr-cardapio.png"} className={botaoSecundario}>
-                      Baixar QR Code
-                    </a>
+                  <button
+                    className={botaoSecundario}
+                    onClick={async () => {
+                      // No celular abre a lista de apps (WhatsApp...). Sem essa lista (computador), copia o link.
+                      if (typeof navigator.share === "function") return navigator.share({ title: "Cardápio", url: link }).catch(() => {});
+                      setAvisoLink((await copiarTexto(link)) ? "Link copiado. Agora é só colar no WhatsApp." : "Não consegui copiar. Toque e segure no link acima para copiar.");
+                    }}
+                  >
+                    Enviar link
+                  </button>
+                  {qrBlob && (
+                    <button
+                      className={botaoSecundario}
+                      onClick={async () => {
+                        const nome = mesa.trim() ? `qr-mesa-${mesa.trim()}` : "qr-cardapio";
+                        try {
+                          const abriuLista = await salvarImagem(qrBlob, nome);
+                          setAvisoLink(abriuLista ? "Escolha Salvar Imagem para guardar nas Fotos." : "QR Code baixado.");
+                        } catch {
+                          setAvisoLink("Não consegui salvar. Toque e segure no QR Code abaixo e escolha Salvar.");
+                        }
+                      }}
+                    >
+                      Salvar QR Code
+                    </button>
                   )}
                 </div>
+                {avisoLink && <p className="text-sm text-emerald-700 dark:text-emerald-400">{avisoLink}</p>}
                 {qr && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={qr} alt="QR Code do cardápio" className="w-48 h-48 bg-white rounded" />
