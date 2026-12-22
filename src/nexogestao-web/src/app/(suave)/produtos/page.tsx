@@ -79,7 +79,8 @@ export default function ProdutosPage() {
   const nichoDoForm: Nicho = nicho === "BelezaServicos" && !mostraDuracao(ramo) ? "Outros" : nicho;
   // O Story do produto leva a um link de "tenho interesse", que cai na tela Interesses. Sem esse módulo (lanchonete,
   // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
-  const [temInteresses, setTemInteresses] = useState(false);
+  // Interesses é do varejo; vem da empresa em uso, que respeita o "Ver como a cliente" da administradora.
+  const temInteresses = (empresa?.modulos ?? []).includes("Interesses");
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -137,7 +138,6 @@ export default function ProdutosPage() {
       setEmpresaNome(primeiraEmpresa.nome);
       setComandasHabilitadas(primeiraEmpresa.comandasHabilitadas ?? true);
       setNicho((primeiraEmpresa.nicho as Nicho) ?? "Outros");
-      setTemInteresses((primeiraEmpresa.modulos ?? []).includes("Interesses"));
 
       const resProdutos = await fetch(
         `${API_URL}/api/empresas/${primeiraEmpresa.id}/produtos`,

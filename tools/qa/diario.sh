@@ -13,12 +13,17 @@ LINHAS="$TMP/linhas.txt"   # cada verificação: situacao|gravidade|nome|detalhe
 : > "$LINHAS"
 registrar() { printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >> "$LINHAS"; }
 
-# 1. Banco descartável no Postgres local
-sudo service postgresql start >/dev/null 2>&1 || true
+# 1. Banco descartável no Postgres local. No GitHub (CI=true) o Postgres vem pronto, com o usuário postgres/postgres.
+if [ "${CI:-}" = "true" ]; then
+  psql_admin() { PGPASSWORD="${PGPASSWORD_ADMIN:-postgres}" psql -h 127.0.0.1 -U postgres "$@"; }
+else
+  sudo service postgresql start >/dev/null 2>&1 || true
+  psql_admin() { sudo -u postgres psql "$@"; }
+fi
 for i in $(seq 1 15); do pg_isready -h 127.0.0.1 -q && break; sleep 1; done
-sudo -u postgres psql -qtc "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nexo') THEN CREATE ROLE nexo LOGIN PASSWORD 'nexo' CREATEDB; END IF; END\$\$;" >/dev/null
-sudo -u postgres psql -qc "DROP DATABASE IF EXISTS nexo_diario" >/dev/null
-sudo -u postgres psql -qc "CREATE DATABASE nexo_diario OWNER nexo" >/dev/null
+psql_admin -qtc "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nexo') THEN CREATE ROLE nexo LOGIN PASSWORD 'nexo' CREATEDB; END IF; END\$\$;" >/dev/null
+psql_admin -qc "DROP DATABASE IF EXISTS nexo_diario" >/dev/null
+psql_admin -qc "CREATE DATABASE nexo_diario OWNER nexo" >/dev/null
 
 # 2. Testes automáticos do servidor e do site
 if (cd "$REPO" && dotnet test tests/NexoGestao.Tests > "$TMP/dotnet-test.txt" 2>&1); then
@@ -38,7 +43,7 @@ fi
 export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5104
 export ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=nexo_diario;Username=nexo;Password=nexo"
 export Jwt__Key="chave-local-so-para-o-teste-diario-1234567890abcdef" Jwt__Issuer=NexoGestao Jwt__Audience=NexoGestao Jwt__ExpiresInMinutes=60
-export Cors__AllowedOrigins="http://localhost:3000" Admin__Emails="admin@qa.dev"
+export Cors__AllowedOrigins="http://localhost:3000,http://127.0.0.1:3000" Admin__Emails="admin@qa.dev"
 (cd "$REPO/src/NexoGestao.Api" && setsid dotnet run --no-launch-profile > "$TMP/api.txt" 2>&1 &)
 for i in $(seq 1 90); do curl -s -o /dev/null http://127.0.0.1:5104/health && break; sleep 2; done
 if ! curl -s -o /dev/null http://127.0.0.1:5104/health; then
@@ -71,6 +76,20 @@ teste-gratis.mjs|alta|Teste grátis: 15 dias, loja parada sem perder dados, pror
 pix-da-loja.mjs|alta|Pix da loja: uma chave para todas as telas de pagamento
 online.mjs|baixa|Online agora em Novos clientes
 LISTA
+  # Telas por ramo no navegador: só quando o site já foi montado (npm run build com NEXT_PUBLIC_API_URL da API local)
+  # e o Playwright está instalado em tools/qa (no GitHub, sempre; neste computador, pula).
+  if [ -d "$WEB/.next" ] && [ -d "$REPO/tools/qa/node_modules/playwright" ]; then
+    (cd "$WEB" && setsid npx next start -p 3000 > "$TMP/site.txt" 2>&1 &)
+    for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:3000/login && break; sleep 2; done
+    if timeout 900 node "$REPO/tools/qa/telas-por-ramo.mjs" > "$TMP/telas.txt" 2>&1 && ! grep -q '^FALHA' "$TMP/telas.txt"; then
+      registrar APROVADO alta "Cada ramo só mostra o que é dele (navegador, com e sem modo suporte)" "$(grep -c '^OK' "$TMP/telas.txt") telas e endereços OK"
+    else
+      registrar REPROVADO alta "Cada ramo só mostra o que é dele (navegador, com e sem modo suporte)" "$( (grep '^FALHA' "$TMP/telas.txt" || tail -5 "$TMP/telas.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
+    fi
+    pkill -f "next start -p 3000" >/dev/null 2>&1 || true
+  else
+    registrar APROVADO baixa "Telas por ramo no navegador" "não rodou aqui (sem navegador); roda no GitHub a cada pedido e todo dia"
+  fi
 fi
 pkill -f "NexoGestao.Api" >/dev/null 2>&1 || true
 
@@ -116,5 +135,16 @@ REL="$SAIDA/$DIA.md"
   echo "- Banco em produção com a última atualização aplicada: _a rotina preenche_"
 } > "$REL"
 echo "Relatório: $REL ($aprov aprovados, $reprov reprovados)"
+# No GitHub, cada falha sai inteira no registro (o relatório corta as linhas compridas).
+if [ "${CI:-}" = "true" ]; then
+  grep -h '^FALHA' "$TMP"/*.txt 2>/dev/null | cut -c1-600 | sed 's/^/[falha] /' || true
+  [ -f "$TMP/telas.txt" ] && { echo "----- fim do teste de telas -----"; tail -25 "$TMP/telas.txt"; }
+fi
+# No GitHub, o relatório também aparece na página da execução.
+# No GitHub, o relatório também sai no registro da execução (é de lá que a rotina diária lê) e no resumo da página.
+if [ "${CI:-}" = "true" ]; then
+  echo "===== RELATORIO-QA ====="; cat "$REL"; echo "===== FIM-RELATORIO-QA ====="
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$REL" >> "$GITHUB_STEP_SUMMARY"
+fi
 rm -rf "$TMP"
 [ "$reprov" -eq 0 ]
