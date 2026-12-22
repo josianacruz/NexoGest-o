@@ -17,7 +17,7 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
-import { conferirPrecoCombinado, descontoEmReais, lerValor } from "../../../lib/desconto";
+import { conferirPrecoCombinado, descontoEmReais, descontoPorValorFinal, lerValor } from "../../../lib/desconto";
 import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
 
@@ -115,7 +115,7 @@ function VendasConteudo() {
   const [precosCombinados, setPrecosCombinados] = useState<Record<number, string>>({});
   const [editandoPreco, setEditandoPreco] = useState<number | null>(null);
   const [desconto, setDesconto] = useState("");
-  const [tipoDesconto, setTipoDesconto] = useState<"R$" | "%">("R$");
+  const [tipoDesconto, setTipoDesconto] = useState<"R$" | "%" | "final">("R$");
   const [parcelas, setParcelas] = useState("1");
   const [dataVencimento, setDataVencimento] = useState("");
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
@@ -302,7 +302,12 @@ function VendasConteudo() {
     return combinado !== null ? Math.round(combinado * item.quantidade * 100) / 100 : subtotalNormal(item);
   };
   const subtotalCarrinho = carrinho.reduce((soma, item) => soma + subtotalDoItem(item), 0);
-  const descontoGeral = descontoEmReais(subtotalCarrinho, lerValor(desconto), tipoDesconto);
+  // "Valor final": a dona digita quanto vai cobrar e o desconto sai da conta (total - valor final).
+  const porValorFinal = descontoPorValorFinal(subtotalCarrinho, tipoDesconto === "final" ? lerValor(desconto) : null);
+  const erroValorFinal = tipoDesconto === "final" ? porValorFinal.erro : null;
+  const descontoGeral = tipoDesconto === "final"
+    ? porValorFinal.desconto
+    : descontoEmReais(subtotalCarrinho, lerValor(desconto), tipoDesconto);
   const descontoTotal = Math.round((carrinho.reduce((s, i) => s + subtotalNormal(i), 0) - subtotalCarrinho + descontoGeral) * 100) / 100;
   const totalCarrinho = Math.round((subtotalCarrinho - descontoGeral) * 100) / 100;
 
@@ -733,28 +738,42 @@ function VendasConteudo() {
           {!interesseId && carrinho.length > 0 && (
             <div className="mb-3 flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
-                <label className={labelStyle} htmlFor="venda-desconto">Desconto no total (opcional)</label>
-                <div className="flex gap-2">
+                <label className={labelStyle} htmlFor="venda-desconto">
+                  {tipoDesconto === "final" ? "Valor que vai cobrar" : "Desconto no total (opcional)"}
+                </label>
+                <div className="flex flex-wrap gap-2">
                   <input
                     id="venda-desconto"
                     inputMode="decimal"
-                    placeholder={tipoDesconto === "%" ? "Ex.: 10" : "Ex.: 5,00"}
+                    placeholder={tipoDesconto === "%" ? "Ex.: 10" : tipoDesconto === "final" ? "Ex.: 25,00" : "Ex.: 5,00"}
                     value={desconto}
                     onChange={(e) => setDesconto(e.target.value)}
+                    aria-invalid={!!erroValorFinal}
+                    aria-describedby="venda-desconto-ajuda"
                     className={`${inputStyle} w-28`}
                   />
-                  {(["R$", "%"] as const).map((t) => (
+                  {([
+                    { t: "R$", rotulo: "R$" },
+                    { t: "%", rotulo: "%" },
+                    { t: "final", rotulo: "Valor final" },
+                  ] as const).map(({ t, rotulo }) => (
                     <button
                       key={t}
                       type="button"
                       aria-pressed={tipoDesconto === t}
-                      onClick={() => setTipoDesconto(t)}
+                      onClick={() => { if (t !== tipoDesconto) setDesconto(""); setTipoDesconto(t); }}
                       className={tipoDesconto === t ? botaoPrimario : botaoSecundario}
                     >
-                      {t}
+                      {rotulo}
                     </button>
                   ))}
                 </div>
+                <p id="venda-desconto-ajuda" className={`text-xs ${erroValorFinal ? "text-red-600" : "text-black/50 dark:text-white/50"}`}>
+                  {erroValorFinal
+                    ?? (tipoDesconto === "final"
+                      ? "Digite quanto vai cobrar. O sistema calcula o desconto sozinho."
+                      : "Ou toque em Valor final para digitar quanto vai cobrar.")}
+                </p>
               </div>
               {descontoTotal > 0 && (
                 <span className="pb-2 text-sm text-emerald-700 dark:text-emerald-300">Desconto: − R$ {descontoTotal.toFixed(2)}</span>
@@ -959,7 +978,8 @@ function VendasConteudo() {
                 carrinho.length === 0 ||
                 salvando ||
                 (precisaDeCliente && !clienteSelecionado) ||
-                (formaPagamento === "Fiado" && !dataVencimento)
+                (formaPagamento === "Fiado" && !dataVencimento) ||
+                !!erroValorFinal
               }
               className={`${botaoPrimario} w-full sm:w-auto`}
             >
