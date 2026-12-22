@@ -32,6 +32,13 @@ const cmd2 = (await req("POST", P + "/comandas", { nomeCliente: "Mesa 2" }, a.to
 await req("POST", P + `/comandas/${cmd2.id}/itens`, { produtoId: coca.id, quantidade: 1 }, a.token);
 const dupla = await Promise.all([1,2,3].map(() => req("POST", P + `/comandas/${cmd2.id}/fechar`, { formaPagamento: "PIX" }, a.token)));
 check("3 cliques em fechar = 1 venda", dupla.filter(d => d.s === 200).length === 1, dupla.map(d => d.s));
+// fechar comanda com desconto (valor final): Coca de R$ 6 cobrando R$ 5
+const cmd3 = (await req("POST", P + "/comandas", { nomeCliente: "Mesa 3" }, a.token)).j;
+await req("POST", P + `/comandas/${cmd3.id}/itens`, { produtoId: coca.id, quantidade: 1 }, a.token);
+r = await req("POST", P + `/comandas/${cmd3.id}/fechar`, { formaPagamento: "PIX", desconto: 7 }, a.token);
+check("desconto maior que a comanda recusado", r.s === 400, r);
+r = await req("POST", P + `/comandas/${cmd3.id}/fechar`, { formaPagamento: "PIX", desconto: 1 }, a.token);
+check("fechar comanda com desconto cobra o valor final", r.s === 200 && Number(r.j.total) === 5, r);
 // vendas + cancelar
 const v = (await req("POST", P + "/vendas", { formaPagamento: "PIX", itens: [{ produtoId: x.id, quantidade: 3 }] }, a.token)).j;
 const antes = await est(x.id);

@@ -34,3 +34,12 @@ export function descontoPorValorFinal(subtotal: number, valorFinal: number | nul
     return { desconto: 0, erro: `O valor final não pode ser maior que o total (R$ ${subtotal.toFixed(2)}).` };
   return { desconto: Math.round((subtotal - valorFinal) * 100) / 100, erro: null };
 }
+
+export type TipoDesconto = "R$" | "%" | "final";
+
+/** Desconto no total a partir do que a dona digitou: em R$, em % ou o valor final que vai cobrar. */
+export function calcularDescontoNoTotal(subtotal: number, texto: string, tipo: TipoDesconto): { desconto: number; erro: string | null } {
+  const valor = lerValor(texto);
+  if (tipo === "final") return descontoPorValorFinal(subtotal, valor);
+  return { desconto: descontoEmReais(subtotal, valor, tipo), erro: null };
+}

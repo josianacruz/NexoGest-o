@@ -25,6 +25,8 @@ import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "..
 import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import CampoDesconto from "../../_components/CampoDesconto";
+import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
 
 interface Produto {
   id: number;
@@ -116,6 +118,9 @@ export default function ComandasPage() {
   const [dataVencimento, setDataVencimento] = useState("");
   const [clienteSelecionado, setClienteSelecionado] = useState("");
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
+  // Desconto ao fechar: em R$, em % ou o valor final que vai cobrar.
+  const [descontoTexto, setDescontoTexto] = useState("");
+  const [tipoDesconto, setTipoDesconto] = useState<TipoDesconto>("R$");
 
   const router = useRouter();
 
@@ -217,6 +222,8 @@ export default function ComandasPage() {
       setParcelas("1");
       setDataVencimento("");
       setClienteSelecionado("");
+      setDescontoTexto("");
+      setTipoDesconto("R$");
     } finally {
       setSalvando(false);
     }
@@ -231,6 +238,8 @@ export default function ComandasPage() {
     setValorRecebido("");
     setParcelas("1");
     setClienteSelecionado("");
+    setDescontoTexto("");
+    setTipoDesconto("R$");
   }
 
   function fecharDrawer() {
@@ -364,9 +373,12 @@ export default function ComandasPage() {
   }
 
   const comandaAberta = comandas.find((c) => c.id === comandaAbertaId) ?? null;
-  const totalAberta = comandaAberta
+  const subtotalAberta = comandaAberta
     ? comandaAberta.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0)
     : 0;
+  const descontoDaComanda = calcularDescontoNoTotal(subtotalAberta, descontoTexto, tipoDesconto);
+  // Total que a pessoa paga: já com o desconto (é o que vai para o Pix, o troco e o fiado).
+  const totalAberta = Math.round((subtotalAberta - descontoDaComanda.desconto) * 100) / 100;
   const valorPago = Number(valorRecebido || "0");
   const faltante =
     formaPagamento === "Dinheiro" || formaPagamento === "Fiado" ? totalAberta - valorPago : 0;
@@ -416,6 +428,7 @@ export default function ComandasPage() {
             parcelas: formaPagamento === "Crédito" ? Number(parcelas || "1") : null,
             dataVencimento: formaPagamento === "Fiado" ? dataVencimento : null,
             formaPagamentoRecebimento: formaPagamento === "Fiado" && valorPago > 0 ? formaPagamentoRecebimento : null,
+            desconto: descontoDaComanda.desconto > 0 ? descontoDaComanda.desconto : null,
           }),
         }
       );
@@ -721,6 +734,18 @@ export default function ComandasPage() {
               </button>
             </div>
 
+            {comandaAberta.itens.length > 0 && (
+              <CampoDesconto
+                id="comanda-desconto"
+                texto={descontoTexto}
+                tipo={tipoDesconto}
+                erro={descontoDaComanda.erro}
+                desconto={descontoDaComanda.desconto}
+                aoMudarTexto={setDescontoTexto}
+                aoMudarTipo={setTipoDesconto}
+              />
+            )}
+
             <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3">
               <span className="text-sm font-medium text-black/70 dark:text-white/70">Total</span>
               <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
@@ -883,7 +908,8 @@ export default function ComandasPage() {
                     comandaAberta.itens.length === 0 ||
                     salvando ||
                     (precisaDeCliente && !clienteSelecionado) ||
-                    (formaPagamento === "Fiado" && !dataVencimento)
+                    (formaPagamento === "Fiado" && !dataVencimento) ||
+                    !!descontoDaComanda.erro
                   }
                   className={`${botaoPrimario} flex-1`}
                 >
