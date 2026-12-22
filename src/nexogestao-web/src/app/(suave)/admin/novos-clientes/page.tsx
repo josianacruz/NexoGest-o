@@ -131,10 +131,14 @@ export default function NovosClientesPage() {
             <section className="grid gap-2" aria-label="Cadastros">
               <div className="flex flex-wrap gap-2">
                 <Filtro ativo={filtro === "todos"} onClick={() => setFiltro("todos")}>Todos</Filtro>
+                <Filtro ativo={filtro === "online"} onClick={() => setFiltro("online")}>Online agora ({dados.onlineAgora ?? 0})</Filtro>
                 <Filtro ativo={filtro === "semana"} onClick={() => setFiltro("semana")}>Últimos 7 dias</Filtro>
                 <Filtro ativo={filtro === "semLoja"} onClick={() => setFiltro("semLoja")}>Sem loja ({dados.semLoja})</Filtro>
               </div>
-              {contas.length === 0 && <p className={`${SUAVE.cartao} p-4 text-sm ${SUAVE.textoSuave}`}>Nenhum cadastro aqui ainda.</p>}
+              {contas.length === 0 && (
+                <p className={`${SUAVE.cartao} p-4 text-sm ${SUAVE.textoSuave}`}>{filtro === "online" ? "Ninguém com o sistema aberto agora." : "Nenhum cadastro aqui ainda."}</p>
+              )}
+              {filtro === "online" && <p className={`text-xs ${SUAVE.textoFraco}`}>Online é quem está com o sistema aberto nos últimos 5 minutos. A lista se atualiza sozinha a cada minuto.</p>}
               {contas.map((c, i) => {
                 const situacao = situacaoDaConta(c, agora);
                 const zap = linkBoasVindas(c);

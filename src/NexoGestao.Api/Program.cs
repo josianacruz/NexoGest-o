@@ -96,6 +96,7 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
 // Monitor da administradora (tela Administração > Monitor): tempos e erros dos pedidos, guardados só na memória.
 builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
+builder.Services.AddSingleton<NexoGestao.Api.Shared.PresencaOnline>();
 // E-mail do "Esqueci minha senha": pelo Brevo (Brevo__ApiKey + Email__Remetente) ou, em servidor que libera, por SMTP.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.IEnvioDeEmail, NexoGestao.Api.Shared.SmtpEnvioDeEmail>(c => c.Timeout = TimeSpan.FromSeconds(15));
 // Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
@@ -271,6 +272,15 @@ app.UseCors("PermitirFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
+// "Online agora" na tela Novos clientes: cada pedido de quem está logado marca a hora (só na memória).
+app.Use(async (contexto, proximo) =>
+{
+    var usuario = contexto.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                  ?? contexto.User.FindFirst("sub")?.Value;
+    if (usuario is not null)
+        contexto.RequestServices.GetRequiredService<NexoGestao.Api.Shared.PresencaOnline>().Marcar(usuario, DateTime.UtcNow);
+    await proximo();
+});
 app.UseRateLimiter();
 
 app.MapControllers();

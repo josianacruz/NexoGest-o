@@ -15,6 +15,8 @@ export interface ContaNova {
   ehAdministradora: boolean;
   cadastroEm: string | null;
   ultimoAcesso: string | null;
+  // Deu sinal nos últimos 5 minutos (com o sistema aberto agora).
+  onlineAgora?: boolean;
   entradas: number;
   entradasUltimos7Dias: number;
   lojas: LojaDaConta[];
@@ -26,17 +28,19 @@ export interface NovosClientes {
   ultimos7Dias: number;
   ultimos30Dias: number;
   semLoja: number;
+  onlineAgora?: number;
   total: number;
   contas: ContaNova[];
 }
 
-export type FiltroNovos = "todos" | "semana" | "semLoja";
+export type FiltroNovos = "todos" | "semana" | "semLoja" | "online";
 
 const DIA = 24 * 60 * 60 * 1000;
 
 // A administradora fica fora da lista: os cadastros dela são de teste.
 export function filtrarContas(contas: ContaNova[], filtro: FiltroNovos, agora: Date): ContaNova[] {
   const clientes = contas.filter((c) => !c.ehAdministradora);
+  if (filtro === "online") return clientes.filter((c) => c.onlineAgora);
   if (filtro === "semLoja") return clientes.filter((c) => c.lojas.length === 0);
   if (filtro === "semana") return clientes.filter((c) => c.cadastroEm && agora.getTime() - new Date(c.cadastroEm).getTime() <= 7 * DIA);
   return clientes;
@@ -44,6 +48,7 @@ export function filtrarContas(contas: ContaNova[], filtro: FiltroNovos, agora: D
 
 // Situação em palavras simples, para saber quem chamar no WhatsApp.
 export function situacaoDaConta(c: ContaNova, agora: Date): { texto: string; tom: "ok" | "aviso" | "neutro" } {
+  if (c.onlineAgora) return { texto: "● Online agora", tom: "ok" };
   if (c.lojas.length === 0) return { texto: "Criou a conta, mas não cadastrou a loja", tom: "aviso" };
   if (!c.ultimoAcesso) return { texto: "Ainda não voltou", tom: "aviso" };
   const dias = (agora.getTime() - new Date(c.ultimoAcesso).getTime()) / DIA;

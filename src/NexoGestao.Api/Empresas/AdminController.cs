@@ -18,11 +18,13 @@ public class AdminController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly IConfiguration _configuracao;
+    private readonly PresencaOnline _presenca;
 
-    public AdminController(AppDbContext context, IConfiguration configuracao)
+    public AdminController(AppDbContext context, IConfiguration configuracao, PresencaOnline? presenca = null)
     {
         _context = context;
         _configuracao = configuracao;
+        _presenca = presenca ?? new PresencaOnline();
     }
 
     private bool EhAdmin => AdminMaster.Eh(User, _configuracao);
@@ -123,7 +125,8 @@ public class AdminController : ControllerBase
                     WhatsApp = WhatsAppUtil.Normalizar(u.PhoneNumber),
                     EhAdministradora = u.Email is not null && admins.Contains(u.Email),
                     CadastroEm = cadastro,
-                    UltimoAcesso = sessao?.Ultimo,
+                    UltimoAcesso = new[] { sessao?.Ultimo, _presenca.UltimoSinal(u.Id) }.Max(),
+                    OnlineAgora = _presenca.EstaOnline(u.Id, agora),
                     Entradas = logins.Count,
                     EntradasUltimos7Dias = logins.Count(d => d > agora.AddDays(-7)),
                     Lojas = (suas ?? new()).Select(x => new { x.Id, x.Nome, Ramo = AvisoDeNovaEmpresa.NomeDoRamo(x.TipoNegocio), x.DataCriacao }).ToList(),
@@ -141,6 +144,7 @@ public class AdminController : ControllerBase
             Ultimos7Dias = clientes.Count(x => x.CadastroEm > agora.AddDays(-7)),
             Ultimos30Dias = clientes.Count(x => x.CadastroEm > agora.AddDays(-30)),
             SemLoja = clientes.Count(x => x.Lojas.Count == 0),
+            OnlineAgora = clientes.Count(x => x.OnlineAgora),
             Total = clientes.Count,
             Contas = linhas,
         });

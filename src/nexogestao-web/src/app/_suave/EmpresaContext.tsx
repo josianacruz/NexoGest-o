@@ -6,7 +6,7 @@ import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { definirEmpresaAtiva, escolherEmpresa } from "../../lib/empresaAtiva";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
-import { iniciarAtualizacao } from "../../lib/atualizarSozinho";
+import { UM_MINUTO, iniciarAtualizacao } from "../../lib/atualizarSozinho";
 
 export interface EmpresaAtual {
   id: number;
@@ -147,6 +147,18 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", atualizar);
       window.removeEventListener("pageshow", atualizar);
     };
+  }, []);
+
+  // Sinal leve de "estou com o sistema aberto" a cada 2 minutos, só com a tela à vista. Serve para o "Online agora"
+  // da administradora. Não busca nada e falha em silêncio.
+  useEffect(() => {
+    const sinal = () => {
+      const token = localStorage.getItem("nexo_token");
+      if (!token) return;
+      fetch(`${API_URL}/api/presenca`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
+    };
+    sinal();
+    return iniciarAtualizacao(sinal, 2 * UM_MINUTO);
   }, []);
 
   const ehAdmin = brutas.some((e) => e.ehAdmin);
