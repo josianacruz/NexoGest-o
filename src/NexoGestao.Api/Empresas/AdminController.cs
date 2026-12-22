@@ -274,6 +274,7 @@ public class AdminController : ControllerBase
                 e.Nome,
                 e.TipoNegocio,
                 e.DataCriacao,
+                e.TesteAte,
                 Donos = _context.MembrosEmpresa.Where(m => m.EmpresaId == e.Id && m.Papel == PapelUsuario.Dono)
                     .Join(_context.Users, m => m.UsuarioId, u => u.Id, (m, u) => u.Email).ToList(),
             })
@@ -292,7 +293,7 @@ public class AdminController : ControllerBase
                 e.Nome,
                 TipoNegocio = e.TipoNegocio?.ToString(),
                 e.DataCriacao,
-                DiasDeTesteRestantes = Math.Max(0, 14 - (int)(agora - e.DataCriacao).TotalDays),
+                DiasDeTesteRestantes = TesteGratis.DiasRestantes(e.TesteAte, agora),
                 e.Donos,
                 Clientes = c?.N ?? 0,
                 Produtos = produtos.TryGetValue(e.Id, out var p) ? p.N : 0,

@@ -12,8 +12,8 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 // Mesma letra das telas de dentro do sistema.
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-suave", display: "swap" });
 import { PASSOS_PARA_COMECAR, PERGUNTAS_FREQUENTES, TELAS_DO_SISTEMA, linkDeCadastro } from "../../lib/landing";
+import { DIAS_TESTE_GRATIS } from "../../lib/testeGratis";
 
-export const DIAS_TESTE_GRATIS = 14;
 
 const FUNCOES = ["Caixa", "Comandas", "Agenda", "Clientes", "Cobranças", "Relatórios", "Divulgação"];
 

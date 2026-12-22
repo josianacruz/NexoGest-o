@@ -23,3 +23,19 @@ test("textos da tela parada e da administradora", () => {
   assert.equal(situacaoParaAdmin("TesteAcabou", 0).tom, "aviso");
   assert.equal(situacaoParaAdmin("Liberada", null).texto, "Liberada");
 });
+
+test("o site fala o mesmo número de dias grátis que o servidor dá", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { DIAS_TESTE_GRATIS } = await import("../src/lib/testeGratis.ts");
+  const servidor = await readFile(new URL("../../NexoGestao.Api/Shared/TesteGratis.cs", import.meta.url), "utf8");
+  const dias = Number(servidor.match(/public const int Dias = (\d+);/)[1]);
+  assert.equal(DIAS_TESTE_GRATIS, dias);
+  for (const arquivo of ["../src/app/_landing/LandingPage.tsx", "../src/app/cadastro/page.tsx"]) {
+    const texto = await readFile(new URL(arquivo, import.meta.url), "utf8");
+    assert.match(texto, /from "\.\.\/\.\.\/lib\/testeGratis"/, arquivo);
+    assert.doesNotMatch(texto, /DIAS_TESTE_GRATIS = \d+/, arquivo);
+    assert.doesNotMatch(texto, /\b1[0-9] dias grátis/, arquivo);
+  }
+  const admin = await readFile(new URL("../../NexoGestao.Api/Empresas/AdminController.cs", import.meta.url), "utf8");
+  assert.doesNotMatch(admin, /14 - \(int\)/);
+});

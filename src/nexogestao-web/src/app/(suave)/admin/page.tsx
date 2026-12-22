@@ -31,7 +31,7 @@ interface UsoEmpresa {
   agendamentos: number;
   fotos: number;
   fotosBytes: number;
-  diasDeTesteRestantes: number;
+  diasDeTesteRestantes: number | null;
   ultimaAtividade: string | null;
 }
 
@@ -320,7 +320,7 @@ function UsoDaEmpresa({ u }: { u: UsoEmpresa }) {
   const ultima = u.ultimaAtividade ? new Date(u.ultimaAtividade).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "nunca";
   return (
     <p className={`text-xs ${SUAVE.textoFraco}`}>
-      {u.clientes} clientes · {u.vendas} vendas · {u.agendamentos} agendamentos · {u.fotos} fotos ({mb(u.fotosBytes)} MB) · última atividade {ultima} · teste: {u.diasDeTesteRestantes === 0 ? "terminou" : `${u.diasDeTesteRestantes} dias`}
+      {u.clientes} clientes · {u.vendas} vendas · {u.agendamentos} agendamentos · {u.fotos} fotos ({mb(u.fotosBytes)} MB) · última atividade {ultima} · teste: {u.diasDeTesteRestantes == null ? "sem prazo" : u.diasDeTesteRestantes === 0 ? "terminou" : `${u.diasDeTesteRestantes} dias`}
     </p>
   );
 }

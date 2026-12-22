@@ -1,5 +1,8 @@
 // Teste grátis de 15 dias (o servidor decide; aqui só o texto e o link para contratar).
 
+// Mesmo número do servidor (TesteGratis.Dias). A página inicial e o cadastro mostram este valor.
+export const DIAS_TESTE_GRATIS = 15;
+
 export interface AcessoDaLoja {
   situacao: "Liberada" | "EmTeste" | "TesteAcabou" | "Bloqueada";
   testeAte: string | null;
