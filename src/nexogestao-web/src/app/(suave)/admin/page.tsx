@@ -78,7 +78,7 @@ const NOME_PERFIL: Record<string, string> = { Salao: "Beleza", Loja: "Varejo", A
 
 // Console da administradora máster: todas as empresas, o perfil de cada uma e atalho para entrar no ambiente dela.
 export default function AdminPage() {
-  const { empresa, ehAdmin, carregando, trocarEmpresa } = useEmpresa();
+  const { empresa, ehAdmin, carregando, trocarEmpresa, lojaEscolhida } = useEmpresa();
   const [lista, setLista] = useState<EmpresaAdmin[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -240,8 +240,8 @@ export default function AdminPage() {
               🎥 Afiliados TikTok: {e.modulos.includes("Afiliados") ? "ligado" : "desligado"}
             </button>
 
-            <button type="button" onClick={() => trocarEmpresa(e.id)} disabled={empresa?.id === e.id} className={`${SUAVE.botaoSecundario} mt-auto`}>
-              {empresa?.id === e.id ? "Você está neste ambiente" : "Entrar neste ambiente"}
+            <button type="button" onClick={() => trocarEmpresa(e.id)} disabled={lojaEscolhida && empresa?.id === e.id} className={`${SUAVE.botaoSecundario} mt-auto`}>
+              {lojaEscolhida && empresa?.id === e.id ? "Você está nesta loja" : "Entrar nesta loja"}
             </button>
           </li>
         ))}

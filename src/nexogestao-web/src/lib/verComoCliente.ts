@@ -68,3 +68,25 @@ export function instalarCabecalhoVerComoCliente(apiUrl: string): void {
     return original(entrada, { ...init, headers });
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Entrar e sair de uma loja como suporte.
+//  - Ao entrar numa loja (Administração > Entrar neste ambiente), a caixinha volta a ficar marcada: começa vendo como a cliente.
+//  - "Sair da loja" apaga a loja escolhida e a caixinha deste aparelho e volta para a Administração.
+//  - Ao logar sem loja escolhida, a administradora cai na Administração (e não na primeira loja da lista).
+//  - Nas telas da Administração não há faixa de suporte: ela não está dentro de nenhuma loja.
+
+/** Telas da plataforma (Administração, Monitor, Novos clientes). */
+export function naAreaDaPlataforma(caminho: string): boolean {
+  return caminho === "/admin" || caminho.startsWith("/admin/");
+}
+
+/** Para onde a administradora vai quando abre o Início sem ter entrado em nenhuma loja. */
+export function destinoDaAdministradora(e: { ehAdmin: boolean; lojaEscolhida: boolean; caminho: string }): string | null {
+  return e.ehAdmin && !e.lojaEscolhida && e.caminho === "/inicio" ? "/admin" : null;
+}
+
+/** A faixa "você está dentro da loja" aparece? Em toda tela de loja; nunca na Administração. */
+export function mostraFaixaDeSuporte(e: { modoSuporte: boolean; caminho: string }): boolean {
+  return e.modoSuporte && !naAreaDaPlataforma(e.caminho);
+}

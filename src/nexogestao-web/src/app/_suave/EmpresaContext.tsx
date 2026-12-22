@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
-import { definirEmpresaAtiva, escolherEmpresa } from "../../lib/empresaAtiva";
+import { CHAVE_EMPRESA_ATIVA, definirEmpresaAtiva, empresaAtivaId, escolherEmpresa } from "../../lib/empresaAtiva";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
 import { UM_MINUTO, iniciarAtualizacao } from "../../lib/atualizarSozinho";
@@ -45,6 +45,8 @@ interface Contexto {
   verComoCliente: boolean; // administradora vendo só os módulos que a empresa realmente tem
   alternarVerComoCliente: () => void;
   trocarEmpresa: (id: number) => void;
+  lojaEscolhida: boolean; // a administradora entrou numa loja (Entrar neste ambiente); sem isso, o lugar dela é a Administração
+  sairDoModoSuporte: () => void;
   avisos: Avisos;
   carregando: boolean;
   erro: string | null;
@@ -85,6 +87,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
   const [brutas, setBrutas] = useState<EmpresaApi[]>([]);
   const [ativaId, setAtivaId] = useState<number | null>(null);
   const [verComoCliente, setVerComoCliente] = useState(true); // padrão: a administradora vê a loja como a dona
+  const [lojaEscolhida, setLojaEscolhida] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<Avisos>({ naoLidas: 0, vencidas: 0, interessesNovos: 0, avaliacoesNovas: 0 });
@@ -115,7 +118,11 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         const e = escolherEmpresa(lista);
-        definirEmpresaAtiva(e.id); // as telas antigas leem esta mesma escolha
+        const guardada = empresaAtivaId();
+        const ehAdminDaLista = lista.some((x) => x.ehAdmin);
+        // A administradora só "está numa loja" quando entrou nela de propósito; senão o lugar dela é a Administração.
+        setLojaEscolhida(!ehAdminDaLista || (guardada !== null && guardada === e.id));
+        if (!ehAdminDaLista) definirEmpresaAtiva(e.id); // as telas antigas leem esta mesma escolha
         setBrutas(lista);
         setAtivaId(e.id);
         // Padrão claro só para empresas que pediram (por Id); nunca sobrescreve a escolha da pessoa.
@@ -226,8 +233,24 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
 
   const trocarEmpresa = useCallback((id: number) => {
     definirEmpresaAtiva(id);
+    try {
+      localStorage.removeItem(CHAVE_VER_COMO_CLIENTE); // ao entrar numa loja, começa sempre vendo como a cliente
+    } catch {
+      /* ignora */
+    }
     // Recarrega a tela: todas as páginas (inclusive as que carregam os próprios dados) passam a usar a empresa nova.
     window.location.assign("/inicio");
+  }, []);
+
+  // "Sair da loja": esquece a loja escolhida e a caixinha deste aparelho e volta para a Administração.
+  const sairDoModoSuporte = useCallback(() => {
+    try {
+      localStorage.removeItem(CHAVE_EMPRESA_ATIVA);
+      localStorage.removeItem(CHAVE_VER_COMO_CLIENTE);
+    } catch {
+      /* ignora */
+    }
+    window.location.assign("/admin");
   }, []);
 
   const alternarVerComoCliente = useCallback(() => {
@@ -245,8 +268,8 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
   const modoSuporte = !!empresa && ehAdmin && empresa.papel === "Admin";
 
   const valor = useMemo(
-    () => ({ empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, avisos, carregando, erro, api }),
-    [empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, avisos, carregando, erro, api]
+    () => ({ empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, lojaEscolhida, sairDoModoSuporte, avisos, carregando, erro, api }),
+    [empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, lojaEscolhida, sairDoModoSuporte, avisos, carregando, erro, api]
   );
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }
