@@ -5,6 +5,7 @@ import Modal from "./Modal";
 import { inputStyle, labelStyle, botaoPrimario, botaoTexto } from "./ui";
 import { API_URL, textoDoErro } from "../../lib/api";
 import { buscarSugestaoDeNome } from "../../lib/codigoBarras";
+import { filtrarNomeDeItem } from "../../lib/campos";
 
 export interface ProdutoCriado {
   id: number;
@@ -100,7 +101,7 @@ export default function CadastroRapidoPorCodigo({
 
         <div className="flex flex-col gap-1">
           <label className={labelStyle} htmlFor="cad-rapido-nome">Nome do produto</label>
-          <input id="cad-rapido-nome" value={nome} onChange={(e) => setNome(e.target.value)} autoFocus className={inputStyle} />
+          <input id="cad-rapido-nome" value={nome} onChange={(e) => setNome(filtrarNomeDeItem(e.target.value))} maxLength={120} autoFocus className={inputStyle} />
           {buscandoSugestao ? (
             <p className="text-xs text-slate-500 dark:text-slate-400">Procurando o nome desse código…</p>
           ) : (

@@ -68,7 +68,10 @@ public class AuthController : ControllerBase
         if (await _userManager.FindByEmailAsync(email) is not null)
             return Conflict(new { mensagem = JaTemCadastro, campo = "email" });
 
-        var nome = RegistroDeAcessos.Cortar(request.Nome, 80);
+        // Nome da pessoa: telas antigas não mandam; quando vem, só letras.
+        if (!string.IsNullOrWhiteSpace(request.Nome) && Campos.NomeDePessoa(request.Nome, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        var nome = string.IsNullOrWhiteSpace(request.Nome) ? null : Campos.Limpar(request.Nome);
 
         var usuario = new IdentityUser { UserName = email, Email = email, PhoneNumber = telefone };
         var resultado = await _userManager.CreateAsync(usuario, request.Senha);

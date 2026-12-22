@@ -21,6 +21,7 @@ import StoryDoProduto from "../../_suave/StoryDoProduto";
 import { linkDoProduto } from "../../../lib/storyProduto";
 import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
 import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -548,7 +549,7 @@ export default function ProdutosPage() {
               <label className={labelStyle}>Nome</label>
               <input
                 value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })}
                 required
                 autoFocus
                 className={inputStyle}
@@ -767,7 +768,7 @@ export default function ProdutosPage() {
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Preço</label>
                 <input
-                  type="number"
+                  type="number" min={0} inputMode="decimal"
                   step="0.01"
                   value={form.preco}
                   onChange={(e) => setForm({ ...form, preco: e.target.value })}
@@ -778,7 +779,7 @@ export default function ProdutosPage() {
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>{combo.ligado ? "Custo (soma dos itens)" : "Custo"}</label>
                 <input
-                  type="number"
+                  type="number" min={0} inputMode="decimal"
                   step="0.01"
                   value={combo.ligado ? String(custoCombo) : form.custo}
                   onChange={(e) => setForm({ ...form, custo: e.target.value })}
@@ -807,7 +808,7 @@ export default function ProdutosPage() {
                   />
                   <span className="text-sm">por R$</span>
                   <input
-                    type="number"
+                    type="number" min={0}
                     step="0.01"
                     inputMode="decimal"
                     aria-label={`Preço da faixa ${idx + 1}`}
@@ -840,7 +841,7 @@ export default function ProdutosPage() {
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Estoque</label>
                 <input
-                  type="number"
+                  type="number" min={0} inputMode="numeric"
                   value={form.estoque}
                   onChange={(e) => setForm({ ...form, estoque: e.target.value })}
                   required
@@ -850,7 +851,7 @@ export default function ProdutosPage() {
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Estoque mín.</label>
                 <input
-                  type="number"
+                  type="number" min={0} inputMode="numeric"
                   value={form.estoqueMinimo}
                   onChange={(e) => setForm({ ...form, estoqueMinimo: e.target.value })}
                   required

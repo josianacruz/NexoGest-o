@@ -6,6 +6,7 @@ import { criarLinkWhatsApp } from "../../lib/whatsapp";
 import type { ClienteResumo } from "./AgendamentoRapido";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE, brl } from "./tokens";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../lib/campos";
 
 interface Cliente extends ClienteResumo {
   totalPendente: number;
@@ -83,13 +84,13 @@ export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: num
             <label htmlFor="novo-nome" className={SUAVE.rotulo}>
               Nome
             </label>
-            <input id="novo-nome" className={SUAVE.campo} value={nome} onChange={(e) => setNome(e.target.value)} autoFocus placeholder="Ex.: Maria Souza" />
+            <input id="novo-nome" className={SUAVE.campo} value={nome} onChange={(e) => setNome(filtrarNomeDePessoa(e.target.value))} autoFocus placeholder="Ex.: Maria Souza" maxLength={80} />
           </div>
           <div>
             <label htmlFor="novo-tel" className={SUAVE.rotulo}>
               Celular (opcional)
             </label>
-            <input id="novo-tel" className={SUAVE.campo} inputMode="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="11 98765-4321" />
+            <input id="novo-tel" className={SUAVE.campo} type="tel" inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascaraTelefone(e.target.value))} placeholder="(11) 98765-4321" />
           </div>
           <button type="submit" disabled={nome.trim().length < 2 || salvando} className={`${SUAVE.botaoPrimario} self-end`}>
             {salvando ? "Salvando…" : "Salvar e agendar"}

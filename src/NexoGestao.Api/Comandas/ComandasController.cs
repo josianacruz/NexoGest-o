@@ -35,13 +35,16 @@ public class ComandasController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
+        if (Campos.NomeDeItem(request.NomeCliente, "o nome da comanda", 60, obrigatorio: false) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
+
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
 
         var comanda = new Comanda
         {
             EmpresaId = empresaAutorizada.Value,
             Numero = ultimoNumero + 1,
-            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? null : request.NomeCliente.Trim(),
+            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? null : Campos.Limpar(request.NomeCliente),
         };
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
@@ -93,6 +96,8 @@ public class ComandasController : TenantControllerBase
 
         if (request.Quantidade <= 0)
             return BadRequest(new { mensagem = "A quantidade deve ser maior que zero." });
+        if (request.Quantidade > Campos.QuantidadeMaximaPorLinha)
+            return BadRequest(new { mensagem = $"Coloque no máximo {Campos.QuantidadeMaximaPorLinha} unidades de uma vez." });
 
         var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
         if (comanda is null || comanda.Status != StatusComanda.Aberta)

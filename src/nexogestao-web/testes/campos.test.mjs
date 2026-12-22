@@ -1,0 +1,45 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { filtrarNomeDePessoa, erroNomeDePessoa, filtrarNomeDeItem, mascaraTelefone, telefoneComDDD, filtrarValor, filtrarQuantidade, mascaraCPF, mascaraCNPJ, cpfValido, cnpjValido } from "../src/lib/campos.ts";
+
+test("nome de pessoa: tira número e símbolo ao digitar", () => {
+  assert.equal(filtrarNomeDePessoa("Maria123"), "Maria");
+  assert.equal(filtrarNomeDePessoa("João D'Ávila"), "João D'Ávila");
+  assert.equal(filtrarNomeDePessoa("Ana@#$  Paula"), "Ana Paula");
+  assert.equal(filtrarNomeDePessoa("  -Bia"), "Bia");
+  assert.equal(erroNomeDePessoa("Maria 2"), "Escreva o nome só com letras (pode ter acento, espaço e hífen), sem números nem símbolos.");
+  assert.equal(erroNomeDePessoa("Ana-Clara"), null);
+  assert.equal(erroNomeDePessoa("A"), "Escreva o nome completo.");
+});
+
+test("nome de produto: tira só símbolo estranho", () => {
+  assert.equal(filtrarNomeDeItem("<b>Coca-Cola 2 L</b>"), "bCoca-Cola 2 L/b");
+  assert.equal(filtrarNomeDeItem("X-Burguer (duplo) 50%"), "X-Burguer (duplo) 50%");
+});
+
+test("telefone com máscara e DDD", () => {
+  assert.equal(mascaraTelefone("16999998888"), "(16) 99999-8888");
+  assert.equal(mascaraTelefone("1633334444"), "(16) 3333-4444");
+  assert.equal(mascaraTelefone("+55 16 99999-8888"), "(16) 99999-8888");
+  assert.equal(mascaraTelefone("abc16"), "(16");
+  assert.equal(telefoneComDDD("(16) 99999-8888"), true);
+  assert.equal(telefoneComDDD("99999-8888"), false);
+  assert.equal(telefoneComDDD("(01) 99999-8888"), false);
+});
+
+test("valor e quantidade só com número", () => {
+  assert.equal(filtrarValor("R$ 19.90"), "19,90");
+  assert.equal(filtrarValor("-5"), "5");
+  assert.equal(filtrarValor("10,999"), "10,99");
+  assert.equal(filtrarQuantidade("-3a"), "3");
+});
+
+test("CPF e CNPJ com máscara e dígito", () => {
+  assert.equal(mascaraCPF("52998224725"), "529.982.247-25");
+  assert.equal(cpfValido("529.982.247-25"), true);
+  assert.equal(cpfValido("529.982.247-24"), false);
+  assert.equal(cpfValido("111.111.111-11"), false);
+  assert.equal(mascaraCNPJ("11222333000181"), "11.222.333/0001-81");
+  assert.equal(cnpjValido("11.222.333/0001-81"), true);
+  assert.equal(cnpjValido("11.222.333/0001-80"), false);
+});

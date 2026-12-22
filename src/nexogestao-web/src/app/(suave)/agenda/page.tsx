@@ -960,7 +960,7 @@ export default function AgendaPage() {
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Valor</label>
               <input
-                type="number"
+                type="number" min={0} inputMode="decimal"
                 step="0.01"
                 value={valorForm}
                 onChange={(e) => setValorForm(e.target.value)}

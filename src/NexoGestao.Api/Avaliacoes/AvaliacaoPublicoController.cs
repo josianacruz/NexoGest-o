@@ -80,6 +80,8 @@ public class AvaliacaoPublicoController : ControllerBase
             return BadRequest(new { mensagem = "Informe seu nome." });
         if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
             return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
+        if (Campos.NomeDePessoa(request.NomeCliente, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
         var telefone = TelefoneUtil.Normalizar(request.Celular);
         if (telefone is null)
             return BadRequest(new { mensagem = "Informe um celular válido." });

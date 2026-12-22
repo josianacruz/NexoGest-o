@@ -93,6 +93,8 @@ public class InteressePublicoController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (Campos.NomeDePessoa(request.NomeCliente, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
 
         // A cliente escolhe na página "1 por R$ 15" ou uma das ofertas ("2 por R$ 25"). Outra quantidade não vale.
         var faixas = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson);
