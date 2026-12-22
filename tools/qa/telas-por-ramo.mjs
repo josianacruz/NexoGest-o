@@ -85,8 +85,19 @@ async function rodar(navegador, rotulo, token, empresaId, extras = {}) {
 
 const navegador = await chromium.launch();
 const adm = await tokenDaAdmin();
+// Cada loja ganha um pouco de dado, porque muitos botões só aparecem em cartões de cliente, produto ou serviço
+// (foi assim que o "Agendar" apareceu no cartão de cliente de uma loja de varejo).
+async function semear(loja) {
+  const P = `/api/empresas/${loja.empresaId}`;
+  const mods = (await req("GET", "/api/empresas/minhas", undefined, loja.token)).j.find((x) => x.id === loja.empresaId).modulosDaEmpresa;
+  await req("POST", P + "/clientes", { nome: "Carla Souza", telefone: "16 99999-1111" }, loja.token);
+  if (mods.includes("Produtos")) await req("POST", P + "/produtos", { nome: "Produto Teste", preco: 10, custo: 5, estoque: 5, estoqueMinimo: 1 }, loja.token);
+  if (mods.includes("Servicos")) await req("POST", P + "/servicos", { nome: "Serviço Teste", duracaoMinutos: 30, preco: 40 }, loja.token);
+}
+
 for (const r of RAMOS) {
   const loja = await contaComEmpresa(r.tipo, r.nome);
+  await semear(loja);
   await rodar(navegador, `${r.nome}:`, loja.token, loja.empresaId);
   await rodar(navegador, `${r.nome} (suporte, ver como a cliente):`, adm, loja.empresaId, { nexo_admin_ver_como_cliente: "1" });
 }
