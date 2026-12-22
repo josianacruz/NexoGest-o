@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API_URL } from "../../../lib/api";
-import { copiarTexto } from "../../../lib/copiarTexto";
+import { copiarTexto } from "../../../lib/copiar";
 import { ORDEM_DAS_ETAPAS, linkDoMotoboy, mensagemParaOMotoboy, nomeDaEtapa, proximaEtapa, type Etapa } from "../../../lib/entregas";
 import type { Modo } from "../../../lib/pedidoOnline";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto } from "../../_components/ui";
