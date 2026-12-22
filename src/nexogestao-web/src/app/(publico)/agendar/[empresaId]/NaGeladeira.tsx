@@ -5,6 +5,7 @@ import { brl } from "../../../../lib/chic";
 import { corpoDoPedido, mudarQuantidade, totalDoPedido, type Quantidades } from "../../../../lib/pedidoCardapio";
 import { E } from "../../_estilo";
 import { buscarGeladeira, enviarPedidoDoCardapio, type ItemGeladeira } from "../../_avaliacao";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../../../lib/campos";
 
 const CHAVE_CLIENTE = "nexo_cliente_publico"; // mesmo lugar da página de agendar: nome e celular só neste aparelho
 
@@ -124,13 +125,13 @@ export default function NaGeladeira({ empresaId }: { empresaId: number }) {
                 <label htmlFor="pedido-nome" className={E.rotulo}>
                   Seu nome
                 </label>
-                <input id="pedido-nome" className={E.campo} value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} autoComplete="name" />
+                <input id="pedido-nome" className={E.campo} value={nome} onChange={(e) => setNome(filtrarNomeDePessoa(e.target.value))} maxLength={80} autoComplete="name" />
               </div>
               <div>
                 <label htmlFor="pedido-celular" className={E.rotulo}>
                   Seu WhatsApp (opcional)
                 </label>
-                <input id="pedido-celular" className={E.campo} type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 91234-5678" value={celular} onChange={(e) => setCelular(e.target.value)} maxLength={20} />
+                <input id="pedido-celular" className={E.campo} type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 91234-5678" value={celular} onChange={(e) => setCelular(mascaraTelefone(e.target.value))} maxLength={20} />
                 <p className={`mt-1 text-xs ${E.suave}`}>Se você tem horário hoje, o pedido entra na mesma conta do seu atendimento.</p>
               </div>
             </>

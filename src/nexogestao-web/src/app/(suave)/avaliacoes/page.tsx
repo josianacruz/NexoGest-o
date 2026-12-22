@@ -223,7 +223,7 @@ export default function AvaliacoesPage() {
               )}
               <div className="mt-auto flex flex-wrap gap-2">
                 {a.status !== "Agendada" && (
-                  <button type="button" onClick={() => abrir(a)} className={`${SUAVE.botaoPrimario} !min-h-11 !py-2`}>
+                  <button data-ajuda="avaliacao-responder" type="button" onClick={() => abrir(a)} className={`${SUAVE.botaoPrimario} !min-h-11 !py-2`}>
                     {a.status === "AguardandoAvaliacao" ? "Responder" : "Mudar resposta"}
                   </button>
                 )}
@@ -282,7 +282,7 @@ export default function AvaliacoesPage() {
                 {erroForm}
               </p>
             )}
-            <button type="submit" disabled={salvando} className={SUAVE.botaoPrimario}>
+            <button data-ajuda="avaliacao-enviar" type="submit" disabled={salvando} className={SUAVE.botaoPrimario}>
               {salvando ? "Salvando…" : "Enviar valor e avisar no WhatsApp"}
             </button>
             <button type="button" disabled={salvando} onClick={recusar} className={SUAVE.botaoSecundario}>

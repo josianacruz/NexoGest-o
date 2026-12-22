@@ -60,11 +60,12 @@ export default function InicioPage() {
         <p className={`text-sm ${SUAVE.textoSuave}`}>{dataHoje}</p>
       </div>
 
-      <Stories resumoHoje={resumo} criarAberto={criarStory} aoAbrirCriar={() => setCriarStory(true)} aoFecharCriar={() => setCriarStory(false)} />
+      {/* As novidades aparecem só na página de agendamento: loja e revenda (sem Agenda) não têm onde mostrar. */}
+      {tem("Agenda") && <Stories resumoHoje={resumo} criarAberto={criarStory} aoAbrirCriar={() => setCriarStory(true)} aoFecharCriar={() => setCriarStory(false)} />}
 
       <section aria-label="Atalhos" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {tem("Agenda") && (
-          <button type="button" onClick={() => abrirAgendamento()} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 bg-violet-50 p-4 text-left dark:bg-violet-300/10`}>
+          <button data-ajuda="inicio-agendar" type="button" onClick={() => abrirAgendamento()} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 bg-violet-50 p-4 text-left dark:bg-violet-300/10`}>
             <span className="text-2xl" aria-hidden="true">
               📅
             </span>
@@ -72,8 +73,8 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>2 toques</span>
           </button>
         )}
-        {empresa.podeAdministrar && (
-          <button type="button" onClick={() => setCriarStory(true)} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4 text-left`}>
+        {empresa.podeAdministrar && tem("Agenda") && (
+          <button data-ajuda="inicio-novidade" type="button" onClick={() => setCriarStory(true)} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4 text-left`}>
             <span className="text-2xl" aria-hidden="true">
               ✨
             </span>
@@ -93,7 +94,7 @@ export default function InicioPage() {
           </Link>
         )}
         {tem("Vendas") && (
-          <Link href="/vendas?nova=1" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
+          <Link data-ajuda="inicio-venda" href="/vendas?nova=1" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
             <span className="text-2xl" aria-hidden="true">
               🛍️
             </span>

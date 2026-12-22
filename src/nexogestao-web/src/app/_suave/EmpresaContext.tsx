@@ -6,7 +6,8 @@ import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { definirEmpresaAtiva, escolherEmpresa } from "../../lib/empresaAtiva";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
-import { iniciarAtualizacao } from "../../lib/atualizarSozinho";
+import { UM_MINUTO, iniciarAtualizacao } from "../../lib/atualizarSozinho";
+import type { AcessoDaLoja } from "../../lib/testeGratis";
 
 export interface EmpresaAtual {
   id: number;
@@ -19,6 +20,7 @@ export interface EmpresaAtual {
   nicho: "Alimentos" | "Moda" | "BelezaServicos" | "Outros";
   tipoNegocio: string | null; // Beleza, Alimentacao, Comercio, Saude, Servicos (ou null em empresa antiga)
   precisaEscolherTipo: boolean; // empresa nova que ainda não escolheu o tipo de negócio (primeiro acesso)
+  acesso: AcessoDaLoja | null; // teste grátis: quantos dias faltam e se a loja está parada
 }
 
 export interface EmpresaDaLista {
@@ -74,6 +76,7 @@ interface EmpresaApi {
   nicho?: EmpresaAtual["nicho"];
   tipoNegocio?: string | null;
   precisaEscolherTipo?: boolean;
+  acesso?: AcessoDaLoja | null;
 }
 
 // Carrega a empresa em uso uma vez para todo o painel (menu, stories, agenda e clientes usam o mesmo contexto).
@@ -106,7 +109,8 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
         }
         const lista: EmpresaApi[] = await res.json();
         if (lista.length === 0) {
-          setErro("Você ainda não tem nenhuma empresa cadastrada.");
+          // Criou a conta mas não terminou o cadastro do negócio (internet caiu, fechou a tela): termina agora.
+          router.replace("/cadastro?continuar=1");
           return;
         }
         const e = escolherEmpresa(lista);
@@ -121,6 +125,43 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
         setCarregando(false);
       }
     })();
+  }, []);
+
+  // Quando o app volta para a frente (celular: o app instalado fica aberto por trás e não recarrega), busca de novo o
+  // ramo e os módulos. Assim uma troca de ramo feita em Configurações ou pela administradora aparece no menu sem
+  // precisar fechar o app de vez.
+  useEffect(() => {
+    const atualizar = async () => {
+      if (document.visibilityState !== "visible") return;
+      const token = localStorage.getItem("nexo_token");
+      if (!token) return;
+      try {
+        const res = await buscarMinhasEmpresas(token);
+        if (!res.ok) return;
+        const lista: EmpresaApi[] = await res.json();
+        if (lista.length > 0) setBrutas((antes) => (JSON.stringify(antes) === JSON.stringify(lista) ? antes : lista));
+      } catch {
+        /* sem internet: fica com o que já tinha */
+      }
+    };
+    document.addEventListener("visibilitychange", atualizar);
+    window.addEventListener("pageshow", atualizar);
+    return () => {
+      document.removeEventListener("visibilitychange", atualizar);
+      window.removeEventListener("pageshow", atualizar);
+    };
+  }, []);
+
+  // Sinal leve de "estou com o sistema aberto" a cada 2 minutos, só com a tela à vista. Serve para o "Online agora"
+  // da administradora. Não busca nada e falha em silêncio.
+  useEffect(() => {
+    const sinal = () => {
+      const token = localStorage.getItem("nexo_token");
+      if (!token) return;
+      fetch(`${API_URL}/api/presenca`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
+    };
+    sinal();
+    return iniciarAtualizacao(sinal, 2 * UM_MINUTO);
   }, []);
 
   const ehAdmin = brutas.some((e) => e.ehAdmin);
@@ -141,6 +182,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
       nicho: e.nicho ?? "Outros",
       tipoNegocio: e.tipoNegocio ?? null,
       precisaEscolherTipo: !!e.precisaEscolherTipo && e.papel === "Dono",
+      acesso: e.acesso ?? null,
     };
   }, [brutas, ativaId, verComoCliente]);
 

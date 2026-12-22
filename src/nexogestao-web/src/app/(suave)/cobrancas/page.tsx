@@ -213,7 +213,7 @@ export default function CobrancasPage() {
               R$ {(resumo?.venceHoje ?? 0).toFixed(2)}
             </div>
           </div>
-          <div className={`${cardStyle} p-4`}>
+          <div data-ajuda="cobranca-vencidas" className={`${cardStyle} p-4`}>
             <div className={labelStyle}>Vencidas</div>
             <div className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">
               R$ {(resumo?.vencidas ?? 0).toFixed(2)}
@@ -270,7 +270,7 @@ export default function CobrancasPage() {
                   </td>
                   <td className="py-2.5 px-4 text-center">
                     {c.status !== "PAGO" && (
-                      <button
+                      <button data-ajuda="cobranca-whatsapp"
                         onClick={() => enviarLembrete(c)}
                         title={`Cobrar ${c.clienteNome} no WhatsApp`}
                         className="w-8 h-8 inline-flex items-center justify-center rounded-md bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-400/20 dark:text-emerald-100 transition-colors"
@@ -283,7 +283,7 @@ export default function CobrancasPage() {
                   </td>
                   <td className="py-2.5 px-4 text-center">
                     {c.status !== "PAGO" && (
-                      <button onClick={() => abrirModalPagamento(c)} disabled={salvando} className={botaoTexto}>
+                      <button data-ajuda="cobranca-pagar" onClick={() => abrirModalPagamento(c)} disabled={salvando} className={botaoTexto}>
                         Registrar pagamento
                       </button>
                     )}

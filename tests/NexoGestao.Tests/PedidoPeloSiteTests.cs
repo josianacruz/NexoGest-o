@@ -290,4 +290,36 @@ public class PedidoPeloSiteTests
         Assert.False(semPix.GetProperty("TemPix").GetBoolean());
         Assert.Equal(1, await db.ConfiguracoesPedidoOnline.CountAsync());
     }
+    [Fact]
+    public async Task Preco_por_quantidade_vale_no_pedido_e_no_pix()
+    {
+        var (db, xbacon, _) = await Lanchonete();
+        var produto = await db.Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == xbacon);
+        produto.Preco = 15;
+        produto.FaixasPrecoJson = "[{\"quantidade\":2,\"preco\":25}]";
+        await db.SaveChangesAsync();
+
+        var cardapio = Json(await Publico(db).Cardapio(1));
+        var item = cardapio.GetProperty("itens").EnumerateArray().Single(i => i.GetProperty("Id").GetInt32() == xbacon);
+        Assert.Equal(25m, item.GetProperty("faixasPreco")[0].GetProperty("Preco").GetDecimal());
+
+        var json = Json(await Publico(db).Pedir(1, Pedido((xbacon, 3))));
+        Assert.Equal(40m, json.GetProperty("total").GetDecimal()); // 2 por 25 + 1 por 15
+        var acompanhar = Json(await Publico(db).Acompanhar(json.GetProperty("codigo").GetString()!));
+        Assert.Equal(40m, acompanhar.GetProperty("total").GetDecimal());
+        Assert.Contains("540540.00", acompanhar.GetProperty("pix").GetProperty("copiaECola").GetString());
+    }
+
+    [Fact]
+    public async Task Produto_excluido_nao_aparece_nem_entra_no_pedido()
+    {
+        var (db, xbacon, refri) = await Lanchonete();
+        var p = await db.Produtos.IgnoreQueryFilters().SingleAsync(x => x.Id == refri);
+        p.Excluido = true;
+        await db.SaveChangesAsync();
+        var nomes = Json(await Publico(db).Cardapio(1)).GetProperty("itens").EnumerateArray().Select(i => i.GetProperty("Nome").GetString());
+        Assert.DoesNotContain("Refrigerante", nomes);
+        Assert.IsType<BadRequestObjectResult>(await Publico(db).Pedir(1, Pedido((refri, 1))));
+        Assert.IsType<OkObjectResult>(await Publico(db).Pedir(1, Pedido((xbacon, 1))));
+    }
 }

@@ -15,6 +15,8 @@ public record ConfirmarVagaRequest(int ServicoId, string NomeCliente, string Cel
 [ApiController]
 [Route("api/publico/vagas/{token}")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class VagaPublicaController : ControllerBase
 {
     private readonly AppDbContext Context;
@@ -102,6 +104,8 @@ public class VagaPublicaController : ControllerBase
             return BadRequest(new { mensagem = "Informe seu nome." });
         if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
             return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
+        if (Campos.NomeDePessoa(request.NomeCliente, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
 
         var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
         if (telefoneNormalizado is null)

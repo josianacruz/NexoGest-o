@@ -29,4 +29,6 @@ public class Pagamento
     public FormaPagamentoRecebido FormaPagamento { get; set; }
     public DateTime Data { get; set; } = DateTime.UtcNow;
     public string? Observacao { get; set; }
+    // Caixa que estava aberto quando o dinheiro entrou (marcado sozinho no AppDbContext).
+    public int? CaixaId { get; set; }
 }

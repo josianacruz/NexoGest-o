@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -40,12 +40,33 @@ public class EmpresasController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome da empresa é obrigatório." });
 
+        var nome = Campos.Limpar(request.Nome);
+        if (Campos.NomeDeItem(nome, "o nome do negócio", TamanhoMaximoDoNome) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+
+        if (request.TipoNegocio is { } tipoPedido && !Enum.IsDefined(tipoPedido))
+            return BadRequest(new { mensagem = "Escolha o tipo do seu negócio." });
+
+        // Teste grátis: a primeira loja da pessoa ganha 15 dias. Loja a mais segue a situação das que ela já tem
+        // (não dá para ganhar um teste novo abrindo outra loja). A administradora não entra no teste.
+        var lojasQueJaTem = await _context.MembrosEmpresa.AsNoTracking()
+            .Where(m => m.UsuarioId == UsuarioId && m.Papel == PapelUsuario.Dono)
+            .Select(m => new { m.Empresa.TesteAte, m.Empresa.Bloqueada })
+            .ToListAsync();
+        var admin = EhAdminMaster;
+        DateTime? testeAte = admin ? null
+            : lojasQueJaTem.Count == 0 ? DateTime.UtcNow.AddDays(TesteGratis.Dias)
+            : lojasQueJaTem.Any(l => l.TesteAte is null) ? null
+            : lojasQueJaTem.Min(l => l.TesteAte);
+
         var empresa = new Empresa
         {
-            Nome = request.Nome,
+            Nome = nome,
             Segmento = request.Segmento,
             ComandasHabilitadas = request.ComandasHabilitadas,
             TipoNegocio = request.TipoNegocio,
+            TesteAte = testeAte,
+            Bloqueada = !admin && lojasQueJaTem.Any(l => l.Bloqueada),
         };
         _context.Empresas.Add(empresa);
 
@@ -70,15 +91,64 @@ public class EmpresasController : ControllerBase
 
         await _context.SaveChangesAsync();
 
-        // Avisa a administradora no celular (se Alertas__NtfyTopico estiver configurado): só nome, tipo e totais.
-        var alerta = HttpContext?.RequestServices?.GetService<AlertaAdmin>();
-        if (alerta is not null && alerta.Configurado)
-        {
-            var totalEmpresas = await _context.Empresas.CountAsync();
-            _ = alerta.EnviarAsync("Nova conta no NexoGestão", $"{empresa.Nome} ({empresa.TipoNegocio?.ToString() ?? "sem tipo"}). Agora são {totalEmpresas} empresas.");
-        }
+        var dono = await _context.Users.AsNoTracking().Where(u => u.Id == UsuarioId).Select(u => u.Email).FirstOrDefaultAsync();
+        var nomePessoa = await _context.UserClaims.AsNoTracking().Where(c => c.UserId == UsuarioId && c.ClaimType == NexoGestao.Api.Auth.AuthController.ClaimNome).Select(c => c.ClaimValue).FirstOrDefaultAsync();
+        await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.LojaCadastrada, UsuarioId, dono, nomePessoa, empresa.Id, empresa.Nome);
+
+        await AvisarAdministradoraAsync(empresa, nomePessoa);
+        if (!admin && lojasQueJaTem.Count == 0)
+            MandarBoasVindas(empresa, nomePessoa, dono);
 
         return Ok(new { empresa.Id, empresa.Nome });
+    }
+
+    public const int TamanhoMaximoDoNome = 120;
+
+    // Loja nova: avisa a administradora no celular (ntfy, se ligado) e por e-mail (Admin__Emails, pelo Brevo).
+    // Nunca atrapalha o cadastro: qualquer falha no aviso fica só no log.
+    private async Task AvisarAdministradoraAsync(Empresa empresa, string? nomePessoa)
+    {
+        if (EhAdminMaster)
+            return;
+        var servicos = HttpContext?.RequestServices;
+        var configuracao = servicos?.GetService<IConfiguration>();
+        var alerta = servicos?.GetService<AlertaAdmin>();
+        var email = servicos?.GetService<IEnvioDeEmail>();
+        var destinos = AdminMaster.Lista(configuracao);
+        var mandaEmail = email is not null && email.Configurado && destinos.Count > 0;
+        if ((alerta is null || !alerta.Configurado) && !mandaEmail)
+            return;
+
+        var totalEmpresas = await _context.Empresas.CountAsync();
+        var dono = await _context.Users.AsNoTracking().Where(u => u.Id == UsuarioId).Select(u => new { u.Email, u.PhoneNumber }).FirstOrDefaultAsync();
+
+        if (alerta is not null && alerta.Configurado)
+            _ = alerta.EnviarAsync("Nova loja no NexoGestão", $"{empresa.Nome} ({AvisoDeNovaEmpresa.NomeDoRamo(empresa.TipoNegocio)}). Agora são {totalEmpresas} lojas.");
+
+        if (mandaEmail)
+        {
+            var site = configuracao?["Site:Url"]?.Trim().TrimEnd('/') is { Length: > 0 } u ? u : OrigensPermitidas.Producao[0];
+            var msg = AvisoDeNovaEmpresa.Montar(empresa.Nome, empresa.TipoNegocio, nomePessoa, dono?.Email, dono?.PhoneNumber, totalEmpresas, site);
+            var envio = email!;
+            foreach (var para in destinos)
+                _ = Task.Run(() => envio.EnviarAsync(para, msg.Assunto, msg.Texto, msg.Html));
+        }
+    }
+
+    // E-mail de boas-vindas para quem acabou de cadastrar a primeira loja: primeiros passos, dias de teste e o
+    // WhatsApp para contratar. Em segundo plano; nunca atrapalha o cadastro.
+    private void MandarBoasVindas(Empresa empresa, string? nomePessoa, string? emailDono)
+    {
+        if (emailDono is null || TesteGratis.EmailDeTeste(emailDono))
+            return;
+        var servicos = HttpContext?.RequestServices;
+        var email = servicos?.GetService<IEnvioDeEmail>();
+        if (email is null || !email.Configurado)
+            return;
+        var configuracao = servicos?.GetService<IConfiguration>();
+        var site = configuracao?["Site:Url"]?.Trim().TrimEnd('/') is { Length: > 0 } u ? u : OrigensPermitidas.Producao[0];
+        var msg = TesteGratis.BoasVindas(nomePessoa, empresa.Nome, empresa.TipoNegocio, empresa.TesteAte, site, TesteGratis.WhatsAppDoSuporte(configuracao));
+        _ = Task.Run(() => email.EnviarAsync(emailDono, msg.Assunto, msg.Texto, msg.Html));
     }
 
     [HttpGet("minhas")]
@@ -100,6 +170,8 @@ public class EmpresasController : ControllerBase
                     e.Nicho,
                     e.WhatsApp,
                     e.DataCriacao,
+                    e.TesteAte,
+                    e.Bloqueada,
                     Papel = _context.MembrosEmpresa.Where(m => m.EmpresaId == e.Id && m.UsuarioId == usuarioId).Select(m => m.Papel.ToString()).FirstOrDefault() ?? "Admin",
                     ModulosHabilitados = e.Modulos.Where(mo => mo.Habilitado).Select(mo => mo.Modulo).ToList(),
                     TemConfiguracaoDeModulos = e.Modulos.Any(),
@@ -117,6 +189,8 @@ public class EmpresasController : ControllerBase
                     m.Empresa.Nicho,
                     m.Empresa.WhatsApp,
                     m.Empresa.DataCriacao,
+                    m.Empresa.TesteAte,
+                    m.Empresa.Bloqueada,
                     Papel = m.Papel.ToString(),
                     ModulosHabilitados = m.Empresa.Modulos.Where(mo => mo.Habilitado).Select(mo => mo.Modulo).ToList(),
                     TemConfiguracaoDeModulos = m.Empresa.Modulos.Any(),
@@ -126,6 +200,8 @@ public class EmpresasController : ControllerBase
         // Empresa sem nenhuma linha em ModulosEmpresa (criada antes desse recurso, ou
         // criada sem TipoNegocio) mantém tudo liberado — não quebra o que já existia.
         var todosOsModulos = ModulosPadrao.TodosOsModulos.Select(m => m.ToString()).ToList();
+        var agoraAcesso = DateTime.UtcNow;
+        var whatsAppSuporte = TesteGratis.WhatsAppDoSuporte(HttpContext?.RequestServices?.GetService<IConfiguration>());
         var resultado = empresas.Select(e =>
         {
             var reais = (e.TemConfiguracaoDeModulos ? e.ModulosHabilitados : ModulosPadrao.LiberadosSemConfiguracao.ToList()).ToList();
@@ -139,6 +215,15 @@ public class EmpresasController : ControllerBase
                 e.WhatsApp,
                 e.Papel,
                 EhAdmin = admin,
+                // Teste grátis: a tela mostra quantos dias faltam e, se acabou, a tela de contratar (a administradora entra sempre).
+                Acesso = new
+                {
+                    Situacao = TesteGratis.Situacao(e.TesteAte, e.Bloqueada, agoraAcesso).ToString(),
+                    e.TesteAte,
+                    DiasRestantes = TesteGratis.DiasRestantes(e.TesteAte, agoraAcesso),
+                    Bloqueia = !admin && TesteGratis.Bloqueia(TesteGratis.Situacao(e.TesteAte, e.Bloqueada, agoraAcesso)),
+                    WhatsAppSuporte = whatsAppSuporte,
+                },
                 // Empresa nova, sem tipo de negócio e sem módulos definidos: o painel pergunta o tipo no primeiro acesso.
                 PrecisaEscolherTipo = e.Papel == "Dono" && e.TipoNegocio is null && !e.TemConfiguracaoDeModulos && e.DataCriacao > DateTime.UtcNow.AddDays(-3),
                 // O que a empresa realmente tem ligado (é o que a cliente enxerga)…
@@ -184,7 +269,12 @@ public class EmpresasController : ControllerBase
 
         empresa.ComandasHabilitadas = request.ComandasHabilitadas;
         if (!string.IsNullOrWhiteSpace(request.Nome))
-            empresa.Nome = request.Nome.Trim();
+        {
+            // "Nome | frase" vem de Configurações: o | separa as duas partes.
+            if (Campos.Limpar(request.Nome) != Campos.Limpar(empresa.Nome) && Campos.NomeDeItem(request.Nome, "o nome da loja", 200, barra: true) is { } erroNome)
+                return BadRequest(new { mensagem = erroNome, campo = "nome" });
+            empresa.Nome = Campos.Limpar(request.Nome);
+        }
         await _context.SaveChangesAsync();
 
         return Ok(new { empresa.Id, empresa.Nome, empresa.ComandasHabilitadas, Nicho = Nichos.Efetivo(empresa).ToString(), empresa.WhatsApp });
@@ -207,8 +297,8 @@ public class EmpresasController : ControllerBase
         var empresa = await _context.Empresas.FirstOrDefaultAsync(e => e.Id == empresaId);
         if (empresa is null)
             return NotFound();
-        if (!EhAdminMaster && empresa.TipoNegocio is not null)
-            return Conflict(new { mensagem = "O tipo do negócio já foi escolhido. Para mudar, fale com o suporte." });
+        // A dona pode trocar o ramo depois (quem vende produtos e marcou "salão" no cadastro corrige sozinha em
+        // Configurações). Só muda as telas ligadas; nada é apagado.
 
         await AplicadorDePerfil.AplicarAsync(_context, empresa, perfil);
         return Ok(new { empresaId, Perfil = perfil });

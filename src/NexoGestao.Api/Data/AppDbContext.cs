@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Domain;
@@ -17,6 +17,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MembroEmpresa> MembrosEmpresa => Set<MembroEmpresa>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Produto> Produtos => Set<Produto>();
+    public DbSet<ItemCombo> ItensCombo => Set<ItemCombo>();
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
     public DbSet<Comanda> Comandas => Set<Comanda>();
@@ -46,16 +47,46 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MidiaLoja> MidiasLoja => Set<MidiaLoja>();
     public DbSet<PromocaoServico> PromocoesServico => Set<PromocaoServico>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<RegistroAcesso> RegistrosAcesso => Set<RegistroAcesso>();
     public DbSet<AvaliacaoServico> AvaliacoesServico => Set<AvaliacaoServico>();
     public DbSet<FotoAvaliacao> FotosAvaliacao => Set<FotoAvaliacao>();
     public DbSet<ContaAtendimento> ContasAtendimento => Set<ContaAtendimento>();
     public DbSet<ItemConta> ItensConta => Set<ItemConta>();
+    public DbSet<Caixa> Caixas => Set<Caixa>();
+    public DbSet<MovimentoCaixa> MovimentosCaixa => Set<MovimentoCaixa>();
+
+    // Toda venda e todo dinheiro recebido entram no caixa que estiver aberto, sem cada tela precisar lembrar disso
+    // (venda, comanda, conta do salão, atendimento concluído, fiado recebido em Cobranças).
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var vendas = ChangeTracker.Entries<Venda>().Where(e => e.State == EntityState.Added && e.Entity.CaixaId == null).Select(e => e.Entity).ToList();
+        var pagamentos = ChangeTracker.Entries<Pagamento>().Where(e => e.State == EntityState.Added && e.Entity.CaixaId == null).Select(e => e.Entity).ToList();
+        if (vendas.Count == 0 && pagamentos.Count == 0)
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        return MarcarCaixaESalvarAsync(vendas, pagamentos, acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private async Task<int> MarcarCaixaESalvarAsync(List<Venda> vendas, List<Pagamento> pagamentos, bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+    {
+        var empresas = vendas.Select(v => v.EmpresaId).Concat(pagamentos.Select(p => p.EmpresaId)).Distinct().ToList();
+        var abertos = await Caixas.IgnoreQueryFilters()
+            .Where(c => empresas.Contains(c.EmpresaId) && c.FechadoEm == null)
+            .Select(c => new { c.EmpresaId, c.Id })
+            .ToListAsync(cancellationToken);
+        foreach (var v in vendas)
+            v.CaixaId = abertos.FirstOrDefault(c => c.EmpresaId == v.EmpresaId)?.Id;
+        foreach (var p in pagamentos)
+            p.CaixaId = abertos.FirstOrDefault(c => c.EmpresaId == p.EmpresaId)?.Id;
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
         builder.Entity<Cliente>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        builder.Entity<Cliente>().Property(c => c.Documento).HasMaxLength(14);
+        builder.Entity<Cliente>().HasIndex(c => new { c.EmpresaId, c.Documento });
         builder.Entity<Produto>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<Venda>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
         builder.Entity<ContaAtendimento>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
@@ -90,6 +121,19 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Interesse>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
         builder.Entity<Pagamento>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<Produto>().HasIndex(p => p.LinkStoryToken).IsUnique();
+        // Mesmo código de barras não pode estar em dois produtos da mesma empresa (o leitor não saberia qual lançar).
+        builder.Entity<Produto>().Property(p => p.CodigoBarras).HasMaxLength(Produto.MaxCodigoBarras);
+        builder.Entity<Produto>()
+            .HasIndex(p => new { p.EmpresaId, p.CodigoBarras })
+            .IsUnique()
+            .HasFilter("\"CodigoBarras\" IS NOT NULL");
+        // O índice acima só tem produtos COM código: o índice simples por empresa continua para listar todos.
+        builder.Entity<Produto>().HasIndex(p => p.EmpresaId);
+        // Combo: apagar o combo leva junto a lista de itens; um produto que está dentro de um combo não pode ser apagado.
+        builder.Entity<ItemCombo>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
+        builder.Entity<ItemCombo>().HasOne(i => i.Combo).WithMany(p => p.ItensCombo).HasForeignKey(i => i.ComboId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ItemCombo>().HasOne(i => i.Produto).WithMany().HasForeignKey(i => i.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ItemCombo>().HasIndex(i => new { i.ComboId, i.ProdutoId }).IsUnique();
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         // Mesmo link não pode ser cadastrado duas vezes na mesma empresa (evita
         // duplicação do item 1 dos requisitos); empresas diferentes podem
@@ -135,6 +179,14 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<RefreshToken>().HasIndex(r => r.TokenHash).IsUnique();
         builder.Entity<RefreshToken>().HasIndex(r => r.UsuarioId);
 
+        // Registro de acessos (só a administradora lê): sem filtro por empresa, textos curtos.
+        builder.Entity<RegistroAcesso>().HasIndex(r => r.Data);
+        builder.Entity<RegistroAcesso>().Property(r => r.Tipo).HasConversion<string>().HasMaxLength(20);
+        builder.Entity<RegistroAcesso>().Property(r => r.UsuarioId).HasMaxLength(64);
+        builder.Entity<RegistroAcesso>().Property(r => r.Email).HasMaxLength(256);
+        builder.Entity<RegistroAcesso>().Property(r => r.Nome).HasMaxLength(80);
+        builder.Entity<RegistroAcesso>().Property(r => r.EmpresaNome).HasMaxLength(120);
+
         // Avaliação por foto: cada empresa só enxerga as suas (o mesmo "porteiro" das outras tabelas).
         builder.Entity<AvaliacaoServico>().HasQueryFilter(a => EmpresaAtualId != null && a.EmpresaId == EmpresaAtualId);
         builder.Entity<AvaliacaoServico>().HasIndex(a => a.Token).IsUnique();
@@ -164,5 +216,24 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ItemConta>().Property(i => i.PrecoUnitario).HasPrecision(18, 2);
         builder.Entity<Venda>().Property(v => v.ServicoNome).HasMaxLength(200);
         builder.Entity<Venda>().Property(v => v.ValorServico).HasPrecision(18, 2);
+
+        // Caixa: só um aberto por empresa; vendas e pagamentos apontam para o caixa em que entraram.
+        builder.Entity<Caixa>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        builder.Entity<Caixa>().HasIndex(c => c.EmpresaId).IsUnique().HasFilter("\"FechadoEm\" IS NULL").HasDatabaseName("IX_Caixas_UmAbertoPorEmpresa");
+        builder.Entity<Caixa>().HasIndex(c => new { c.EmpresaId, c.AbertoEm });
+        builder.Entity<Caixa>().Property(c => c.ValorAbertura).HasPrecision(18, 2);
+        builder.Entity<Caixa>().Property(c => c.ValorContado).HasPrecision(18, 2);
+        builder.Entity<Caixa>().Property(c => c.DinheiroEsperado).HasPrecision(18, 2);
+        builder.Entity<Caixa>().Property(c => c.AbertoPor).HasMaxLength(256);
+        builder.Entity<Caixa>().Property(c => c.FechadoPor).HasMaxLength(256);
+        builder.Entity<Caixa>().Property(c => c.ObservacaoAbertura).HasMaxLength(Caixa.MaxObservacao);
+        builder.Entity<Caixa>().Property(c => c.ObservacaoFechamento).HasMaxLength(Caixa.MaxObservacao);
+        builder.Entity<MovimentoCaixa>().HasQueryFilter(m => EmpresaAtualId != null && m.EmpresaId == EmpresaAtualId);
+        builder.Entity<MovimentoCaixa>().HasOne(m => m.Caixa).WithMany(c => c.Movimentos).HasForeignKey(m => m.CaixaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<MovimentoCaixa>().Property(m => m.Valor).HasPrecision(18, 2);
+        builder.Entity<MovimentoCaixa>().Property(m => m.Descricao).HasMaxLength(MovimentoCaixa.MaxDescricao);
+        builder.Entity<MovimentoCaixa>().Property(m => m.Usuario).HasMaxLength(256);
+        builder.Entity<Venda>().HasOne<Caixa>().WithMany().HasForeignKey(v => v.CaixaId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<Pagamento>().HasOne<Caixa>().WithMany().HasForeignKey(p => p.CaixaId).OnDelete(DeleteBehavior.SetNull);
     }
 }

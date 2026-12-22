@@ -92,7 +92,7 @@ export default function PedidoPage() {
               <span>
                 {i.quantidade}x {i.nome}
               </span>
-              <span>{brl(i.quantidade * i.preco)}</span>
+              <span>{brl(i.subtotal)}</span>
             </li>
           ))}
         </ul>

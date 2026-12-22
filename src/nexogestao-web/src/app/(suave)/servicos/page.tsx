@@ -6,6 +6,7 @@ import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho"
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 interface Servico {
   id: number;
@@ -153,7 +154,7 @@ export default function ServicosPage() {
           <h1 className="text-2xl font-bold tracking-tight">Serviços</h1>
           <p className={`text-sm ${SUAVE.textoSuave}`}>{carregando ? "Carregando…" : `${servicos.length} ${servicos.length === 1 ? "serviço" : "serviços"}`}</p>
         </div>
-        <button type="button" onClick={abrirNovo} className={SUAVE.botaoPrimario}>
+        <button data-ajuda="servico-novo" type="button" onClick={abrirNovo} className={SUAVE.botaoPrimario}>
           + Novo serviço
         </button>
       </div>
@@ -204,7 +205,7 @@ export default function ServicosPage() {
               <label htmlFor="srv-nome" className={SUAVE.rotulo}>
                 Nome do serviço
               </label>
-              <input id="srv-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} maxLength={80} placeholder="Ex.: Escova + hidratação" autoFocus autoComplete="off" />
+              <input id="srv-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })} maxLength={80} placeholder="Ex.: Escova + hidratação" autoFocus autoComplete="off" />
             </div>
 
             <fieldset>
@@ -226,7 +227,7 @@ export default function ServicosPage() {
               <input id="srv-preco" className={SUAVE.campo} inputMode="decimal" value={form.preco} onChange={(e) => setForm({ ...form, preco: e.target.value.replace(/[^\d,.]/g, "") })} placeholder="80,00" autoComplete="off" />
             </div>
 
-            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
+            <label data-ajuda="servico-online" className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
               <input type="checkbox" className="h-6 w-6 shrink-0 accent-violet-500" checked={form.online} onChange={(e) => setForm({ ...form, online: e.target.checked })} />
               <span>
                 <span className="block font-semibold">As clientes podem agendar pelo link</span>
@@ -234,7 +235,7 @@ export default function ServicosPage() {
               </span>
             </label>
 
-            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
+            <label data-ajuda="servico-foto" className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
               <input type="checkbox" className="h-6 w-6 shrink-0 accent-violet-500" checked={!!form.foto} onChange={(e) => setForm({ ...form, foto: e.target.checked })} />
               <span>
                 <span className="block font-semibold">A cliente manda foto antes</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { AvisoDoTeste, TelaDeContratar } from "./TesteGratis";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -7,11 +8,13 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import PagamentoConfirmado from "../_components/PagamentoConfirmado";
 import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
-import { podeAbrirRota, separarNomeEslogan } from "../../lib/modulos";
+import { destinoSeFechada, separarNomeEslogan, temCaixa } from "../../lib/modulos";
 import { encerrarSessao } from "../../lib/auth";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
+import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
+import { AjudaProvider, BotaoAjudaDaTela } from "./AjudaDaTela";
 
 interface Item {
   chave: string | null; // módulo exigido (null = sempre aparece)
@@ -37,6 +40,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
   {
     titulo: "Vender",
     itens: [
+      { chave: "Caixa", rotulo: "Caixa", href: "/caixa", icone: "💵" },
       { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
       { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
       { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳" },
@@ -65,15 +69,17 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
 function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => void }) {
   const pathname = usePathname();
   const { empresa, avisos, ehAdmin } = useEmpresa();
+  const { destaque } = useTour();
   const modulos = empresa?.modulos ?? [];
 
   return (
     <nav aria-label="Menu principal" className="flex-1 overflow-y-auto px-3 pb-4">
+      {!recolhido && <ProgressoDoTreino />}
       {GRUPOS.map((g) => {
         // No salão, comidas e bebidas ficam na aba Cardápio: o item "Produtos" (estoque de loja) não aparece.
         // "Contas" (fechar a conta do atendimento) é só do salão.
         const ehSalao = empresa?.tipoNegocio === "Beleza";
-        const itens = g.itens.filter((i) => (i.chave === null || (modulos.includes(i.chave) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas"));
+        const itens = g.itens.filter((i) => (i.chave === null || ((i.chave === "Caixa" ? temCaixa(modulos) : modulos.includes(i.chave)) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas"));
         if (itens.length === 0) return null;
         return (
           <div key={g.titulo}>
@@ -82,14 +88,15 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
             <ul className="space-y-1">
               {itens.map((i) => {
                 const ativo = pathname === i.href;
+                const emDestaque = destaque === i.href; // passo atual do tutorial
                 return (
-                  <li key={i.href}>
+                  <li key={i.href} ref={emDestaque ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} className="flex items-center gap-1">
                     <Link
                       href={i.href}
                       onClick={aoNavegar}
                       title={recolhido ? i.rotulo : undefined}
                       aria-current={ativo ? "page" : undefined}
-                      className={`${ativo ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} relative ${recolhido ? "justify-center px-0" : ""}`}
+                      className={`${ativo ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} relative min-w-0 flex-1 ${recolhido ? "justify-center px-0" : ""} ${emDestaque ? "ring-2 ring-violet-400 ring-offset-2 ring-offset-white dark:ring-violet-300 dark:ring-offset-slate-800" : ""}`}
                     >
                       <span aria-hidden="true" className="text-lg leading-none">
                         {i.icone}
@@ -102,6 +109,7 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                       )}
                       {recolhido && <span className="sr-only">{i.rotulo}</span>}
                     </Link>
+                    {!recolhido && <BotaoTutorialDaTela href={i.href} rotulo={i.rotulo} aoAbrir={aoNavegar} />}
                   </li>
                 );
               })}
@@ -142,26 +150,24 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                 {!recolhido ? <span className="flex-1">Monitor</span> : <span className="sr-only">Monitor</span>}
               </Link>
             </li>
+            <li>
+              <Link
+                href="/admin/novos-clientes"
+                onClick={aoNavegar}
+                title={recolhido ? "Novos clientes" : undefined}
+                aria-current={pathname === "/admin/novos-clientes" ? "page" : undefined}
+                className={`${pathname === "/admin/novos-clientes" ? SUAVE.itemMenuAtivo : SUAVE.itemMenu} ${recolhido ? "justify-center px-0" : ""}`}
+              >
+                <span aria-hidden="true" className="text-lg leading-none">
+                  🆕
+                </span>
+                {!recolhido ? <span className="flex-1">Novos clientes</span> : <span className="sr-only">Novos clientes</span>}
+              </Link>
+            </li>
           </ul>
         </div>
       )}
     </nav>
-  );
-}
-
-// Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço.
-function TelaFechada() {
-  return (
-    <main className="mx-auto max-w-xl px-4 py-12 text-center">
-      <p className="text-4xl" aria-hidden="true">
-        🔒
-      </p>
-      <h1 className="mt-3 text-xl font-bold">Essa parte não está ligada no seu negócio</h1>
-      <p className={`mt-2 text-sm ${SUAVE.textoSuave}`}>Ela é de outro tipo de negócio. Se quiser usar, fale com o suporte para ligar.</p>
-      <Link href="/inicio" className={`${SUAVE.botaoSecundario} mt-6 inline-flex`}>
-        Voltar para o início
-      </Link>
-    </main>
   );
 }
 
@@ -200,6 +206,13 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   }
 
   const nome = empresa ? separarNomeEslogan(empresa.nome) : null;
+
+  // Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço. Em vez de mostrar uma
+  // tela trancada, vai direto para o Início (também quando a administradora marca "Ver como a cliente").
+  const destino = empresa ? destinoSeFechada(pathname, empresa, ehAdmin && !verComoCliente) : null;
+  useEffect(() => {
+    if (destino) router.replace(destino);
+  }, [destino, router]);
 
   return (
     <div className={`flex min-h-screen ${SUAVE.pagina}`}>
@@ -276,6 +289,8 @@ function Estrutura({ children }: { children: React.ReactNode }) {
               </>
             )}
           </div>
+          <BotaoAjudaDaTela />
+          <BotaoTutorial />
           <ThemeToggle suave />
           <button type="button" onClick={sair} className={`${SUAVE.botaoSecundario} !px-4 !py-2 min-h-11`}>
             Sair
@@ -296,9 +311,20 @@ function Estrutura({ children }: { children: React.ReactNode }) {
             )}
           </div>
         )}
+        {empresa && !ehAdmin && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
-          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : empresa && !podeAbrirRota(pathname, empresa, ehAdmin && !verComoCliente) ? <TelaFechada /> : children}
+          {carregando ? (
+            <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main>
+          ) : erro ? (
+            <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main>
+          ) : empresa?.acesso?.bloqueia && !ehAdmin ? (
+            <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} aoSair={sair} />
+          ) : destino ? (
+            <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main>
+          ) : (
+            children
+          )}
         </div>
       </div>
     </div>
@@ -308,7 +334,11 @@ function Estrutura({ children }: { children: React.ReactNode }) {
 export default function ShellSuave({ children }: { children: React.ReactNode }) {
   return (
     <EmpresaProvider>
-      <Estrutura>{children}</Estrutura>
+      <TourProvider>
+        <AjudaProvider>
+          <Estrutura>{children}</Estrutura>
+        </AjudaProvider>
+      </TourProvider>
     </EmpresaProvider>
   );
 }

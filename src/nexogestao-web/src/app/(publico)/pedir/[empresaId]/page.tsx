@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
+import { textoDasFaixas, totalComFaixas } from "../../../../lib/combos";
 import {
   NOMES_DOS_MODOS,
   corpoDoPedido,
@@ -84,7 +85,7 @@ export default function PedirPage() {
 
   const { nome: nomeLoja, slogan } = separarNomeEslogan(cardapio.loja.nome);
   const modos = modosAceitos(cardapio.modos);
-  const total = totalDoPedido(qtd, cardapio.itens);
+  const total = totalDoPedido(qtd, cardapio.itens, (i, q) => totalComFaixas(i.preco, i.faixasPreco, q));
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
 
   async function enviar() {
@@ -130,7 +131,7 @@ export default function PedirPage() {
                   ) : null}
                   <div className="min-w-0 flex-1">
                     <p className={`font-semibold ${E.texto}`}>{i.nome}</p>
-                    <p className={E.suave}>{brl(i.preco)}</p>
+                    <p className={E.suave}>{i.faixasPreco?.length ? textoDasFaixas(i.preco, i.faixasPreco) : brl(i.preco)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     {q > 0 && (

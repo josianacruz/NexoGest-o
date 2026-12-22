@@ -36,7 +36,16 @@ public static class PagamentoUtil
         DateTime? dataPagamento = null,
         string? observacao = null)
     {
+        // Trava a linha da conta até o fim da transação de quem chamou: dois toques em "Recebi" ao mesmo tempo
+        // eram lidos os dois como "pendente" e o dinheiro entrava duas vezes no relatório. Com a trava, o segundo
+        // espera o primeiro terminar, relê a conta já paga e volta sem lançar nada.
+        if (context.Database.IsRelational())
+            await context.Database
+                .SqlQuery<int>($"SELECT \"Id\" AS \"Value\" FROM \"ContasReceber\" WHERE \"Id\" = {contaId} FOR UPDATE")
+                .ToListAsync();
         var conta = await context.ContasReceber.FirstOrDefaultAsync(c => c.Id == contaId);
+        if (conta is not null)
+            await context.Entry(conta).ReloadAsync(); // quem chamou pode ter lido a conta antes da trava
         if (conta is null || conta.Status == StatusContaReceber.Pago)
             return null;
 

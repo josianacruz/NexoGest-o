@@ -20,6 +20,8 @@ public record CriarAgendamentoPublicoRequest(
 [ApiController]
 [Route("api/publico/empresas/{empresaId:int}/agenda")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class AgendamentoPublicoController : ControllerBase
 {
     private readonly AppDbContext Context;
@@ -251,11 +253,15 @@ public class AgendamentoPublicoController : ControllerBase
     {
         if (!await EmpresaComAgendaHabilitadaAsync(empresaId))
             return NotFound(new { mensagem = "Empresa não encontrada ou agendamento indisponível." });
+        if (await TesteGratis.EmpresaParadaAsync(Context, empresaId))
+            return Conflict(new { mensagem = TesteGratis.MensagemLinkParado });
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
         if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
             return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
+        if (Campos.NomeDePessoa(request.NomeCliente, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
 
         var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
         if (telefoneNormalizado is null)

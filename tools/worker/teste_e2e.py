@@ -66,8 +66,8 @@ def sql(texto):
 
 def novo_usuario(prefixo):
     email = f"teste.{prefixo}.{int(time.time()*1000)}@exemplo.com"
-    req("POST", "/api/auth/registrar", {"email": email, "senha": "Teste@123"})
-    _, login = req("POST", "/api/auth/login", {"email": email, "senha": "Teste@123"})
+    req("POST", "/api/auth/registrar", {"email": email, "senha": "Teste@12345"})
+    _, login = req("POST", "/api/auth/login", {"email": email, "senha": "Teste@12345"})
     return email, login["token"]
 
 

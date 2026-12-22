@@ -41,7 +41,7 @@ export interface PedidoAcompanhado {
   nomeCliente: string | null;
   pagarPorPix: boolean;
   clienteAvisouPix: boolean;
-  itens: { nome: string; quantidade: number; preco: number }[];
+  itens: { nome: string; quantidade: number; preco: number; subtotal: number }[];
   total: number;
   pix: { copiaECola: string; recebedor: string } | null;
 }

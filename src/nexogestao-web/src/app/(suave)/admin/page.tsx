@@ -8,6 +8,7 @@ import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE } from "../../_suave/tokens";
 import { esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { mostrarTelefone } from "../../../lib/telefone";
 
 interface EmpresaAdmin {
   id: number;
@@ -18,6 +19,7 @@ interface EmpresaAdmin {
   perfil: "Salao" | "Loja" | "Alimentacao" | "ServicosGerais" | "Completo" | "Personalizado";
   modulos: string[];
   donos: string[];
+  telefones?: string[];
 }
 
 interface UsoEmpresa {
@@ -172,9 +174,14 @@ export default function AdminPage() {
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold tracking-tight">Administração</h1>
-          <Link href="/admin/monitor" className={SUAVE.botaoSecundario}>
-            📈 Monitor
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/novos-clientes" className={SUAVE.botaoSecundario}>
+              🆕 Novos clientes
+            </Link>
+            <Link href="/admin/monitor" className={SUAVE.botaoSecundario}>
+              📈 Monitor
+            </Link>
+          </div>
         </div>
         <p className={`text-sm ${SUAVE.textoSuave}`}>Todas as empresas do sistema. Escolha o perfil de acesso de cada uma ou entre no ambiente dela para testar e dar suporte.</p>
       </div>
@@ -199,6 +206,11 @@ export default function AdminPage() {
               <div className="min-w-0">
                 <p className="break-words font-semibold">{separarNomeEslogan(e.nome).nome}</p>
                 <p className={`truncate text-xs ${SUAVE.textoFraco}`}>{e.donos.length ? e.donos.join(", ") : "sem Dono cadastrado"}</p>
+                {(e.telefones ?? []).map((t) => (
+                  <a key={t} href={`https://wa.me/${t}`} target="_blank" rel="noopener noreferrer" className="block text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300">
+                    📞 {mostrarTelefone(t)}
+                  </a>
+                ))}
               </div>
               <span className={`${SUAVE.selo} shrink-0 ${e.perfil === "Personalizado" ? SUAVE.seloAviso : SUAVE.seloInfo}`}>{NOME_PERFIL[e.perfil]}</span>
             </div>

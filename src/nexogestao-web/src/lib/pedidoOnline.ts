@@ -26,6 +26,7 @@ export interface ItemCardapio {
   preco: number;
   categoria: string | null;
   fotoUrl: string | null;
+  faixasPreco?: { quantidade: number; preco: number }[]; // "2 por R$ 25" (a conta fica com quem chama, ver combos.ts)
 }
 
 export interface CardapioOnline {
@@ -56,13 +57,14 @@ export function mudarQuantidade(atual: Quantidades, produtoId: number, delta: nu
   return resto;
 }
 
-export function totalDoPedido(quantidades: Quantidades, itens: { id: number; preco: number }[]) {
+// precoDe: quanto custam q unidades do item (a tela passa a conta com preço por quantidade, a mesma da API).
+export function totalDoPedido<T extends { id: number; preco: number }>(quantidades: Quantidades, itens: T[], precoDe: (item: T, q: number) => number = (i, q) => q * i.preco) {
   let unidades = 0;
   let valor = 0;
   for (const i of itens) {
     const q = quantidades[i.id] ?? 0;
     unidades += q;
-    valor += q * i.preco;
+    if (q > 0) valor += precoDe(i, q);
   }
   return { unidades, valor: Math.round(valor * 100) / 100 };
 }

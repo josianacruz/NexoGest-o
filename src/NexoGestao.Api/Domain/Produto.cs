@@ -12,12 +12,30 @@ public class Produto
     public int Estoque { get; set; }
     public int EstoqueMinimo { get; set; }
     public bool Ativo { get; set; } = true;
+    // Excluído pela dona: some das listas e do link, mas as vendas antigas continuam com ele no histórico.
+    public bool Excluido { get; set; }
+
+    // Código de barras (EAN/GTIN ou código interno da loja). Único dentro da empresa; nulo quando não tem.
+    public const int MaxCodigoBarras = 32;
+    public string? CodigoBarras { get; set; }
 
     // Link público da Story (Interesses): token opaco, nunca o Id. Nulo até a
     // primeira geração; LinkStoryAtivo permite desativar sem perder o token.
     public string? LinkStoryToken { get; set; }
     public bool LinkStoryAtivo { get; set; } = true;
     public string? FotoUrl { get; set; }
+    // Frase curta que aparece embaixo do nome no Story e na página do link (ex.: "Uma mensagem especial para quem você ama").
+    public string? Frase { get; set; }
+
+    // Combo (promoção com preço fechado): vende pelo próprio Preco, mas quem perde estoque são os itens de dentro.
+    // O Estoque do combo em si não é usado (fica 0); o disponível vem dos itens (ver Produtos/Combos.cs).
+    public bool EhCombo { get; set; }
+    public List<ItemCombo> ItensCombo { get; set; } = new();
+    // Mostrar o que vem dentro do combo na venda e na arte do Story ("Saquinho + Jesus + Folha"). A dona escolhe.
+    public bool MostrarItensCombo { get; set; } = true;
+
+    // Preço por quantidade ("2 por R$ 25"), em JSON validado pela API (Produtos/PrecoPorQuantidade.cs). Nulo = sem faixa.
+    public string? FaixasPrecoJson { get; set; }
 
     // Detalhes que dependem do nicho (adicionais e tamanhos, cores e grade, duração), em JSON validado pela API.
     public string? AtributosJson { get; set; }

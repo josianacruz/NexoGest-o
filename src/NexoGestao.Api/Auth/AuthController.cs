@@ -13,7 +13,9 @@ using System.Text;
 
 namespace NexoGestao.Api.Auth;
 
-public record RegisterRequest(string Email, string Senha);
+// Telefone é obrigatório no cadastro: é por ele que a administradora fala com quem acabou de criar conta (aparece na tela
+// Administração). Fica no campo de telefone da própria conta (AspNetUsers.PhoneNumber), sem tabela nova.
+public record RegisterRequest(string Email, string Senha, string? Telefone = null, string? Nome = null);
 public record LoginRequest(string Email, string Senha);
 public record RefreshRequest(string RefreshToken);
 public record LogoutRequest(string RefreshToken);
@@ -37,7 +39,13 @@ public class AuthController : ControllerBase
         _email = email;
     }
 
+    public const string JaTemCadastro = "Esse e-mail já tem cadastro no NexoGestão. Entre com ele, ou toque em \"Esqueci minha senha\" se não lembrar a senha.";
+
+    // Nome da pessoa (informado no cadastro), guardado como claim da conta: sem coluna nova em AspNetUsers.
+    public const string ClaimNome = "nexo_nome";
+
     [HttpPost("registrar")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> Registrar(RegisterRequest request)
     {
@@ -50,29 +58,77 @@ public class AuthController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = "Os cadastros estão temporariamente fechados. Tente novamente em alguns dias." });
         }
 
-        var usuario = new IdentityUser { UserName = request.Email, Email = request.Email };
+        var telefone = WhatsAppUtil.Normalizar(request.Telefone);
+        if (telefone is null)
+            return BadRequest(new { mensagem = "Informe seu telefone com DDD (ex.: 16 99999-9999)." });
+
+        var email = EmailDoCadastro.Limpar(request.Email);
+        if (EmailDoCadastro.Validar(email) is { } erroEmail)
+            return BadRequest(new { mensagem = erroEmail, campo = "email" });
+
+        if (await _userManager.FindByEmailAsync(email) is not null)
+            return Conflict(new { mensagem = JaTemCadastro, campo = "email" });
+
+        // Nome da pessoa: telas antigas não mandam; quando vem, só letras.
+        if (!string.IsNullOrWhiteSpace(request.Nome) && Campos.NomeDePessoa(request.Nome, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        var nome = string.IsNullOrWhiteSpace(request.Nome) ? null : Campos.Limpar(request.Nome);
+
+        var usuario = new IdentityUser { UserName = email, Email = email, PhoneNumber = telefone };
         var resultado = await _userManager.CreateAsync(usuario, request.Senha);
 
         if (!resultado.Succeeded)
+        {
+            // Dois cliques ao mesmo tempo: o segundo chega depois que o primeiro criou a conta.
+            if (resultado.Errors.Any(e => e.Code is "DuplicateUserName" or "DuplicateEmail"))
+                return Conflict(new { mensagem = JaTemCadastro, campo = "email" });
             return BadRequest(resultado.Errors);
+        }
+
+        if (nome is not null)
+            await _userManager.AddClaimAsync(usuario, new Claim(ClaimNome, nome));
+        await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.ContaCriada, usuario.Id, email, nome);
 
         return Ok(new { mensagem = "Usuário criado com sucesso." });
     }
 
     [HttpPost("login")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        var usuario = await _userManager.FindByEmailAsync(request.Email);
-        if (usuario is null)
-            return Unauthorized(new { mensagem = "Email ou senha inválidos." });
+        var email = EmailDoCadastro.Limpar(request.Email);
+        var usuario = email.Length is > 0 and < 256 ? await _userManager.FindByEmailAsync(email) : null;
+        if (usuario is null || string.IsNullOrEmpty(request.Senha))
+        {
+            // E-mail sem conta responde igual a uma conta de verdade (auditoria B5): mesma demora (confere uma senha de
+            // mentira) e a mesma trava depois de 8 tentativas. Assim ninguém descobre quem tem conta pela tela de login.
+            _userManager.PasswordHasher.VerifyHashedPassword(UsuarioDeMentira, HashDeMentira(_userManager.PasswordHasher), request.Senha ?? "");
+            if (TentativasSemConta.Errou(email, DateTime.UtcNow))
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
+            return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
+        }
+
+        if (await _userManager.IsLockedOutAsync(usuario))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
 
         var senhaValida = await _userManager.CheckPasswordAsync(usuario, request.Senha);
         if (!senhaValida)
-            return Unauthorized(new { mensagem = "Email ou senha inválidos." });
+        {
+            // Conta antiga criada sem a trava ligada: liga agora, para valer também para ela.
+            if (!await _userManager.GetLockoutEnabledAsync(usuario))
+                await _userManager.SetLockoutEnabledAsync(usuario, true);
+            await _userManager.AccessFailedAsync(usuario);
+            if (await _userManager.IsLockedOutAsync(usuario))
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
+            return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
+        }
+        if (await _userManager.GetAccessFailedCountAsync(usuario) > 0)
+            await _userManager.ResetAccessFailedCountAsync(usuario);
 
         var token = GerarToken(usuario);
         var refreshToken = await CriarRefreshTokenAsync(usuario.Id);
+        await RegistrarLoginAsync(usuario);
         return Ok(new { token, refreshToken });
     }
 
@@ -80,6 +136,7 @@ public class AuthController : ControllerBase
     // mantém a pessoa logada depois de fechar e abrir o app/navegador, sem pedir email/senha de novo.
     // Rotação: o refresh token usado aqui é invalidado e um novo é devolvido; reusar o antigo nunca mais funciona.
     [HttpPost("refresh")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao-renovar")]
     public async Task<IActionResult> Refresh(RefreshRequest request)
     {
@@ -88,6 +145,13 @@ public class AuthController : ControllerBase
 
         var hash = HashDoToken(request.RefreshToken);
         var registro = await _context.RefreshTokens.FirstOrDefaultAsync(r => r.TokenHash == hash);
+        if (registro is not null && SinalDeTokenRoubado(registro, DateTime.UtcNow))
+        {
+            // Um token já trocado voltou a ser usado: alguém tem uma cópia dele (auditoria M5). Encerra todas as sessões
+            // da conta; a dona entra de novo com a senha e o ladrão fica de fora.
+            await EncerrarTodasAsSessoesAsync(registro.UsuarioId, DateTime.UtcNow);
+            return Unauthorized();
+        }
         if (registro is null || registro.RevogadoEm != null || registro.ExpiraEm < DateTime.UtcNow)
             return Unauthorized();
 
@@ -107,6 +171,7 @@ public class AuthController : ControllerBase
     // Encerramento explícito ("Sair"): revoga o refresh token no servidor para que ele não possa mais
     // ser usado, mesmo que ainda esteja salvo em algum aparelho.
     [HttpPost("logout")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     public async Task<IActionResult> Logout(LogoutRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
@@ -126,9 +191,14 @@ public class AuthController : ControllerBase
     // "Esqueci minha senha": manda por e-mail um link para criar uma senha nova. A resposta é sempre a mesma, exista a
     // conta ou não, para ninguém usar esta tela para descobrir quem tem cadastro. O link aponta só para os endereços
     // do próprio site (lista de CORS), nunca para um endereço que venha no pedido.
+    public const int TentativasAntesDeTravar = 8;
+    public const int MinutosTravada = 15;
+    public const string MensagemContaTravada = "Muitas senhas erradas seguidas nesta conta. Por segurança, espere 15 minutos ou toque em \"Esqueci minha senha\" para criar uma nova.";
+
     public const string RespostaEsqueci = "Se esse e-mail tiver conta no NexoGestão, mandamos um link para criar uma senha nova. Confira a caixa de entrada e o spam. O link vale 30 minutos.";
 
     [HttpPost("esqueci-senha")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> EsqueciSenha(EsqueciSenhaRequest request)
     {
@@ -155,6 +225,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("nova-senha")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> NovaSenha(NovaSenhaRequest request)
     {
@@ -172,7 +243,7 @@ public class AuthController : ControllerBase
         {
             var r = await validador.ValidateAsync(_userManager, usuario, novaSenha);
             if (!r.Succeeded)
-                return BadRequest(new { mensagem = "A senha precisa ter 6 ou mais caracteres, com letra maiúscula, letra minúscula, número e um símbolo (ex.: ! @ #)." });
+                return BadRequest(new { mensagem = RegraDeSenha.Mensagem });
         }
 
         if (await _userManager.HasPasswordAsync(usuario))
@@ -181,17 +252,27 @@ public class AuthController : ControllerBase
         if (!resultado.Succeeded)
             return BadRequest(new { mensagem = "Não consegui trocar a senha. Peça um link novo e tente de novo." });
 
+        // Senha nova destrava a conta que ficou presa por senha errada.
+        await _userManager.SetLockoutEndDateAsync(usuario, null);
+        await _userManager.ResetAccessFailedCountAsync(usuario);
+
         // Encerra as sessões abertas dessa conta em todos os aparelhos.
-        var agora = DateTime.UtcNow;
-        foreach (var sessao in await _context.RefreshTokens.Where(r => r.UsuarioId == usuario.Id && r.RevogadoEm == null).ToListAsync())
-            sessao.RevogadoEm = agora;
-        await _context.SaveChangesAsync();
+        await EncerrarTodasAsSessoesAsync(usuario.Id, DateTime.UtcNow);
 
         return Ok(new { mensagem = "Senha trocada. Agora é só entrar com a senha nova." });
     }
 
     // Endereço do site para o link do e-mail: Site__Url se existir; senão, o endereço de onde veio o pedido, se for um
     // dos endereços do próprio site; senão, o principal.
+    private async Task RegistrarLoginAsync(IdentityUser usuario)
+    {
+        var nome = await _context.UserClaims.AsNoTracking().Where(c => c.UserId == usuario.Id && c.ClaimType == ClaimNome).Select(c => c.ClaimValue).FirstOrDefaultAsync();
+        var empresa = await _context.MembrosEmpresa.AsNoTracking().Where(m => m.UsuarioId == usuario.Id)
+            .OrderBy(m => m.Papel).ThenBy(m => m.EmpresaId)
+            .Select(m => new { m.EmpresaId, m.Empresa.Nome }).FirstOrDefaultAsync();
+        await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.Login, usuario.Id, usuario.Email, nome, empresa?.EmpresaId, empresa?.Nome);
+    }
+
     private string EnderecoDoSite()
     {
         var configurado = _configuration["Site:Url"]?.Trim().TrimEnd('/');
@@ -201,6 +282,26 @@ public class AuthController : ControllerBase
         var origem = Request?.Headers.Origin.ToString().Trim().TrimEnd('/');
         return !string.IsNullOrEmpty(origem) && permitidas.Contains(origem, StringComparer.OrdinalIgnoreCase) ? origem : OrigensPermitidas.Producao[0];
     }
+
+    // Dois aparelhos (ou duas abas) renovando ao mesmo tempo usam o mesmo token por alguns segundos: isso é normal.
+    // Reuso depois de 1 minuto de um token que já foi TROCADO por outro é sinal de cópia. Token encerrado pelo "Sair"
+    // (sem substituto) só é recusado.
+    public static readonly TimeSpan FolgaDeRenovacao = TimeSpan.FromMinutes(1);
+
+    public static bool SinalDeTokenRoubado(RefreshToken registro, DateTime agora) =>
+        registro.RevogadoEm is { } revogado && registro.SubstituidoPorHash is not null && agora - revogado > FolgaDeRenovacao;
+
+    private async Task EncerrarTodasAsSessoesAsync(string usuarioId, DateTime agora)
+    {
+        foreach (var sessao in await _context.RefreshTokens.Where(r => r.UsuarioId == usuarioId && r.RevogadoEm == null).ToListAsync())
+            sessao.RevogadoEm = agora;
+        await _context.SaveChangesAsync();
+    }
+
+    private static readonly IdentityUser UsuarioDeMentira = new() { Id = "sem-conta", UserName = "sem-conta" };
+    private static string? _hashDeMentira;
+    private static string HashDeMentira(IPasswordHasher<IdentityUser> hasher) =>
+        _hashDeMentira ??= hasher.HashPassword(UsuarioDeMentira, Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)));
 
     private static string HashDoToken(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

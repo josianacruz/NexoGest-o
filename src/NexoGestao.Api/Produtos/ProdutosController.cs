@@ -8,15 +8,23 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null);
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null);
+// ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
+// CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null);
+// FaixasPreco na edição: null mantém, lista vazia apaga.
+// Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
+internal record ItemComboResposta(int ProdutoId, string Nome, int Quantidade, int Estoque, decimal Custo);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/produtos")]
 [Authorize]
 public class ProdutosController : TenantControllerBase
 {
+    public const int TamanhoNome = 120;
+    public const int TamanhoCategoria = 60;
+
     public ProdutosController(AppDbContext context) : base(context) { }
 
     [HttpPost]
@@ -29,32 +37,72 @@ public class ProdutosController : TenantControllerBase
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do produto é obrigatório." });
 
+        if ((Campos.NomeDeItem(request.Nome, "o nome do produto", TamanhoNome) ?? Campos.NomeDeItem(request.Categoria, "a categoria", TamanhoCategoria, obrigatorio: false)) is { } erroTexto)
+            return BadRequest(new { mensagem = erroTexto, campo = "nome" });
+
         if (request.Preco < 0 || request.Custo < 0)
             return BadRequest(new { mensagem = "Preço e custo não podem ser negativos." });
 
         if (request.Estoque < 0 || request.EstoqueMinimo < 0)
             return BadRequest(new { mensagem = "Estoque e estoque mínimo não podem ser negativos." });
 
+        if ((Campos.Valor(request.Preco, "o preço") ?? Campos.Valor(request.Custo, "o custo")
+            ?? Campos.Quantidade(request.Estoque, "o estoque") ?? Campos.Quantidade(request.EstoqueMinimo, "o estoque mínimo")) is { } erroNumero)
+            return BadRequest(new { mensagem = erroNumero });
+
+        if (FotoDoProduto.Validar(request.FotoUrl) is { } erroFoto)
+            return BadRequest(new { mensagem = erroFoto });
+
         var (erroAtributos, atributosJson) = AtributosProdutoRegras.Sanitizar(request.Atributos);
         if (erroAtributos is not null)
             return BadRequest(new { mensagem = erroAtributos });
 
+        var codigo = CodigoDeBarras.Normalizar(request.CodigoBarras);
+        if (CodigoDeBarras.Validar(codigo) is { } erroCodigo)
+            return BadRequest(new { mensagem = erroCodigo });
+        if (await ProdutoComCodigoAsync(codigo, ignorarId: null) is { } dono)
+            return CodigoEmUso(codigo!, dono);
+
+        var (erroFaixas, faixasJson) = PrecoPorQuantidade.Sanitizar(request.FaixasPreco);
+        if (erroFaixas is not null)
+            return BadRequest(new { mensagem = erroFaixas });
+
+        List<ItemCombo>? itensCombo = null;
+        decimal custoDoCombo = 0;
+        if (request.ItensCombo is { Count: > 0 })
+        {
+            var (erroCombo, itens, custo) = await Combos.ValidarAsync(Context, empresaAutorizada.Value, null, request.ItensCombo);
+            if (erroCombo is not null)
+                return BadRequest(new { mensagem = erroCombo });
+            itensCombo = itens;
+            custoDoCombo = custo;
+        }
+
         var produto = new Produto
         {
             EmpresaId = empresaAutorizada.Value,
-            Nome = request.Nome,
-            Categoria = request.Categoria,
+            Nome = Campos.Limpar(request.Nome),
+            Categoria = string.IsNullOrWhiteSpace(request.Categoria) ? null : Campos.Limpar(request.Categoria),
             Preco = request.Preco,
-            Custo = request.Custo,
-            Estoque = request.Estoque,
+            // Combo: custo é a soma do custo dos itens (saquinho + Jesus + folha), não o que veio digitado.
+            Custo = itensCombo is null ? request.Custo : custoDoCombo,
+            // Combo não tem estoque próprio: o que conta é o estoque dos itens de dentro.
+            Estoque = itensCombo is null ? request.Estoque : 0,
             EstoqueMinimo = request.EstoqueMinimo,
             FotoUrl = request.FotoUrl,
+            EhCombo = itensCombo is not null,
+            FaixasPrecoJson = faixasJson,
+            MostrarItensCombo = request.MostrarItensCombo ?? true,
+            Frase = FraseDoProduto.Limpar(request.Frase),
+            ItensCombo = itensCombo ?? new(),
             AtributosJson = atributosJson,
+            CodigoBarras = codigo,
         };
         Context.Produtos.Add(produto);
-        await Context.SaveChangesAsync();
+        if (!await SalvarSemCodigoRepetidoAsync())
+            return CodigoEmUsoGenerico();
 
-        return Ok(new { produto.Id, produto.Nome });
+        return Ok(new { produto.Id, produto.Nome, produto.Preco, produto.CodigoBarras });
     }
 
     [HttpGet]
@@ -65,19 +113,44 @@ public class ProdutosController : TenantControllerBase
             return Forbid();
 
         var linhas = await Context.Produtos
+            .Where(p => !p.Excluido)
             .OrderBy(p => p.Nome)
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase,
             })
             .ToListAsync();
 
-        return Ok(linhas.Select(p => new
+        var itensCombo = await Context.ItensCombo
+            .AsNoTracking()
+            .Select(i => new { i.ComboId, i.ProdutoId, i.Quantidade })
+            .ToListAsync();
+        var porId = linhas.ToDictionary(p => p.Id);
+        var itensPorCombo = itensCombo
+            .Where(i => porId.ContainsKey(i.ProdutoId))
+            .GroupBy(i => i.ComboId)
+            .ToDictionary(g => g.Key, g => g.Select(i => new ItemComboResposta(i.ProdutoId, porId[i.ProdutoId].Nome, i.Quantidade, porId[i.ProdutoId].Estoque, porId[i.ProdutoId].Custo)).ToList());
+
+        return Ok(linhas.Select(p =>
         {
-            p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-            p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo,
-            Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
+            var itens = p.EhCombo && itensPorCombo.TryGetValue(p.Id, out var lista) ? lista : null;
+            return new
+            {
+                p.Id, p.Nome, p.Categoria, p.Preco,
+                // No combo, o custo é sempre a soma atual dos itens (se o custo de um item mudar, o combo acompanha).
+                Custo = itens is null ? p.Custo : itens.Sum(i => i.Custo * i.Quantidade),
+                // No combo, "estoque" é quantos combos dá pra montar com o que tem dos itens.
+                Estoque = p.EhCombo ? Combos.Disponivel((itens ?? new()).Select(i => (i.Estoque, i.Quantidade))) : p.Estoque,
+                p.EstoqueMinimo, p.Ativo,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras,
+                Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
+                p.EhCombo,
+                ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade }),
+                FaixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),
+                p.MostrarItensCombo,
+                p.Frase,
+            };
         }));
     }
 
@@ -97,21 +170,95 @@ public class ProdutosController : TenantControllerBase
         if (request.Estoque < 0 || request.EstoqueMinimo < 0)
             return BadRequest(new { mensagem = "Estoque e estoque mínimo não podem ser negativos." });
 
+        if ((Campos.Valor(request.Preco, "o preço") ?? Campos.Valor(request.Custo, "o custo")
+            ?? Campos.Quantidade(request.Estoque, "o estoque") ?? Campos.Quantidade(request.EstoqueMinimo, "o estoque mínimo")) is { } erroNumero)
+            return BadRequest(new { mensagem = erroNumero });
+
         var (erroAtributos, atributosJson) = AtributosProdutoRegras.Sanitizar(request.Atributos);
         if (erroAtributos is not null)
             return BadRequest(new { mensagem = erroAtributos });
 
-        var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == produtoId);
+        var (erroFaixas, faixasJson) = PrecoPorQuantidade.Sanitizar(request.FaixasPreco);
+        if (erroFaixas is not null)
+            return BadRequest(new { mensagem = erroFaixas });
+
+        var produto = await Context.Produtos.Include(p => p.ItensCombo).FirstOrDefaultAsync(p => p.Id == produtoId);
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
+        var eraCombo = produto.EhCombo;
 
-        produto.Nome = request.Nome;
-        produto.Categoria = request.Categoria;
+        // Nome e categoria: só confere quando mudou (produto antigo com símbolo continua editável no resto).
+        if (Campos.Limpar(request.Nome) != Campos.Limpar(produto.Nome) && Campos.NomeDeItem(request.Nome, "o nome do produto", TamanhoNome) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if (Campos.Limpar(request.Categoria) != Campos.Limpar(produto.Categoria) && Campos.NomeDeItem(request.Categoria, "a categoria", TamanhoCategoria, obrigatorio: false) is { } erroCategoria)
+            return BadRequest(new { mensagem = erroCategoria, campo = "categoria" });
+
+        // Foto que já estava salva passa (mesmo as antigas grandes), para a dona conseguir editar o resto do produto.
+        if (request.FotoUrl != produto.FotoUrl && FotoDoProduto.Validar(request.FotoUrl) is { } erroFoto)
+            return BadRequest(new { mensagem = erroFoto });
+
+        List<ItemCombo>? novosItensCombo = null;
+        decimal custoNovoCombo = 0;
+        if (request.ItensCombo is { Count: > 0 })
+        {
+            if (!produto.EhCombo && await Context.ItensCombo.AnyAsync(i => i.ProdutoId == produto.Id))
+                return BadRequest(new { mensagem = "Esse produto está dentro de outro combo, então ele não pode virar combo." });
+            // Produto com estoque próprio (ex.: a figura Jesus) não vira combo: o estoque dele sumiria das vendas.
+            if (!produto.EhCombo && produto.Estoque != 0)
+                return BadRequest(new { mensagem = $"\"{produto.Nome}\" tem estoque próprio ({produto.Estoque}). Para o combo, crie um produto novo (ex.: Kit {produto.Nome}) e coloque {produto.Nome} dentro dele." });
+            var (erroCombo, itens, custo) = await Combos.ValidarAsync(Context, empresaAutorizada.Value, produto.Id, request.ItensCombo);
+            if (erroCombo is not null)
+                return BadRequest(new { mensagem = erroCombo });
+            novosItensCombo = itens;
+            custoNovoCombo = custo;
+        }
+
+        if (request.CodigoBarras is not null)
+        {
+            var codigo = CodigoDeBarras.Normalizar(request.CodigoBarras);
+            if (CodigoDeBarras.Validar(codigo) is { } erroCodigo)
+                return BadRequest(new { mensagem = erroCodigo });
+            if (await ProdutoComCodigoAsync(codigo, ignorarId: produto.Id) is { } dono)
+                return CodigoEmUso(codigo!, dono);
+            produto.CodigoBarras = codigo;
+        }
+
+        produto.Nome = Campos.Limpar(request.Nome);
+        produto.Categoria = string.IsNullOrWhiteSpace(request.Categoria) ? null : Campos.Limpar(request.Categoria);
         produto.Preco = request.Preco;
         produto.Custo = request.Custo;
-        produto.Estoque = request.Estoque;
         produto.EstoqueMinimo = request.EstoqueMinimo;
         produto.FotoUrl = request.FotoUrl;
+        if (request.FaixasPreco is not null)
+            produto.FaixasPrecoJson = faixasJson;
+        if (request.MostrarItensCombo is { } mostrar)
+            produto.MostrarItensCombo = mostrar;
+        // Frase: só muda quando a tela manda (texto vazio apaga).
+        if (request.Frase is not null)
+            produto.Frase = FraseDoProduto.Limpar(request.Frase);
+        if (novosItensCombo is not null)
+        {
+            // Troca a lista inteira: o que a tela mandou é o combo como ele fica.
+            Context.ItensCombo.RemoveRange(produto.ItensCombo);
+            produto.ItensCombo = novosItensCombo;
+            produto.EhCombo = true;
+            produto.Custo = custoNovoCombo;
+        }
+        else if (request.ItensCombo is { Count: 0 } && produto.EhCombo)
+        {
+            // Deixou de ser combo: volta a ser produto comum, com o estoque que a tela mandou.
+            Context.ItensCombo.RemoveRange(produto.ItensCombo);
+            produto.EhCombo = false;
+        }
+        // Combo não guarda estoque próprio; a tela manda o "disponível" calculado e ele é ignorado.
+        // Com EstoqueAnterior (o número que estava na tela ao abrir), soma só a diferença: uma venda feita
+        // enquanto a tela estava aberta não é desfeita pelo "Salvar".
+        if (produto.EhCombo)
+            produto.Estoque = 0;
+        else if (request.EstoqueAnterior is { } anterior && !eraCombo)
+            produto.Estoque += request.Estoque - anterior;
+        else
+            produto.Estoque = request.Estoque;
         // Quem ainda não manda "atributos" (versões antigas da tela) não apaga o que já estava cadastrado.
         if (request.Atributos is not null)
             produto.AtributosJson = atributosJson;
@@ -119,9 +266,65 @@ public class ProdutosController : TenantControllerBase
         if (request.Ativo is { } ativo)
             produto.Ativo = ativo;
 
-        await Context.SaveChangesAsync();
+        if (!await SalvarSemCodigoRepetidoAsync())
+            return CodigoEmUsoGenerico();
 
-        return Ok(new { produto.Id, produto.Nome, produto.Estoque });
+        return Ok(new { produto.Id, produto.Nome, produto.Estoque, produto.CodigoBarras });
+    }
+
+    // Leitor (câmera, USB ou digitado): acha o produto da empresa por esse código.
+    // 404 com mensagem clara quando não tem, para a tela oferecer o cadastro com o código já preenchido.
+    [HttpGet("por-codigo/{codigo}")]
+    public async Task<IActionResult> BuscarPorCodigo(int empresaId, string codigo)
+    {
+        // Venda e Comandas também leem código; basta a empresa ter um dos três módulos.
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos)
+            ?? await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Vendas)
+            ?? await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var normalizado = CodigoDeBarras.Normalizar(codigo);
+        if (normalizado is null || CodigoDeBarras.Validar(normalizado) is not null)
+            return BadRequest(new { mensagem = "Esse código não parece um código de barras." });
+
+        var p = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(x => x.CodigoBarras == normalizado && !x.Excluido);
+        if (p is null)
+            return NotFound(new { mensagem = "Nenhum produto com esse código.", codigoBarras = normalizado });
+
+        var estoque = p.Estoque;
+        if (p.EhCombo)
+        {
+            var itens = await Context.ItensCombo.AsNoTracking().Where(i => i.ComboId == p.Id)
+                .Select(i => new { i.Produto.Estoque, i.Quantidade }).ToListAsync();
+            estoque = Combos.Disponivel(itens.Select(i => (i.Estoque, i.Quantidade)));
+        }
+        return Ok(new { p.Id, p.Nome, p.Preco, Estoque = estoque, p.Ativo, p.CodigoBarras, p.EhCombo });
+    }
+
+    private Task<Produto?> ProdutoComCodigoAsync(string? codigo, int? ignorarId) =>
+        codigo is null
+            ? Task.FromResult<Produto?>(null)
+            : Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.CodigoBarras == codigo && p.Id != ignorarId);
+
+    private ConflictObjectResult CodigoEmUso(string codigo, Produto dono) =>
+        Conflict(new { mensagem = $"O código {codigo} já está no produto \"{dono.Nome}\".", produtoId = dono.Id });
+
+    private ConflictObjectResult CodigoEmUsoGenerico() =>
+        Conflict(new { mensagem = "Esse código de barras já está em outro produto." });
+
+    // Dois celulares cadastrando o mesmo código no mesmo segundo: o índice único do banco segura o segundo.
+    private async Task<bool> SalvarSemCodigoRepetidoAsync()
+    {
+        try
+        {
+            await Context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException e) when (e.InnerException?.Message.Contains("CodigoBarras", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return false;
+        }
     }
 
     // Gera (ou reaproveita) o token opaco do link público da Story — o produtoId
@@ -161,5 +364,39 @@ public class ProdutosController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { produto.LinkStoryToken, produto.LinkStoryAtivo });
+    }
+
+    // Excluir produto: some da lista, da venda, do cardápio e do link, mas as vendas antigas continuam com o nome dele.
+    // Produto que está dentro de um combo não sai: o combo continuaria tirando estoque dele sem a dona ver.
+    [HttpDelete("{produtoId:int}")]
+    public async Task<IActionResult> Excluir(int empresaId, int produtoId)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == produtoId && !p.Excluido);
+        if (produto is null)
+            return NotFound(new { mensagem = "Produto não encontrado." });
+
+        var combos = await Context.ItensCombo
+            .Where(i => i.ProdutoId == produtoId && !i.Combo.Excluido)
+            .Select(i => i.Combo.Nome)
+            .Distinct()
+            .ToListAsync();
+        if (combos.Count > 0)
+        {
+            var nomes = string.Join(", ", combos.Select(n => $"\"{n}\""));
+            return Conflict(new { mensagem = $"{produto.Nome} está dentro do combo {nomes}. Tire ele do combo (ou exclua o combo) e depois exclua.", combos });
+        }
+
+        produto.Excluido = true;
+        produto.Ativo = false;
+        produto.LinkStoryAtivo = false;
+        // O código de barras fica livre para outro produto.
+        produto.CodigoBarras = null;
+        await Context.SaveChangesAsync();
+
+        return Ok(new { excluido = true });
     }
 }

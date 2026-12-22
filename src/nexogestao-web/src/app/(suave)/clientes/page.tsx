@@ -18,12 +18,14 @@ import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 import { formatarAniversario, normalizarAniversario } from "../../../lib/mensagensSalao";
+import { erroDocumento, filtrarNomeDePessoa, mascaraDocumento, mascaraTelefone, soDigitos } from "../../../lib/campos";
 
 interface Cliente {
   id: number;
   nome: string;
   telefone?: string | null;
   email?: string | null;
+  documento?: string | null;
   saldoDevedor?: number | null;
   totalPendente: number;
   totalVencido: number;
@@ -42,7 +44,7 @@ interface ContaReceber {
   status: "PENDENTE" | "VENCIDO" | "PAGO";
 }
 
-const formVazio = { nome: "", telefone: "", email: "", aniversario: "" };
+const formVazio = { nome: "", telefone: "", email: "", documento: "", aniversario: "" };
 
 const dataBr = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 
@@ -63,6 +65,7 @@ export default function ClientesPage() {
   const [form, setForm] = useState(formVazio);
   const [erroForm, setErroForm] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
 
   const [zapDe, setZapDe] = useState<Cliente | null>(null);
   const [promocao, setPromocao] = useState<string | null>(null);
@@ -108,22 +111,44 @@ export default function ClientesPage() {
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
     if (!t) return clientes;
-    return clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").toLowerCase().includes(t) || (c.email ?? "").toLowerCase().includes(t));
+    return clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").toLowerCase().includes(t) || (c.email ?? "").toLowerCase().includes(t) || (soDigitos(t).length >= 3 && (c.documento ?? "").includes(soDigitos(t))));
   }, [clientes, busca]);
 
   // Rascunho automático: se o celular fechar o app no meio do cadastro, o que foi digitado volta ao reabrir.
   const [recuperado, setRecuperado] = useState(false);
   const chaveRascunho = formAberto === "novo" || formAberto === null ? "cliente-novo" : `cliente-${formAberto.id}`;
-  useRascunho(chaveRascunho, form, formAberto !== null, (f) => formAberto === "novo" && !f.nome.trim() && !f.telefone.trim() && !f.email.trim());
+  useRascunho(chaveRascunho, form, formAberto !== null, (f) => formAberto === "novo" && !f.nome.trim() && !f.telefone.trim() && !f.email.trim() && !(f.documento ?? "").trim());
 
-  const dosDados = (c: Cliente) => ({ nome: c.nome, telefone: c.telefone ?? "", email: c.email ?? "", aniversario: formatarAniversario(c.aniversarioDia, c.aniversarioMes) });
+  const dosDados = (c: Cliente) => ({ nome: c.nome, telefone: c.telefone ?? "", email: c.email ?? "", documento: mascaraDocumento(c.documento ?? ""), aniversario: formatarAniversario(c.aniversarioDia, c.aniversarioMes) });
 
   function abrirForm(c: "novo" | Cliente) {
     setErroForm(null);
     const r = lerRascunho<typeof formVazio>(c === "novo" ? "cliente-novo" : `cliente-${c.id}`);
     setForm(r ?? (c === "novo" ? formVazio : dosDados(c)));
     setRecuperado(!!r);
+    setConfirmarExcluir(false);
     setFormAberto(c);
+  }
+
+  // Excluir: a cliente some da lista, mas vendas, horários e contas dela continuam no histórico.
+  async function excluir() {
+    if (salvando || !formAberto || formAberto === "novo") return;
+    setSalvando(true);
+    setErroForm(null);
+    try {
+      const res = await api(`/clientes/${formAberto.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setErroForm(await mensagemDeErro(res, "Não consegui excluir o cliente."));
+        return;
+      }
+      apagarRascunho(chaveRascunho);
+      setFormAberto(null);
+      await carregar();
+    } catch (err) {
+      setErroForm(textoDoErro(err, "Não consegui excluir o cliente. Tente de novo."));
+    } finally {
+      setSalvando(false);
+    }
   }
 
   function descartarRascunho() {
@@ -144,7 +169,13 @@ export default function ClientesPage() {
         setErroForm("Escreva o aniversário como dia/mês, por exemplo 25/03.");
         return;
       }
-      const corpo = ehSalao ? { ...form, aniversario } : { nome: form.nome, telefone: form.telefone, email: form.email };
+      const problemaDocumento = erroDocumento(form.documento ?? "");
+      if (problemaDocumento) {
+        setErroForm(problemaDocumento);
+        return;
+      }
+      const base = { nome: form.nome, telefone: form.telefone, email: form.email, documento: soDigitos(form.documento ?? "") };
+      const corpo = ehSalao ? { ...base, aniversario } : base;
       const res = await api(editando ? `/clientes/${(formAberto as Cliente).id}` : "/clientes", { method: editando ? "PUT" : "POST", body: JSON.stringify(corpo) });
       if (!res.ok) {
         setErroForm(await mensagemDeErro(res, "Não foi possível salvar o cliente."));
@@ -230,12 +261,12 @@ export default function ClientesPage() {
           <h1 className="text-2xl font-bold tracking-tight">Clientes</h1>
           <p className={`text-sm ${SUAVE.textoSuave}`}>{carregando ? "Carregando…" : `${clientes.length} ${clientes.length === 1 ? "cliente" : "clientes"}`}</p>
         </div>
-        <button type="button" onClick={() => abrirForm("novo")} className={SUAVE.botaoPrimario}>
+        <button data-ajuda="cliente-novo" type="button" onClick={() => abrirForm("novo")} className={SUAVE.botaoPrimario}>
           + Novo cliente
         </button>
       </div>
 
-      {clientes.length > 0 && <input className={SUAVE.campo} placeholder="Buscar por nome, telefone ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
+      {clientes.length > 0 && <input data-ajuda="cliente-busca" className={SUAVE.campo} placeholder="Buscar por nome, telefone, e-mail ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
 
       {erroGeral && (
         <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
@@ -311,19 +342,28 @@ export default function ClientesPage() {
               <label htmlFor="cli-nome" className={SUAVE.rotulo}>
                 Nome
               </label>
-              <input id="cli-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} required autoFocus />
+              <input id="cli-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: filtrarNomeDePessoa(e.target.value) })} required autoFocus maxLength={80} />
             </div>
             <div>
               <label htmlFor="cli-tel" className={SUAVE.rotulo}>
                 Celular (opcional)
               </label>
-              <input id="cli-tel" className={SUAVE.campo} inputMode="tel" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} placeholder="11 98765-4321" />
+              <input id="cli-tel" className={SUAVE.campo} type="tel" inputMode="tel" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: mascaraTelefone(e.target.value) })} placeholder="(11) 98765-4321" />
             </div>
             <div>
               <label htmlFor="cli-email" className={SUAVE.rotulo}>
                 E-mail (opcional)
               </label>
               <input id="cli-email" type="email" className={SUAVE.campo} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="cli-doc" className={SUAVE.rotulo}>
+                CPF ou CNPJ (opcional)
+              </label>
+              <input id="cli-doc" className={SUAVE.campo} inputMode="numeric" autoComplete="off" value={form.documento ?? ""} onChange={(e) => setForm({ ...form, documento: mascaraDocumento(e.target.value) })} placeholder="000.000.000-00" maxLength={18} aria-describedby="cli-doc-ajuda" />
+              <p id="cli-doc-ajuda" className={`mt-1 text-xs ${SUAVE.textoFraco}`}>
+                Útil para quem compra fiado. O sistema confere se o número existe.
+              </p>
             </div>
             {ehSalao && (
               <div>
@@ -341,6 +381,25 @@ export default function ClientesPage() {
             <button type="submit" disabled={salvando || form.nome.trim().length < 2} className={SUAVE.botaoPrimario}>
               {salvando ? "Salvando…" : formAberto === "novo" && temAgenda ? "Salvar e agendar" : "Salvar cliente"}
             </button>
+            {formAberto !== "novo" &&
+              (confirmarExcluir ? (
+                <div className={`grid gap-2 rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
+                  <p className="font-semibold">Excluir {formAberto.nome}?</p>
+                  <p>Ela sai da sua lista. As vendas e os horários dela continuam no histórico.</p>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => setConfirmarExcluir(false)} disabled={salvando} className={`${SUAVE.botaoSecundario} !py-2`}>
+                      Voltar
+                    </button>
+                    <button type="button" onClick={excluir} disabled={salvando} className="min-h-11 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">
+                      {salvando ? "Excluindo…" : "Sim, excluir"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirmarExcluir(true)} className="min-h-11 rounded-2xl text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-400/10">
+                  Excluir cliente
+                </button>
+              ))}
           </form>
         </Folha>
       )}

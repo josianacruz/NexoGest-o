@@ -15,6 +15,9 @@ public record AtualizarServicoRequest(string Nome, int DuracaoMinutos, decimal P
 [Authorize]
 public class ServicosController : TenantControllerBase
 {
+    // Um atendimento não passa de 12 h. Sem limite, um número digitado errado (ex.: 6000) travava a agenda do dia todo.
+    public const int DuracaoMaximaMinutos = 720;
+
     public ServicosController(AppDbContext context) : base(context) { }
 
     [HttpPost]
@@ -29,15 +32,22 @@ public class ServicosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+
+        if (request.DuracaoMinutos > DuracaoMaximaMinutos)
+            return BadRequest(new { mensagem = "A duração pode ser de até 12 horas (720 minutos)." });
         if (request.Preco < 0)
             return BadRequest(new { mensagem = "O preço não pode ser negativo." });
         if (request.Nome.Trim().Length > 100)
             return BadRequest(new { mensagem = "O nome do serviço pode ter até 100 letras." });
+        if (Campos.NomeDeItem(request.Nome, "o nome do serviço", 100) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if (Campos.Valor(request.Preco, "o preço") is { } erroPreco)
+            return BadRequest(new { mensagem = erroPreco });
 
         var servico = new Servico
         {
             EmpresaId = empresaAutorizada.Value,
-            Nome = request.Nome,
+            Nome = Campos.Limpar(request.Nome),
             DuracaoMinutos = request.DuracaoMinutos,
             Preco = request.Preco,
             PermiteAutoagendamento = request.PermiteAutoagendamento,
@@ -77,6 +87,9 @@ public class ServicosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+
+        if (request.DuracaoMinutos > DuracaoMaximaMinutos)
+            return BadRequest(new { mensagem = "A duração pode ser de até 12 horas (720 minutos)." });
         if (request.Preco < 0)
             return BadRequest(new { mensagem = "O preço não pode ser negativo." });
         if (request.Nome.Trim().Length > 100)
@@ -86,7 +99,12 @@ public class ServicosController : TenantControllerBase
         if (servico is null)
             return NotFound(new { mensagem = "Serviço não encontrado." });
 
-        servico.Nome = request.Nome;
+        if (Campos.Limpar(request.Nome) != Campos.Limpar(servico.Nome) && Campos.NomeDeItem(request.Nome, "o nome do serviço", 100) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if (Campos.Valor(request.Preco, "o preço") is { } erroPreco)
+            return BadRequest(new { mensagem = erroPreco });
+
+        servico.Nome = Campos.Limpar(request.Nome);
         servico.DuracaoMinutos = request.DuracaoMinutos;
         servico.Preco = request.Preco;
         servico.PermiteAutoagendamento = request.PermiteAutoagendamento;

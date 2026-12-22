@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Verificação diária do NexoGestão. Roda tudo numa cópia do sistema neste computador, com um banco vazio:
+# nunca grava nada na produção. Uso: tools/qa/diario.sh [pasta-dos-relatorios]
+# Gera AAAA-MM-DD.md na pasta (padrão /mnt/project-files/relatorios-qa) e sai com código 1 se algo reprovou.
+set -u
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+SAIDA=${1:-/mnt/project-files/relatorios-qa}
+mkdir -p "$SAIDA"
+DIA=$(TZ=America/Sao_Paulo date +%F)
+HORA=$(TZ=America/Sao_Paulo date +%H:%M)
+TMP=$(mktemp -d)
+LINHAS="$TMP/linhas.txt"   # cada verificação: situacao|gravidade|nome|detalhe
+: > "$LINHAS"
+registrar() { printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >> "$LINHAS"; }
+
+# 1. Banco descartável no Postgres local
+sudo service postgresql start >/dev/null 2>&1 || true
+for i in $(seq 1 15); do pg_isready -h 127.0.0.1 -q && break; sleep 1; done
+sudo -u postgres psql -qtc "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nexo') THEN CREATE ROLE nexo LOGIN PASSWORD 'nexo' CREATEDB; END IF; END\$\$;" >/dev/null
+sudo -u postgres psql -qc "DROP DATABASE IF EXISTS nexo_diario" >/dev/null
+sudo -u postgres psql -qc "CREATE DATABASE nexo_diario OWNER nexo" >/dev/null
+
+# 2. Testes automáticos do servidor e do site
+if (cd "$REPO" && dotnet test tests/NexoGestao.Tests > "$TMP/dotnet-test.txt" 2>&1); then
+  registrar APROVADO alta "Testes automáticos do servidor" "$(grep -oE 'Passed: +[0-9]+' "$TMP/dotnet-test.txt" | tail -1)"
+else
+  registrar REPROVADO alta "Testes automáticos do servidor" "$(grep -E 'Failed |error' "$TMP/dotnet-test.txt" | head -5 | tr '\n' ' ')"
+fi
+WEB="$REPO/src/nexogestao-web"
+[ -d "$WEB/node_modules" ] || (cd "$WEB" && npm ci --no-audit --no-fund > "$TMP/npm-ci.txt" 2>&1)
+if (cd "$WEB" && npm test > "$TMP/npm-test.txt" 2>&1); then
+  registrar APROVADO media "Testes automáticos do site" "$(grep -E '^# pass' "$TMP/npm-test.txt")"
+else
+  registrar REPROVADO media "Testes automáticos do site" "$(grep -E '^not ok' "$TMP/npm-test.txt" | head -5 | tr '\n' ' ')"
+fi
+
+# 3. API local + testes de ponta a ponta
+export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5104
+export ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=nexo_diario;Username=nexo;Password=nexo"
+export Jwt__Key="chave-local-so-para-o-teste-diario-1234567890abcdef" Jwt__Issuer=NexoGestao Jwt__Audience=NexoGestao Jwt__ExpiresInMinutes=60
+export Cors__AllowedOrigins="http://localhost:3000" Admin__Emails="admin@qa.dev"
+(cd "$REPO/src/NexoGestao.Api" && setsid dotnet run --no-launch-profile > "$TMP/api.txt" 2>&1 &)
+for i in $(seq 1 90); do curl -s -o /dev/null http://127.0.0.1:5104/health && break; sleep 2; done
+if ! curl -s -o /dev/null http://127.0.0.1:5104/health; then
+  registrar REPROVADO critica "Servidor local ligou" "$(tail -5 "$TMP/api.txt" | tr '\n' ' ')"
+else
+  inicio=$(date +%s%N); curl -s -o /dev/null http://127.0.0.1:5104/health; ms=$(( ($(date +%s%N) - inicio) / 1000000 ))
+  registrar APROVADO baixa "Servidor local ligou" "health em ${ms} ms"
+  # script|gravidade|o que testa
+  while IFS='|' read -r script grav nome; do
+    [ -f "$REPO/tools/qa/$script" ] || continue
+    if timeout 300 node "$REPO/tools/qa/$script" > "$TMP/$script.txt" 2>&1 && ! grep -q '^FALHA' "$TMP/$script.txt"; then
+      registrar APROVADO "$grav" "$nome" "$(grep -c '^OK' "$TMP/$script.txt") verificações OK"
+    else
+      registrar REPROVADO "$grav" "$nome" "$( (grep '^FALHA' "$TMP/$script.txt" || tail -3 "$TMP/$script.txt") | head -5 | cut -c1-200 | tr '\n' ' ')"
+    fi
+  done <<'LISTA'
+isolamento-rotas.mjs|critica|Uma loja não vê nem mexe nos dados de outra (todas as rotas)
+isolamento-ids.mjs|critica|Trocar ids na mão não alcança outra loja
+login-e-trava.mjs|critica|Login, sessão, sair e trava por senha errada
+salao-e-isolamento.mjs|critica|Salão e isolamento (roteiro antigo)
+fiado-pagamento-duplo.mjs|alta|Receber fiado com dois toques não duplica o dinheiro
+salao-agenda-e-cobranca.mjs|alta|Salão: link de agendar, horário disputado, cobrança
+lanchonete-comandas.mjs|alta|Lanchonete: comandas, estoque e duas mesas ao mesmo tempo
+comandas-e-cancelar.mjs|alta|Comandas e cancelar venda (roteiro antigo)
+loja-e-vendas.mjs|alta|Loja e vendas (roteiro antigo)
+cadastro-e-login.mjs|alta|Cadastro e login (roteiro antigo)
+campos.mjs|media|Campos: nomes, telefone, e-mail, números
+cpf.mjs|media|CPF e CNPJ dos clientes
+teste-gratis.mjs|alta|Teste grátis: 15 dias, loja parada sem perder dados, prorrogar e liberar
+online.mjs|baixa|Online agora em Novos clientes
+LISTA
+fi
+pkill -f "NexoGestao.Api" >/dev/null 2>&1 || true
+
+# 4. Pacotes com falha de segurança conhecida
+(cd "$WEB" && npm audit --omit=dev --json > "$TMP/audit.json" 2>/dev/null)
+read -r crit alta < <(node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const v=a.metadata?.vulnerabilities??{};console.log((v.critical??0)+" "+(v.high??0))' "$TMP/audit.json" 2>/dev/null || echo "? ?")
+if [ "$crit" = "0" ] && [ "$alta" = "0" ]; then registrar APROVADO alta "Pacotes do site (npm audit)" "nenhuma falha alta ou crítica"
+else registrar REPROVADO alta "Pacotes do site (npm audit)" "críticas: $crit, altas: $alta. Rodar npm audit no src/nexogestao-web"; fi
+(cd "$REPO" && dotnet list src/NexoGestao.Api package --vulnerable --include-transitive > "$TMP/vuln.txt" 2>&1)
+if grep -qiE "has the following vulnerable packages" "$TMP/vuln.txt"; then
+  registrar REPROVADO alta "Pacotes do servidor (dotnet)" "$(grep -E '^\s+>' "$TMP/vuln.txt" | head -5 | tr -s ' ' | tr '\n' ';')"
+else registrar APROVADO alta "Pacotes do servidor (dotnet)" "nenhum pacote com falha conhecida"; fi
+
+# 5. Relatório
+aprov=$(grep -c '^APROVADO' "$LINHAS"); reprov=$(grep -c '^REPROVADO' "$LINHAS")
+REL="$SAIDA/$DIA.md"
+{
+  echo "# Verificação do NexoGestão, $DIA às $HORA (Brasília)"
+  echo
+  echo "Código testado: $(cd "$REPO" && git log -1 --format='%h %s' 2>/dev/null). Tudo rodou numa cópia local com banco vazio; nada foi gravado na produção."
+  echo
+  echo "**Aprovados:** $aprov · **Reprovados:** $reprov"
+  echo
+  if [ "$reprov" -gt 0 ]; then
+    echo "## Reprovados"
+    echo
+    echo "| Gravidade | Verificação | Erro | Ação recomendada |"
+    echo "| --- | --- | --- | --- |"
+    grep '^REPROVADO' "$LINHAS" | sort -t'|' -k2,2 | while IFS='|' read -r _ g n d; do
+      case $g in critica) acao="Corrigir antes de qualquer outra coisa e avisar a dona";; alta) acao="Corrigir hoje";; media) acao="Corrigir nesta semana";; *) acao="Anotar e corrigir quando der";; esac
+      echo "| $g | $n | ${d//|//} | $acao |"
+    done
+    echo
+  fi
+  echo "## Aprovados"
+  echo
+  grep '^APROVADO' "$LINHAS" | while IFS='|' read -r _ g n d; do echo "- $n ($d)"; done
+  echo
+  echo "## Produção (preenchido pela rotina, só leitura)"
+  echo
+  echo "- Site na Vercel: _a rotina preenche_"
+  echo "- Erros recentes do site: _a rotina preenche_"
+  echo "- Banco em produção com a última atualização aplicada: _a rotina preenche_"
+} > "$REL"
+echo "Relatório: $REL ($aprov aprovados, $reprov reprovados)"
+rm -rf "$TMP"
+[ "$reprov" -eq 0 ]

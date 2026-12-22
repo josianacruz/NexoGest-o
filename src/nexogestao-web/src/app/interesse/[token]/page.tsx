@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { inputStyle, labelStyle, botaoPrimario, cardStyle } from "../../_components/ui";
 import { API_URL } from "../../../lib/api";
+import { familiaCorpo, familiaTitulo, fonteCorpo, fonteTitulo } from "../../../lib/chic";
 import { separarNomeEslogan } from "../../../lib/modulos";
+import { mensagemDeInteresse, opcoesDeCompra, paletaDoStory, precoBr } from "../../../lib/storyProduto";
+import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
+import { useCoresDaFoto } from "../../_suave/useCoresDaFoto";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../../lib/campos";
 
 interface ProdutoInfo {
   disponivel: boolean;
@@ -13,6 +17,10 @@ interface ProdutoInfo {
   produtoNome: string;
   preco: number;
   fotoUrl?: string | null;
+  faixasPreco?: { quantidade: number; preco: number }[] | null;
+  itensDoCombo?: string | null;
+  frase?: string | null; // frase curta da dona, embaixo do nome
+  whatsApp?: string | null;
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -20,6 +28,9 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
+// Página que abre quando a cliente toca no link do Story: mesmo visual da arte (cores da foto, letra de destaque),
+// preço em reais, preço por quantidade, e o botão que abre o WhatsApp da loja com a mensagem pronta.
+// Quem preferir pode deixar o nome e o celular para a loja chamar (cai na tela Interesses).
 export default function InteressePage() {
   const params = useParams();
   const token = params.token as string;
@@ -33,6 +44,7 @@ export default function InteressePage() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [quantidade, setQuantidade] = useState(1); // opção escolhida: 1 unidade ou uma oferta ("2 por R$ 25")
 
   useEffect(() => {
     if (!token) return;
@@ -44,8 +56,12 @@ export default function InteressePage() {
         }
         setInfo(await res.json());
       })
+      .catch(() => setErro("Não consegui abrir agora. Tente de novo em instantes."))
       .finally(() => setCarregando(false));
   }, [token]);
+
+  const cores = useCoresDaFoto(info?.fotoUrl ?? null);
+  const p = useMemo(() => paletaDoStory(cores), [cores]);
 
   async function enviarInteresse(e: React.FormEvent) {
     e.preventDefault();
@@ -56,7 +72,7 @@ export default function InteressePage() {
       const res = await fetch(`${API_URL}/api/publico/interesses/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nomeCliente: nome, celular }),
+        body: JSON.stringify({ nomeCliente: nome, celular, quantidade }),
       });
 
       if (res.status === 409) {
@@ -70,89 +86,166 @@ export default function InteressePage() {
       }
 
       setEnviado(true);
+    } catch {
+      setErro("Não consegui enviar agora. Tente de novo.");
     } finally {
       setEnviando(false);
     }
   }
 
-  if (carregando) {
-    return <main className="max-w-sm mx-auto px-4 py-10 text-sm text-black/60 dark:text-white/60">Carregando...</main>;
-  }
+  const fundo = `radial-gradient(90% 45% at 50% 22%, ${p.destaque}40 0%, transparent 70%), linear-gradient(170deg, ${p.fundo} 0%, ${p.fundoEscuro} 100%)`;
+  const casca = (conteudo: React.ReactNode) => (
+    <main
+      className={`${fonteTitulo.variable} ${fonteCorpo.variable} min-h-dvh w-full`}
+      style={{ background: fundo, color: p.texto, fontFamily: familiaCorpo, colorScheme: "dark" }}
+    >
+      <div className="mx-auto flex w-full max-w-md flex-col items-center px-5 pb-10 pt-8 text-center">{conteudo}</div>
+    </main>
+  );
 
-  if (!info) {
-    return (
-      <main className="max-w-sm mx-auto px-4 py-10">
-        <p className="text-sm text-red-600">Link inválido.</p>
-      </main>
-    );
-  }
+  if (carregando) return casca(<p style={{ color: p.textoSuave }}>Carregando…</p>);
+  if (!info) return casca(<p style={{ color: p.textoSuave }}>{erro ?? "Link inválido."}</p>);
 
-  return (
-    <main className="max-w-sm mx-auto px-4 py-5">
-      <div className={`${cardStyle} overflow-hidden`}>
+  const loja = separarNomeEslogan(info.empresaNome ?? "").nome;
+  const opcoes = opcoesDeCompra(info.preco, info.faixasPreco);
+  const escolhida = opcoes.find((o) => o.quantidade === quantidade) ?? opcoes[0];
+  const linkZap = info.disponivel ? criarLinkWhatsAppComTexto(info.whatsApp, mensagemDeInteresse(info.produtoNome, escolhida)) : null;
+  const botaoForte = { background: p.destaque, color: p.textoNoDestaque, boxShadow: `0 10px 28px ${p.destaque}55` };
+  const campo = "w-full rounded-2xl border border-white/25 bg-white/10 px-4 py-3 text-base text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none";
+
+  return casca(
+    <>
+      {loja && (
+        <span className="text-xs font-semibold uppercase" style={{ letterSpacing: "0.2em", color: p.textoSuave }}>
+          {loja}
+        </span>
+      )}
+      <span
+        className="mt-3 rounded-full px-4 py-1.5 text-[11px] font-semibold uppercase"
+        style={{ letterSpacing: "0.2em", color: info.disponivel ? p.destaque : p.textoSuave, border: `1px solid ${info.disponivel ? p.destaque : p.textoSuave}` }}
+      >
+        {info.disponivel ? "Disponível agora" : "Esgotado"}
+      </span>
+
+      <div
+        className="mt-5 aspect-square w-full max-w-[340px] overflow-hidden"
+        style={{ borderRadius: 32, border: "3px solid rgba(255,255,255,0.85)", boxShadow: `0 18px 50px ${p.destaque}55, 0 6px 18px rgba(0,0,0,0.35)`, background: `linear-gradient(160deg, ${p.destaque}66, ${p.fundo})` }}
+      >
         {info.fotoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={info.fotoUrl} alt={info.produtoNome} className="w-full aspect-square object-cover" />
+          <img src={info.fotoUrl} alt={info.produtoNome} className="h-full w-full object-cover" />
         ) : (
-          <div className="w-full h-36 bg-black/5 dark:bg-white/5 flex items-center justify-center text-4xl">
-            💎
-          </div>
+          <span className="flex h-full w-full items-center justify-center text-7xl">💎</span>
         )}
-
-        <div className="p-4 flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-black/60 dark:text-white/60">
-            {separarNomeEslogan(info.empresaNome).nome}
-            {separarNomeEslogan(info.empresaNome).slogan && ` · ${separarNomeEslogan(info.empresaNome).slogan}`}
-          </span>
-          <h1 className="text-lg font-semibold leading-tight">{info.produtoNome}</h1>
-          <span className="text-3xl font-bold text-indigo-600 dark:text-indigo-400">
-            R$ {info.preco.toFixed(2)}
-          </span>
-
-          {!info.disponivel ? (
-            <p className="text-sm text-red-600 mt-1">{info.mensagem ?? "Essa peça não está mais disponível."}</p>
-          ) : enviado ? (
-            <div className="mt-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-sm p-3">
-              Interesse registrado! A loja pode demorar um pouco para responder — fique de olho no WhatsApp. 💎
-            </div>
-          ) : !mostrarForm ? (
-            <button onClick={() => setMostrarForm(true)} className={`${botaoPrimario} mt-1 h-12 text-base`}>
-              Tenho interesse 💎
-            </button>
-          ) : (
-            <form onSubmit={enviarInteresse} className="flex flex-col gap-3 mt-2">
-              <div className="flex flex-col gap-1">
-                <label className={labelStyle}>Seu nome</label>
-                <input value={nome} onChange={(e) => setNome(e.target.value)} required autoFocus className={inputStyle} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className={labelStyle}>WhatsApp (com DDD)</label>
-                <input
-                  value={celular}
-                  onChange={(e) => setCelular(e.target.value)}
-                  placeholder="(11) 91234-5678"
-                  required
-                  className={inputStyle}
-                />
-              </div>
-              <label className="flex items-start gap-2 text-xs text-black/60 dark:text-white/60">
-                <input
-                  type="checkbox"
-                  checked={consentimento}
-                  onChange={(e) => setConsentimento(e.target.checked)}
-                  className="mt-0.5 accent-indigo-600"
-                  required
-                />
-                Concordo em ser contatado(a) pela loja no WhatsApp sobre esse item.
-              </label>
-              {erro && <p className="text-sm text-red-600">{erro}</p>}
-              <button type="submit" disabled={enviando || !consentimento} className={`${botaoPrimario} h-12 text-base`}>
-                {enviando ? "Enviando..." : "Confirmar interesse"}
-              </button>
-            </form>
-          )}
-        </div>
       </div>
-    </main>
+
+      <h1 className="mt-6 break-words text-4xl font-semibold leading-tight" style={{ fontFamily: familiaTitulo }}>
+        {info.produtoNome}
+      </h1>
+      {info.frase && (
+        <p className="mt-2 max-w-[320px] text-base italic leading-snug" style={{ color: p.textoSuave }}>
+          {info.frase}
+        </p>
+      )}
+      {info.itensDoCombo && (
+        <p className="mt-2 text-sm" style={{ color: p.textoSuave }}>
+          🎁 {info.itensDoCombo}
+        </p>
+      )}
+
+      {opcoes.length > 1 ? (
+        <div className="mt-5 flex w-full flex-col items-center gap-2" role="radiogroup" aria-label="Escolha a opção">
+          <span className="text-sm font-semibold" style={{ color: p.textoSuave }}>
+            Escolha a sua opção
+          </span>
+          {opcoes.map((f) => {
+            const ativa = f.quantidade === escolhida.quantidade;
+            return (
+              <button
+                key={f.quantidade}
+                type="button"
+                role="radio"
+                aria-checked={ativa}
+                onClick={() => setQuantidade(f.quantidade)}
+                className="flex w-full max-w-[300px] items-center justify-between gap-3 rounded-2xl px-5 py-3 text-left text-lg font-bold transition"
+                style={ativa ? { ...botaoForte, border: `2px solid ${p.destaque}` } : { border: "2px solid rgba(255,255,255,0.35)", color: p.texto, background: "rgba(255,255,255,0.08)" }}
+              >
+                <span>
+                  {f.quantidade} por {precoBr(f.preco)}
+                </span>
+                <span aria-hidden="true">{ativa ? "●" : "○"}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <span className="mt-4 rounded-full px-6 py-3 text-3xl font-bold" style={botaoForte}>
+          {precoBr(info.preco)}
+        </span>
+      )}
+
+      <div className="mt-8 flex w-full flex-col gap-3">
+        {!info.disponivel ? (
+          <p className="rounded-2xl bg-white/10 p-4 text-sm">{info.mensagem ?? "Essa peça não está mais disponível."}</p>
+        ) : enviado ? (
+          <p role="status" className="rounded-2xl bg-white/10 p-4 text-sm">
+            Interesse registrado! A loja vai te chamar no WhatsApp. 💎
+          </p>
+        ) : (
+          <>
+            {linkZap && !mostrarForm && (
+              <a href={linkZap} target="_blank" rel="noopener noreferrer" className="flex min-h-14 items-center justify-center rounded-2xl px-5 text-lg font-bold" style={botaoForte}>
+                💬 Quero o meu pelo WhatsApp
+              </a>
+            )}
+            {!mostrarForm ? (
+              <button
+                type="button"
+                onClick={() => setMostrarForm(true)}
+                className={linkZap ? "min-h-12 rounded-2xl px-5 text-sm font-semibold underline" : "flex min-h-14 items-center justify-center rounded-2xl px-5 text-lg font-bold"}
+                style={linkZap ? { color: p.textoSuave } : botaoForte}
+              >
+                {linkZap ? "Prefiro que a loja me chame" : "Tenho interesse 💎"}
+              </button>
+            ) : (
+              <form onSubmit={enviarInteresse} className="flex flex-col gap-3 rounded-3xl bg-white/10 p-5 text-left">
+                {/* Voltar: a cliente desiste do formulário e volta a ver o botão do WhatsApp (e pode trocar a opção) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarForm(false);
+                    setErro(null);
+                  }}
+                  className="-ml-1 flex min-h-11 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-semibold"
+                  style={{ color: p.textoSuave }}
+                >
+                  ← Voltar
+                </button>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="int-nome" className="text-xs font-semibold" style={{ color: p.textoSuave }}>
+                    Seu nome
+                  </label>
+                  <input id="int-nome" value={nome} onChange={(e) => setNome(filtrarNomeDePessoa(e.target.value))} maxLength={80} autoComplete="name" required autoFocus className={campo} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="int-cel" className="text-xs font-semibold" style={{ color: p.textoSuave }}>
+                    WhatsApp (com DDD)
+                  </label>
+                  <input id="int-cel" type="tel" inputMode="tel" autoComplete="tel" value={celular} onChange={(e) => setCelular(mascaraTelefone(e.target.value))} placeholder="(11) 91234-5678" required className={campo} />
+                </div>
+                <label className="flex items-start gap-2 text-xs" style={{ color: p.textoSuave }}>
+                  <input type="checkbox" checked={consentimento} onChange={(e) => setConsentimento(e.target.checked)} className="mt-0.5 h-4 w-4" required />
+                  Concordo em ser contatado(a) pela loja no WhatsApp sobre esse item.
+                </label>
+                {erro && <p className="text-sm text-rose-200">{erro}</p>}
+                <button type="submit" disabled={enviando || !consentimento} className="min-h-12 rounded-2xl px-5 text-base font-bold disabled:opacity-60" style={botaoForte}>
+                  {enviando ? "Enviando…" : "Confirmar interesse"}
+                </button>
+              </form>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }

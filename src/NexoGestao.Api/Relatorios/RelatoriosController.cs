@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -45,11 +45,15 @@ public class RelatoriosController : TenantControllerBase
         var (dataInicio, dataFim) = ResolverPeriodo(periodo, inicio, fim);
 
         var totalVendido = await Context.Vendas
-            .Where(v => v.Data >= dataInicio && v.Data <= dataFim)
+            .Where(v => !v.Cancelada && v.Data >= dataInicio && v.Data <= dataFim)
             .SumAsync(v => (decimal?)v.Total) ?? 0;
 
         var quantidadeVendas = await Context.Vendas
-            .CountAsync(v => v.Data >= dataInicio && v.Data <= dataFim);
+            .CountAsync(v => !v.Cancelada && v.Data >= dataInicio && v.Data <= dataFim);
+
+        var totalDescontos = await Context.Vendas
+            .Where(v => !v.Cancelada && v.Data >= dataInicio && v.Data <= dataFim)
+            .SumAsync(v => (decimal?)v.Desconto) ?? 0;
 
         var totalRecebido = await Context.Pagamentos
             .Where(p => p.Data >= dataInicio && p.Data <= dataFim)
@@ -63,7 +67,7 @@ public class RelatoriosController : TenantControllerBase
 
         var temMovimentacao = quantidadeVendas > 0 || totalRecebido > 0 || faltaReceber > 0;
 
-        return Ok(new { totalVendido, quantidadeVendas, totalRecebido, faltaReceber, temMovimentacao });
+        return Ok(new { totalVendido, quantidadeVendas, totalRecebido, faltaReceber, temMovimentacao, totalDescontos });
     }
 
     [HttpGet("formas-pagamento")]
@@ -135,7 +139,7 @@ public class RelatoriosController : TenantControllerBase
         var (dataInicio, dataFim) = ResolverPeriodo(periodo, inicio, fim);
 
         var vendas = await Context.Vendas
-            .Where(v => v.Data >= dataInicio && v.Data <= dataFim)
+            .Where(v => !v.Cancelada && v.Data >= dataInicio && v.Data <= dataFim)
             .Select(v => new { v.Id, v.Total, v.Data, v.SaldoDevedor })
             .ToListAsync();
 
@@ -146,7 +150,7 @@ public class RelatoriosController : TenantControllerBase
         var vendasPagas = quantidade - vendasPendentes;
 
         var produtosMaisVendidos = await Context.Vendas
-            .Where(v => v.Data >= dataInicio && v.Data <= dataFim)
+            .Where(v => !v.Cancelada && v.Data >= dataInicio && v.Data <= dataFim)
             .SelectMany(v => v.Itens)
             .GroupBy(i => new { i.ProdutoId, i.Produto.Nome })
             .Select(g => new
@@ -161,7 +165,7 @@ public class RelatoriosController : TenantControllerBase
 
         // Salão: serviços que entraram pelo "Fechar conta".
         var servicosMaisFeitos = await Context.Vendas
-            .Where(v => v.Data >= dataInicio && v.Data <= dataFim && v.ServicoNome != null)
+            .Where(v => !v.Cancelada && v.Data >= dataInicio && v.Data <= dataFim && v.ServicoNome != null)
             .GroupBy(v => v.ServicoNome!)
             .Select(g => new { servicoNome = g.Key, quantidade = g.Count(), totalVendido = g.Sum(v => v.ValorServico ?? 0) })
             .OrderByDescending(g => g.quantidade)

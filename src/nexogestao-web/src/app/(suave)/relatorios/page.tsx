@@ -18,6 +18,7 @@ interface Resumo {
   totalRecebido: number;
   faltaReceber: number;
   temMovimentacao: boolean;
+  totalDescontos?: number;
 }
 
 interface FormaPagamentoResumo {
@@ -188,7 +189,7 @@ export default function RelatoriosPage() {
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
         <PageHeader titulo="📊 Relatórios" />
 
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div data-ajuda="rel-periodo" className="flex flex-wrap gap-2 mb-6">
           {([
             { valor: "hoje", label: "Hoje" },
             { valor: "semana", label: "Esta semana" },
@@ -226,11 +227,12 @@ export default function RelatoriosPage() {
           <>
             {/* Resumo — as três perguntas principais */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-              <div className={`${cardStyle} p-5`}>
+              <div data-ajuda="rel-total" className={`${cardStyle} p-5`}>
                 <div className={labelStyle}>💰 Total vendido</div>
                 <div className="text-2xl font-bold mt-1">{formatarMoeda(resumo?.totalVendido ?? 0)}</div>
                 <div className="text-xs text-black/60 dark:text-white/55 mt-1">
                   {resumo?.quantidadeVendas ?? 0} venda{resumo?.quantidadeVendas === 1 ? "" : "s"}
+                  {(resumo?.totalDescontos ?? 0) > 0 && ` · ${formatarMoeda(resumo?.totalDescontos ?? 0)} de desconto dado`}
                 </div>
               </div>
               <div className={`${cardStyle} p-5`}>

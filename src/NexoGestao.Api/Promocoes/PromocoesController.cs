@@ -65,7 +65,7 @@ public class PromocoesController : TenantControllerBase
         if (preco <= 0)
             return BadRequest(new { mensagem = "Informe o preço promocional." });
         if (preco >= servico.Preco)
-            return BadRequest(new { mensagem = $"O preço promocional precisa ser menor que o preço normal ({servico.Preco:0.00})." });
+            return BadRequest(new { mensagem = $"O preço promocional precisa ser menor que o preço normal (R$ {Campos.Reais(servico.Preco)})." });
         if (request.Dias < 1 || request.Dias > 30)
             return BadRequest(new { mensagem = "A promoção pode durar de 1 a 30 dias." });
 

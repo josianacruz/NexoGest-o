@@ -33,6 +33,7 @@ interface Interesse {
   produtoId: number;
   produtoNome: string;
   produtoPreco: number;
+  quantidade?: number; // opção que a cliente escolheu no link ("2 por R$ 25")
   produtoFotoUrl?: string | null;
   status: StatusInteresse;
   vendaId?: number | null;
@@ -124,7 +125,7 @@ export default function InteressesPage() {
   }, [filtro]);
 
   function chamarNoWhatsApp(i: Interesse) {
-    const abriu = abrirWhatsApp(i.clienteTelefone, mensagemInteresseProduto(i.clienteNome, i.produtoNome, i.produtoPreco));
+    const abriu = abrirWhatsApp(i.clienteTelefone, mensagemInteresseProduto(i.clienteNome, (i.quantidade ?? 1) > 1 ? `${i.quantidade} ${i.produtoNome}` : i.produtoNome, i.produtoPreco));
     if (!abriu) setErro("Esse cliente não tem telefone cadastrado.");
   }
 
@@ -256,14 +257,14 @@ export default function InteressesPage() {
                     <span>
                       <span className="font-semibold">{i.clienteNome}</span>
                       <span className="text-black/60 dark:text-white/60"> quer </span>
-                      <span className="font-semibold">{i.produtoNome}</span>
+                      <span className="font-semibold">{(i.quantidade ?? 1) > 1 ? `${i.quantidade} × ${i.produtoNome}` : i.produtoNome}</span>
                     </span>
                     <span className={`shrink-0 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${STATUS_ESTILO[i.status]}`}>
                       {STATUS_LABEL[i.status]}
                     </span>
                   </div>
                   <div className="text-sm text-black/60 dark:text-white/60">
-                    R$ {i.produtoPreco.toFixed(2)} · {formatarData(i.dataCriacao)}
+                    {i.produtoPreco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} · {formatarData(i.dataCriacao)}
                   </div>
                 </div>
               </div>
@@ -277,7 +278,7 @@ export default function InteressesPage() {
                     💬 Chamar no WhatsApp
                   </button>
                   <div className="flex items-center justify-center gap-3 text-xs">
-                    <button onClick={() => reservar(i)} disabled={salvando} className="text-black/60 dark:text-white/60 hover:underline">
+                    <button data-ajuda="interesse-reservar" onClick={() => reservar(i)} disabled={salvando} className="text-black/60 dark:text-white/60 hover:underline">
                       Reservar
                     </button>
                     <span aria-hidden="true" className="text-slate-500 dark:text-slate-400">·</span>

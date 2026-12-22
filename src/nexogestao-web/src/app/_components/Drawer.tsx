@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useRef } from "react";
+import { BotaoAjudaDaJanela } from "../_suave/AjudaDaTela";
 
 // Painel lateral no computador; no celular ocupa a tela toda (cabeçalho fixo com o ✕ sempre à mão).
 export default function Drawer({
@@ -38,14 +39,17 @@ export default function Drawer({
             <h3 className="truncate text-lg font-bold">{titulo}</h3>
             {subtitulo && <p className="truncate text-sm text-slate-600 dark:text-slate-300">{subtitulo}</p>}
           </div>
-          <button
-            type="button"
-            onClick={onFechar}
-            aria-label="Fechar"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-          >
-            ✕
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <BotaoAjudaDaJanela />
+            <button
+              type="button"
+              onClick={onFechar}
+              aria-label="Fechar"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              ✕
+            </button>
+          </div>
         </div>
         <div className="flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">{children}</div>
       </div>

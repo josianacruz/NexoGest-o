@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 
@@ -23,6 +23,10 @@ public static class BuscaCliente
     public static async Task<Cliente?> PorCelularAsync(AppDbContext context, string telefoneNormalizado)
     {
         var id = await IdPorCelularAsync(context, telefoneNormalizado);
-        return id is null ? null : await context.Clientes.FirstAsync(c => c.Id == id);
+        if (id is null) return null;
+        var cliente = await context.Clientes.FirstAsync(c => c.Id == id);
+        // Cliente que a loja tinha excluído e voltou pelo link: reaparece na lista (o chamador salva junto).
+        cliente.Ativo = true;
+        return cliente;
     }
 }

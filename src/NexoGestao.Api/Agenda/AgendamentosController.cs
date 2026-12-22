@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Shared;
@@ -78,6 +79,14 @@ public class AgendamentosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+
+        if (request.DuracaoMinutos > NexoGestao.Api.Servicos.ServicosController.DuracaoMaximaMinutos)
+            return BadRequest(new { mensagem = "A duração pode ser de até 12 horas (720 minutos)." });
+
+        if (request.Valor < 0)
+            return BadRequest(new { mensagem = "O valor não pode ser negativo." });
+        if (Campos.Valor(request.Valor, "o valor") is { } erroValor)
+            return BadRequest(new { mensagem = erroValor });
 
         if (!HorarioTrabalho.HoraValida(request.Hora))
             return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });
@@ -286,6 +295,10 @@ public class AgendamentosController : TenantControllerBase
         if (agendamento is null)
             return NotFound(new { mensagem = "Agendamento não encontrado." });
 
+        // Concluído, cancelado ou falta já encerrou (e já foi para o caixa): um segundo clique não lança de novo.
+        if (agendamento.Status is StatusAgendamento.Concluido or StatusAgendamento.Cancelado or StatusAgendamento.Faltou)
+            return Conflict(new { mensagem = "Esse atendimento já foi encerrado." });
+
         object? avisoCobranca = null;
 
         if (status == StatusAgendamento.Cancelado)
@@ -299,18 +312,12 @@ public class AgendamentosController : TenantControllerBase
 
             if (foraDoPrazo && cobraForaDoPrazo && agendamento.Valor > 0)
             {
-                var cobranca = new CobrancaAgendamento
-                {
-                    EmpresaId = empresaId,
-                    AgendamentoId = agendamento.Id,
-                    ClienteId = agendamento.ClienteId,
-                    Valor = agendamento.Valor,
-                    Motivo = "Cancelamento fora do prazo",
-                };
-                Context.CobrancasAgendamento.Add(cobranca);
+                // Vai para Cobranças (conta a receber), onde a dona vê e dá baixa quando a cliente pagar.
+                CaixaDoAtendimento.Registrar(Context, empresaId, agendamento, valorRecebido: 0, formaPagamento: null,
+                    valorCobrado: agendamento.Valor, observacao: $"Cancelamento fora do prazo: {agendamento.ServicoNome}");
                 avisoCobranca = new
                 {
-                    mensagem = $"Cancelamento fora do prazo ({horasMinimas}h de antecedência exigidas) — cobrança de R$ {agendamento.Valor:F2} gerada.",
+                    mensagem = $"Cancelamento fora do prazo ({horasMinimas}h de antecedência exigidas) — cobrança de R$ {Campos.Reais(agendamento.Valor)} gerada.",
                     valor = agendamento.Valor,
                 };
             }
@@ -320,25 +327,23 @@ public class AgendamentosController : TenantControllerBase
             var valorRecebido = request.ValorRecebido ?? agendamento.Valor;
             if (valorRecebido < 0 || valorRecebido > agendamento.Valor)
                 return BadRequest(new { mensagem = "Valor recebido inválido." });
+            // Recebeu dinheiro no atendimento: é uma venda, então precisa do caixa aberto (igual ao Fechar conta).
+            if (valorRecebido > 0 && await CaixaUtil.BloqueiaVendaAsync(Context, empresaAutorizada.Value))
+                return CaixaUtil.RespostaCaixaFechado();
 
             agendamento.ValorRecebido = valorRecebido;
             agendamento.FormaPagamento = string.IsNullOrWhiteSpace(request.FormaPagamento) ? null : request.FormaPagamento;
 
+            // O que entrou vai para Relatórios; o que faltou vai para Cobranças.
+            CaixaDoAtendimento.Registrar(Context, empresaId, agendamento, valorRecebido, request.FormaPagamento,
+                valorCobrado: agendamento.Valor, observacao: $"Restante do atendimento: {agendamento.ServicoNome}");
+
             var saldo = agendamento.Valor - valorRecebido;
             if (saldo > 0)
             {
-                var cobranca = new CobrancaAgendamento
-                {
-                    EmpresaId = empresaId,
-                    AgendamentoId = agendamento.Id,
-                    ClienteId = agendamento.ClienteId,
-                    Valor = saldo,
-                    Motivo = "Saldo do atendimento",
-                };
-                Context.CobrancasAgendamento.Add(cobranca);
                 avisoCobranca = new
                 {
-                    mensagem = $"Ficou faltando R$ {saldo:F2} — cobrança gerada.",
+                    mensagem = $"Ficou faltando R$ {Campos.Reais(saldo)} — cobrança gerada.",
                     valor = saldo,
                 };
             }
@@ -385,11 +390,63 @@ public class AgendamentosController : TenantControllerBase
         var cobranca = await Context.CobrancasAgendamento.FirstOrDefaultAsync(c => c.Id == cobrancaId);
         if (cobranca is null)
             return NotFound(new { mensagem = "Cobrança não encontrada." });
+        // Segundo toque em "Pago" não troca a data do primeiro pagamento.
+        if (cobranca.Status == StatusCobrancaAgendamento.Paga)
+            return Ok(new { cobranca.Id, Status = cobranca.Status.ToString() });
 
         cobranca.Status = StatusCobrancaAgendamento.Paga;
         cobranca.DataPagamento = DateTime.UtcNow;
         await Context.SaveChangesAsync();
 
         return Ok(new { cobranca.Id, Status = cobranca.Status.ToString() });
+    }
+}
+
+
+// Atendimento concluído (ou taxa de cancelamento) entra no caixa do mesmo jeito que uma venda:
+// Venda + Pagamento alimentam Relatórios; o saldo vira conta a receber, que aparece em Cobranças.
+public static class CaixaDoAtendimento
+{
+    public static void Registrar(AppDbContext context, int empresaId, Agendamento agendamento, decimal valorRecebido,
+        string? formaPagamento, decimal valorCobrado, string observacao)
+    {
+        if (valorCobrado <= 0)
+            return;
+        var forma = ContasDoSalao.Forma(formaPagamento);
+        var saldo = valorCobrado - valorRecebido;
+        var venda = new Venda
+        {
+            EmpresaId = empresaId,
+            ClienteId = agendamento.ClienteId,
+            Total = valorCobrado,
+            FormaPagamento = valorRecebido > 0 ? forma?.Rotulo ?? "Outros" : "Fiado",
+            ValorRecebido = valorRecebido,
+            SaldoDevedor = saldo > 0 ? saldo : null,
+            ServicoNome = agendamento.ServicoNome,
+            ValorServico = valorCobrado,
+        };
+        context.Vendas.Add(venda);
+
+        if (valorRecebido > 0)
+            context.Pagamentos.Add(new Pagamento
+            {
+                EmpresaId = empresaId,
+                ClienteId = agendamento.ClienteId,
+                Venda = venda,
+                Valor = valorRecebido,
+                FormaPagamento = forma?.Recebida ?? FormaPagamentoRecebido.Outros,
+            });
+
+        if (saldo > 0)
+            context.ContasReceber.Add(new ContaReceber
+            {
+                EmpresaId = empresaId,
+                ClienteId = agendamento.ClienteId,
+                Venda = venda,
+                ValorOriginal = valorCobrado,
+                ValorPendente = saldo,
+                DataVencimento = DateTime.SpecifyKind(ContasDoSalao.AgoraBrasilia().Date.AddDays(7), DateTimeKind.Utc),
+                Observacao = observacao,
+            });
     }
 }

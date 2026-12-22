@@ -6,6 +6,8 @@ import { itensDoCardapio, type ItemDoCardapio } from "../../../lib/cardapioComid
 import { FORMAS_DE_PAGAR, ordenarContas, resumoDoDia, type ContaDoDia } from "../../../lib/contasDoSalao";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
+import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
+import { useCaixa } from "../../_suave/caixa/useCaixa";
 import { SUAVE, brl, horaDoAgendamento } from "../../_suave/tokens";
 
 // Contas de hoje do salão. Cada horário já tem a conta aberta; os pedidos do celular entram sozinhos.
@@ -21,6 +23,7 @@ export default function ContasPage() {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const temProdutos = !!empresa?.modulos.includes("Produtos");
+  const { liberado: caixaLiberado } = useCaixa();
 
   async function carregar() {
     try {
@@ -91,10 +94,12 @@ export default function ContasPage() {
             {contas === null ? "Carregando…" : `${resumo.abertas} ${resumo.abertas === 1 ? "aberta" : "abertas"} · recebido hoje ${brl(resumo.recebido)}`}
           </p>
         </div>
-        <button type="button" className={SUAVE.botaoPrimario} onClick={() => setNovaAberta(true)}>
+        <button data-ajuda="conta-nova" type="button" className={SUAVE.botaoPrimario} onClick={() => setNovaAberta(true)}>
           + Nova conta
         </button>
       </div>
+
+      <AvisoCaixaFechado mostrar={!caixaLiberado} oQue="fechar contas" />
 
       {erro && (
         <p className={`${SUAVE.selo} ${SUAVE.seloErro} mb-3`} role="alert">
@@ -157,7 +162,7 @@ export default function ContasPage() {
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" className={SUAVE.botaoSucesso} onClick={() => setFechando(c.id)}>
+                <button data-ajuda="conta-fechar" type="button" className={SUAVE.botaoSucesso} onClick={() => setFechando(c.id)}>
                   Fechar conta
                 </button>
                 {cardapio.length > 0 && (

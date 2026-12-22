@@ -108,6 +108,8 @@ public class StoriesController : TenantControllerBase
 [ApiController]
 [Route("api/publico/empresas/{empresaId:int}/stories")]
 [EnableRateLimiting("publico-leitura")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class StoriesPublicosController : ControllerBase
 {
     private readonly AppDbContext Context;

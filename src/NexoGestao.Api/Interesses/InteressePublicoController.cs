@@ -1,19 +1,22 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Interesses;
 
-public record CriarInteresseRequest(string NomeCliente, string Celular);
+public record CriarInteresseRequest(string NomeCliente, string Celular, int Quantidade = 1);
 
 // Consumo público (sem login) da Story: o produto nunca é identificado pelo
 // Id, só pelo token opaco gerado em ProdutosController.GerarLinkStory.
 [ApiController]
 [Route("api/publico/interesses/{token}")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class InteressePublicoController : ControllerBase
 {
     private readonly AppDbContext Context;
@@ -50,7 +53,19 @@ public class InteressePublicoController : ControllerBase
             return NotFound(new { mensagem = "Link inválido." });
 
         var empresa = await Context.Empresas.FirstOrDefaultAsync(e => e.Id == produto.EmpresaId);
-        var disponivel = produto.Ativo && produto.LinkStoryAtivo && produto.Estoque > 0 && await InteressesLigadoAsync(produto.EmpresaId);
+        var disponivel = produto.Ativo && produto.LinkStoryAtivo && await Combos.EstoqueParaVenderAsync(Context, produto) > 0 && await InteressesLigadoAsync(produto.EmpresaId);
+
+        // Combo: o que vem dentro ("Saquinho + 2 Jesus + Folha"), para a cliente saber o que está levando.
+        string? itensDoCombo = null;
+        if (produto.EhCombo && produto.MostrarItensCombo)
+        {
+            var itens = await Context.ItensCombo.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.ComboId == produto.Id && i.EmpresaId == produto.EmpresaId)
+                .OrderBy(i => i.Id)
+                .Select(i => new { i.Produto.Nome, i.Quantidade })
+                .ToListAsync();
+            itensDoCombo = itens.Count == 0 ? null : string.Join(" + ", itens.Select(i => i.Quantidade > 1 ? $"{i.Quantidade} {i.Nome}" : i.Nome));
+        }
 
         return Ok(new
         {
@@ -60,6 +75,11 @@ public class InteressePublicoController : ControllerBase
             produtoNome = produto.Nome,
             preco = produto.Preco,
             fotoUrl = produto.FotoUrl,
+            // Preço por quantidade ("2 por R$ 25") e o WhatsApp da loja, para o botão "Quero" abrir a conversa.
+            faixasPreco = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson),
+            itensDoCombo,
+            frase = produto.Frase,
+            whatsApp = disponivel ? empresa?.WhatsApp : null,
         });
     }
 
@@ -70,11 +90,21 @@ public class InteressePublicoController : ControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Link inválido." });
 
-        if (!produto.Ativo || !produto.LinkStoryAtivo || produto.Estoque <= 0 || !await InteressesLigadoAsync(produto.EmpresaId))
+        if (!produto.Ativo || !produto.LinkStoryAtivo || await Combos.EstoqueParaVenderAsync(Context, produto) <= 0 || !await InteressesLigadoAsync(produto.EmpresaId))
             return Conflict(new { mensagem = "Essa peça não está mais disponível." });
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (Campos.NomeDePessoa(request.NomeCliente, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
+
+        // A cliente escolhe na página "1 por R$ 15" ou uma das ofertas ("2 por R$ 25"). Outra quantidade não vale.
+        var faixas = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson);
+        var quantidade = request.Quantidade < 1 ? 1 : request.Quantidade;
+        if (quantidade != 1 && !faixas.Any(f => f.Quantidade == quantidade))
+            return BadRequest(new { mensagem = "Escolha uma das opções de preço." });
+        if (await Combos.EstoqueParaVenderAsync(Context, produto) < quantidade)
+            return Conflict(new { mensagem = $"No momento só tem {await Combos.EstoqueParaVenderAsync(Context, produto)} disponível. Escolha uma quantidade menor." });
 
         var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
         if (telefoneNormalizado is null)
@@ -109,7 +139,8 @@ public class InteressePublicoController : ControllerBase
             EmpresaId = produto.EmpresaId,
             ProdutoId = produto.Id,
             ProdutoNome = produto.Nome,
-            ProdutoPreco = produto.Preco,
+            ProdutoPreco = PrecoPorQuantidade.Total(produto.Preco, faixas, quantidade),
+            Quantidade = quantidade,
             ClienteId = cliente.Id,
             Status = StatusInteresse.Novo,
         };

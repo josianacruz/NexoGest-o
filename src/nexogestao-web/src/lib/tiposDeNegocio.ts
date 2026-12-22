@@ -1,17 +1,38 @@
-// Tipos de negócio que a pessoa escolhe no cadastro e no primeiro acesso. A lista de módulos de cada tipo mora no
-// servidor (PerfisDeAcesso): aqui só está o texto para mostrar. O menu lateral exibe o que a empresa tem ligado.
+// Tipos de negócio que a pessoa escolhe no cadastro, no primeiro acesso e em Configurações. A lista de módulos de cada
+// tipo mora no servidor (PerfisDeAcesso): aqui só está o texto para mostrar. O menu lateral exibe o que a empresa tem ligado.
+//
+// O cartão começa pelo que a pessoa FAZ ("Vendo produtos"), não pelo nome do ramo: quem revende produtos de beleza
+// escolhia "Beleza" e caía na agenda de salão. Por isso "Vendo produtos" vem primeiro e os exemplos citam revenda.
 export interface TipoDeNegocio {
   perfil: "Salao" | "Loja" | "Alimentacao" | "ServicosGerais"; // nome do perfil na API
   tipoNegocio: number; // valor do enum TipoNegocio do servidor (Comercio 0, Alimentacao 1, Beleza 2, Servicos 4)
-  nome: string;
+  nomeServidor: string; // como o servidor devolve o TipoNegocio (ex.: "Comercio")
+  acao: string; // a pergunta respondida no cartão: o que a pessoa faz
+  nome: string; // nome curto do ramo
   exemplos: string;
   icone: string;
   mostra: string;
 }
 
 export const TIPOS_DE_NEGOCIO: TipoDeNegocio[] = [
-  { perfil: "Salao", tipoNegocio: 2, nome: "Beleza", exemplos: "Salão, barbearia, estética", icone: "💇", mostra: "Agenda, clientes, serviços, cobranças, marketing e relatórios" },
-  { perfil: "Alimentacao", tipoNegocio: 1, nome: "Alimentação", exemplos: "Lanchonete, restaurante, marmitaria", icone: "🍔", mostra: "Vendas, comandas, produtos e cardápio, marketing e relatórios" },
-  { perfil: "Loja", tipoNegocio: 0, nome: "Varejo", exemplos: "Loja, revenda, quem vende qualquer produto", icone: "🛍️", mostra: "Vendas, produtos, interesses, clientes, cobranças, marketing e relatórios" },
-  { perfil: "ServicosGerais", tipoNegocio: 4, nome: "Serviços gerais", exemplos: "Autônomos e prestadores de serviços", icone: "🛠️", mostra: "Agenda, clientes, serviços, vendas, cobranças, marketing e relatórios" },
+  { perfil: "Loja", tipoNegocio: 0, nomeServidor: "Comercio", acao: "Vendo produtos", nome: "Loja e revenda", exemplos: "Loja, revenda, depósito de bebidas, roupas, semijoias, cosméticos", icone: "🛍️", mostra: "Vendas, produtos, estoque, caixa, clientes, cobranças, marketing e relatórios" },
+  { perfil: "Salao", tipoNegocio: 2, nomeServidor: "Beleza", acao: "Atendo com horário marcado", nome: "Salão e beleza", exemplos: "Salão, barbearia, manicure, estética, sobrancelha", icone: "💇", mostra: "Agenda, link para a cliente marcar, serviços, clientes, cobranças, marketing e relatórios" },
+  { perfil: "Alimentacao", tipoNegocio: 1, nomeServidor: "Alimentacao", acao: "Vendo comida e bebida", nome: "Lanchonete, bar e restaurante", exemplos: "Lanchonete, bar, restaurante, marmitaria, pizzaria", icone: "🍔", mostra: "Vendas, comandas, produtos e cardápio, caixa, marketing e relatórios" },
+  { perfil: "ServicosGerais", tipoNegocio: 4, nomeServidor: "Servicos", acao: "Presto serviços", nome: "Serviços gerais", exemplos: "Autônomos, técnicos, consertos, aulas, diaristas", icone: "🛠️", mostra: "Agenda, serviços, vendas, clientes, cobranças, marketing e relatórios" },
 ];
+
+export function tipoPorPerfil(perfil: string | null | undefined): TipoDeNegocio | undefined {
+  return TIPOS_DE_NEGOCIO.find((t) => t.perfil.toLowerCase() === (perfil ?? "").toLowerCase());
+}
+
+export function tipoPorNumero(valor: number | null | undefined): TipoDeNegocio | undefined {
+  return TIPOS_DE_NEGOCIO.find((t) => t.tipoNegocio === valor);
+}
+
+// O servidor manda o TipoNegocio pelo nome ("Comercio") ou pelo número; "Saude" usa as telas do salão.
+export function tipoDaEmpresa(tipo: string | number | null | undefined): TipoDeNegocio | undefined {
+  if (typeof tipo === "number") return tipo === 3 ? tipoPorPerfil("Salao") : tipoPorNumero(tipo);
+  if (!tipo) return undefined;
+  if (tipo.toLowerCase() === "saude") return tipoPorPerfil("Salao");
+  return TIPOS_DE_NEGOCIO.find((t) => t.nomeServidor.toLowerCase() === tipo.toLowerCase());
+}

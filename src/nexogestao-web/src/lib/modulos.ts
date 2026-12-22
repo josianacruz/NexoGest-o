@@ -68,14 +68,27 @@ export function moduloDaRota(caminho: string): string | null {
 // e a arte de cardápio é só do ramo de comida (nicho Alimentos).
 // acessoTotal = administradora máster (e-mail em Admin__Emails) fora do "Ver como a cliente": abre TUDO, de qualquer
 // nicho, para testar e dar suporte. As clientes continuam com as portas fechadas.
+// Caixa não é um módulo próprio: aparece para quem recebe no balcão (venda, comanda ou, no salão, a conta do atendimento).
+export function temCaixa(modulos: string[]): boolean {
+  return modulos.includes("Vendas") || modulos.includes("Comandas") || modulos.includes("Agenda");
+}
+
 export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }, acessoTotal = false): boolean {
   if (acessoTotal) return true;
+  if (caminho === "/caixa" || caminho.startsWith("/caixa/")) return temCaixa(empresa.modulos);
   const modulo = moduloDaRota(caminho);
   if (modulo === null) return true;
   if (!empresa.modulos.includes(modulo)) return false;
   if (modulo === "Comandas" && !empresa.comandasHabilitadas) return false;
   if (caminho.startsWith("/marketing/cardapio") && empresa.nicho !== "Alimentos") return false;
   return true;
+}
+
+// Tela que a empresa não tem: em vez de mostrar uma tela trancada, volta para o Início (sempre aberto para todos).
+// Acontece ao digitar um endereço de outro tipo de negócio, ao abrir um link antigo ou quando a administradora marca
+// "Ver como a cliente" estando numa tela que a cliente não tem.
+export function destinoSeFechada(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }, acessoTotal = false): string | null {
+  return podeAbrirRota(caminho, empresa, acessoTotal) ? null : "/inicio";
 }
 
 // Empresas podem guardar "Nome | tagline" no próprio campo Nome (sem precisar

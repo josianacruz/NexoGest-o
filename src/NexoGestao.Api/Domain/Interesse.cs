@@ -14,7 +14,10 @@ public class Interesse
     public int ProdutoId { get; set; }
     public Produto Produto { get; set; } = null!;
     public string ProdutoNome { get; set; } = string.Empty;
-    public decimal ProdutoPreco { get; set; }
+    public decimal ProdutoPreco { get; set; } // total do que a cliente escolheu (ex.: 2 por R$ 25 = 25)
+
+    // Quantas unidades a cliente escolheu no link ("1 por R$ 15" ou "2 por R$ 25").
+    public int Quantidade { get; set; } = 1;
 
     public int ClienteId { get; set; }
     public Cliente Cliente { get; set; } = null!;

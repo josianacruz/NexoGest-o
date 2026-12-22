@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
@@ -9,13 +9,19 @@ import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle, badgeEstoque } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../../lib/api";
 import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho";
-import { separarNomeEslogan } from "../../../lib/modulos";
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import LeitorDeCodigo from "../../_components/LeitorDeCodigo";
+import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import StoryDoProduto from "../../_suave/StoryDoProduto";
+import { linkDoProduto } from "../../../lib/storyProduto";
+import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
+import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -29,6 +35,12 @@ interface Produto {
   fotoUrl?: string | null;
   linkStoryToken?: string | null;
   linkStoryAtivo: boolean;
+  codigoBarras?: string | null;
+  ehCombo?: boolean;
+  itensCombo?: ItemDoCombo[] | null;
+  faixasPreco?: FaixaPreco[] | null;
+  mostrarItensCombo?: boolean;
+  frase?: string | null; // frase curta embaixo do nome no Story e no link
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -44,7 +56,19 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "" };
+
+// Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
+type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
+const comboVazio: ComboForm = { ligado: false, itens: [], mostrarItens: true };
+// Preço por quantidade no formulário ("2" por "25"), em texto para o campo poder ficar vazio enquanto digita.
+type FaixaForm = { quantidade: string; preco: string };
+type Rascunho = { form: typeof formVazio; atrib: AtributosForm; combo?: ComboForm; faixas?: FaixaForm[] };
+const faixasDoProduto = (p: Produto): FaixaForm[] => (p.faixasPreco ?? []).map((f) => ({ quantidade: String(f.quantidade), preco: String(f.preco) }));
+const faixasParaApi = (faixas: FaixaForm[]): FaixaPreco[] =>
+  faixas
+    .filter((f) => f.quantidade.trim() || f.preco.trim())
+    .map((f) => ({ quantidade: Math.trunc(Number(f.quantidade)), preco: Number(f.preco.replace(",", ".")) }));
 
 export default function ProdutosPage() {
   const { api } = useEmpresa();
@@ -62,18 +86,23 @@ export default function ProdutosPage() {
   const [filtroEstoque, setFiltroEstoque] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState<"novo" | "editar" | null>(null);
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null);
   const [form, setForm] = useState(formVazio);
+  const [combo, setCombo] = useState<ComboForm>(comboVazio);
+  const [faixas, setFaixas] = useState<FaixaForm[]>([]);
   const [storyProduto, setStoryProduto] = useState<Produto | null>(null);
   const [storyFoto, setStoryFoto] = useState<string | null>(null);
   const [storyToken, setStoryToken] = useState<string | null>(null);
   const [storyPreparandoLink, setStoryPreparandoLink] = useState(false);
   const [storySalvandoFoto, setStorySalvandoFoto] = useState(false);
-  const [storyBaixando, setStoryBaixando] = useState(false);
-  const [storyLinkCopiado, setStoryLinkCopiado] = useState(false);
-  const storyPreviewRef = useRef<HTMLDivElement>(null);
+  // Câmera: "cadastro" lê e abre o produto (ou o cadastro rápido); "campo" só preenche o código no formulário.
+  const [camera, setCamera] = useState<"cadastro" | "campo" | null>(null);
+  const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
+  // Foto escolhida na faixa de recentes: fica só marcada lá (sem repetir a miniatura em cima).
+  const [fotoMidiaId, setFotoMidiaId] = useState<number | null>(null);
 
   const router = useRouter();
 
@@ -128,18 +157,21 @@ export default function ProdutosPage() {
   // Rascunho automático: se o celular fechar o app no meio do cadastro, o que foi digitado volta ao reabrir.
   const [recuperado, setRecuperado] = useState(false);
   const chaveRascunho = modalAberto === "editar" && produtoEditando ? `produto-${produtoEditando.id}` : "produto-novo";
-  useRascunho(chaveRascunho, { form, atrib }, modalAberto !== null, (v) => modalAberto === "novo" && !v.form.nome.trim() && !v.form.preco.trim() && !v.form.fotoUrl);
+  useRascunho(chaveRascunho, { form, atrib, combo, faixas }, modalAberto !== null, (v) => modalAberto === "novo" && !v.form.nome.trim() && !v.form.preco.trim() && !v.form.fotoUrl);
 
-  function restaurar(r: { form: typeof formVazio; atrib: AtributosForm } | null) {
+  function restaurar(r: Rascunho | null) {
     setRecuperado(!!r);
     return r;
   }
 
   function abrirNovo() {
     setErro(null);
-    const r = restaurar(lerRascunho<{ form: typeof formVazio; atrib: AtributosForm }>("produto-novo"));
+    const r = restaurar(lerRascunho<Rascunho>("produto-novo"));
     setForm(r?.form ?? formVazio);
     setAtrib(r?.atrib ?? atributosVazios());
+    setCombo(r?.combo ?? comboVazio);
+    setFaixas(r?.faixas ?? []);
+    setFotoMidiaId(null);
     setModalAberto("novo");
   }
 
@@ -150,14 +182,17 @@ export default function ProdutosPage() {
     else {
       setForm(formVazio);
       setAtrib(atributosVazios());
+      setCombo(comboVazio);
+      setFaixas([]);
     }
   }
 
   function abrirEdicao(p: Produto, ignorarRascunho = false) {
     setErro(null);
     setProdutoEditando(p);
-    const r = ignorarRascunho ? restaurar(null) : restaurar(lerRascunho<{ form: typeof formVazio; atrib: AtributosForm }>(`produto-${p.id}`));
-    setForm(r?.form ?? {
+    const r = ignorarRascunho ? restaurar(null) : restaurar(lerRascunho<Rascunho>(`produto-${p.id}`));
+    // O estoque sempre abre com o número de agora (um rascunho antigo traria um estoque de antes das vendas).
+    setForm(r?.form ? { ...r.form, estoque: String(p.estoque) } : {
       nome: p.nome,
       categoria: p.categoria ?? "",
       preco: String(p.preco),
@@ -165,21 +200,88 @@ export default function ProdutosPage() {
       estoque: String(p.estoque),
       estoqueMinimo: String(p.estoqueMinimo),
       fotoUrl: p.fotoUrl ?? "",
+      codigoBarras: p.codigoBarras ?? "",
+      frase: p.frase ?? "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
+    setFaixas(r?.faixas ?? faixasDoProduto(p));
+    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
+    setFotoMidiaId(null);
+    setConfirmarExcluir(false);
     setModalAberto("editar");
   }
 
   function fecharModal() {
     setModalAberto(null);
     setProdutoEditando(null);
+    setConfirmarExcluir(false);
   }
+
+  // Excluir: some da lista, da venda e do link; as vendas antigas continuam no histórico.
+  async function excluirProduto() {
+    const token = getToken();
+    if (!token || !empresaId || !produtoEditando || salvando) return;
+    setSalvando(true);
+    setErro(null);
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/produtos/${produtoEditando.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        setErro(await mensagemDeErro(res, "Não consegui excluir o produto."));
+        setConfirmarExcluir(false);
+        return;
+      }
+      apagarRascunho(`produto-${produtoEditando.id}`);
+      fecharModal();
+      await carregarEmpresaEProdutos();
+    } catch {
+      setErro("Sem conexão. Tente de novo.");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  // Leu um código pela câmera do botão "Ler código": já existe → abre para editar; novo → cadastro rápido.
+  function lerParaCadastro(codigo: string) {
+    setCamera(null);
+    const existente = acharPorCodigo(produtos, codigo);
+    if (existente) abrirEdicao(existente);
+    else setCodigoNovo(codigo);
+  }
+
+  // Código lido ou digitado que já é de outro produto: avisa na hora e não deixa salvar (a API também barra).
+  const donoDoCodigo = modalAberto
+    ? produtoComMesmoCodigo(produtos, form.codigoBarras, modalAberto === "editar" ? produtoEditando?.id : null)
+    : undefined;
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (salvando || !empresaId) return;
     const token = getToken();
     if (!token) return;
+    const codigoDigitado = normalizarCodigo(form.codigoBarras);
+    if (codigoDigitado && erroDoCodigo(codigoDigitado)) {
+      setErro(erroDoCodigo(codigoDigitado));
+      return;
+    }
+    if (donoDoCodigo) {
+      setErro(`Esse código já está no produto "${donoDoCodigo.nome}". Use outro código ou abra esse produto.`);
+      return;
+    }
+
+    const itensDoCombo = combo.itens.filter((i) => i.produtoId > 0);
+    if (combo.ligado && erroDoCombo(itensDoCombo)) {
+      setErro(erroDoCombo(itensDoCombo));
+      return;
+    }
+
+    const faixasApi = faixasParaApi(faixas);
+    if (erroDasFaixas(faixasApi)) {
+      setErro(erroDasFaixas(faixasApi));
+      return;
+    }
 
     const editando = modalAberto === "editar" && produtoEditando;
     const url = editando
@@ -198,10 +300,23 @@ export default function ProdutosPage() {
           nome: form.nome,
           categoria: form.categoria,
           preco: Number(form.preco),
-          custo: Number(form.custo),
-          estoque: Number(form.estoque),
-          estoqueMinimo: Number(form.estoqueMinimo),
+          // Combo: o custo é a soma dos itens (a API calcula do mesmo jeito).
+          custo: combo.ligado ? custoCombo : Number(form.custo),
+          faixasPreco: faixasApi,
+          mostrarItensCombo: combo.ligado ? combo.mostrarItens !== false : undefined,
+          // Combo não tem estoque próprio: quem baixa são os produtos de dentro.
+          estoque: combo.ligado ? 0 : Number(form.estoque),
+          // O estoque que estava na tela ao abrir: a API soma só a diferença, e uma venda feita enquanto a tela
+          // estava aberta não é desfeita.
+          estoqueAnterior: editando && !produtoEditando?.ehCombo ? produtoEditando!.estoque : undefined,
+          estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
           fotoUrl: form.fotoUrl || null,
+          // Frase embaixo do nome: texto vazio apaga; rascunho antigo sem o campo não manda nada.
+          frase: form.frase === undefined ? undefined : form.frase.trim(),
+          // Lista com itens = combo; lista vazia = produto comum (desfaz um combo que existia).
+          itensCombo: combo.ligado ? itensDoCombo : editando && produtoEditando?.ehCombo ? [] : undefined,
+          // Texto vazio apaga o código; rascunho antigo sem o campo não manda nada e a API mantém o que tinha.
+          codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
           atributos: nicho === "Outros" ? undefined : atributosParaApi(atrib),
         }),
@@ -254,7 +369,6 @@ export default function ProdutosPage() {
     setStoryProduto(produto);
     setStoryFoto(produto.fotoUrl ?? null);
     setStoryToken(produto.linkStoryToken ?? null);
-    setStoryLinkCopiado(false);
 
     if (!produto.linkStoryToken && empresaId) {
       setStoryPreparandoLink(true);
@@ -304,35 +418,18 @@ export default function ProdutosPage() {
     }
   }
 
-  async function baixarStory() {
-    if (!storyPreviewRef.current || storyBaixando) return;
-    setStoryBaixando(true);
-    try {
-      const { toPng } = await import("html-to-image");
-      const dataUrl = await toPng(storyPreviewRef.current, { pixelRatio: 3 });
-      const link = document.createElement("a");
-      link.download = `story-${storyProduto?.nome ?? "produto"}.png`;
-      link.href = dataUrl;
-      link.click();
-    } finally {
-      setStoryBaixando(false);
-    }
-  }
-
-  function copiarStoryLinkAtual() {
-    if (!storyToken) return;
-    navigator.clipboard.writeText(`${window.location.origin}/interesse/${storyToken}`);
-    setStoryLinkCopiado(true);
-    setTimeout(() => setStoryLinkCopiado(false), 2000);
-  }
-
   const categorias = Array.from(
     new Set(produtos.map((p) => p.categoria).filter((c): c is string => !!c))
   ).sort();
 
+  // Custo do combo que está no formulário: soma do custo de cada item vezes a quantidade.
+  const custoCombo = custoDoCombo(combo.itens.filter((i) => i.produtoId > 0), new Map(produtos.map((o) => [o.id, o.custo])));
+  // Produto com estoque próprio (ex.: a figura Jesus) não vira combo, senão o estoque dele some das vendas.
+  const comboBloqueado = modalAberto === "editar" && !!produtoEditando && !produtoEditando.ehCombo && produtoEditando.estoque !== 0;
+
   const produtosFiltrados = produtos.filter((p) => {
     const termo = busca.trim().toLowerCase();
-    if (termo && !p.nome.toLowerCase().includes(termo)) return false;
+    if (termo && !p.nome.toLowerCase().includes(termo) && !(p.codigoBarras ?? "").toLowerCase().includes(termo)) return false;
     if (filtroCategoria && p.categoria !== filtroCategoria) return false;
     if (filtroEstoque === "sem" && p.estoque > 0) return false;
     if (filtroEstoque === "baixo" && !(p.estoque > 0 && p.estoque <= p.estoqueMinimo)) return false;
@@ -347,15 +444,20 @@ export default function ProdutosPage() {
         <PageHeader
           titulo="Produtos"
           acao={
-            <button onClick={abrirNovo} className={botaoPrimario}>
-              + Novo produto
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button data-ajuda="produto-ler-codigo" onClick={() => setCamera("cadastro")} className={botaoSecundario}>
+                📷 Ler código
+              </button>
+              <button data-ajuda="produto-novo" onClick={abrirNovo} className={botaoPrimario}>
+                + Novo produto
+              </button>
+            </div>
           }
         />
 
         {produtos.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">
-            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome..." className="max-w-xs flex-1" />
+            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome ou código..." className="max-w-xs flex-1" />
             <select
               value={filtroCategoria}
               onChange={(e) => setFiltroCategoria(e.target.value)}
@@ -401,16 +503,31 @@ export default function ProdutosPage() {
                 return (
                   <tr key={p.id} className="border-b border-black/5 dark:border-white/5 last:border-0">
                     <td className="py-2.5 px-4">
-                      <div>{p.nome}</div>
+                      <div>
+                        {p.ehCombo && (
+                          <span className="mr-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-900 dark:bg-violet-300/20 dark:text-violet-100">
+                            🎁 Combo
+                          </span>
+                        )}
+                        {p.nome}
+                      </div>
+                      {p.ehCombo && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDoCombo(p.itensCombo)}</div>}
+                      {p.codigoBarras && <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">{p.codigoBarras}</div>}
                       {resumoDosAtributos(nicho, p.atributos).length > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDosAtributos(nicho, p.atributos).join(" · ")}</div>
                       )}
                     </td>
                     <td className="py-2.5 px-4">{p.categoria}</td>
-                    <td className="py-2.5 px-4">R$ {p.preco.toFixed(2)}</td>
+                    <td className="py-2.5 px-4">
+                      R$ {p.preco.toFixed(2)}
+                      {(p.faixasPreco?.length ?? 0) > 0 && (
+                        <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{textoDasFaixas(p.preco, p.faixasPreco)}</div>
+                      )}
+                    </td>
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-2">
                         <span className={p.estoque < 0 ? "text-red-600 font-medium" : ""}>{p.estoque}</span>
+                        {p.ehCombo && <span className="text-xs text-slate-500 dark:text-slate-400">pra montar</span>}
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badge.classe}`}>
                           {badge.texto}
                         </span>
@@ -465,27 +582,209 @@ export default function ProdutosPage() {
               <label className={labelStyle}>Nome</label>
               <input
                 value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })}
                 required
                 autoFocus
                 className={inputStyle}
               />
             </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
+              <input
+                id="produto-frase"
+                value={form.frase ?? ""}
+                onChange={(e) => setForm({ ...form, frase: e.target.value })}
+                maxLength={100}
+                placeholder="Ex.: Uma mensagem especial para quem você ama"
+                className={inputStyle}
+              />
+              <span className="text-xs text-black/60 dark:text-white/55">Aparece no Story e na página do link, embaixo do nome.</span>
+            </div>
+            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  disabled={comboBloqueado}
+                  checked={combo.ligado}
+                  onChange={(e) =>
+                    setCombo((c) => ({
+                      ...c,
+                      ligado: e.target.checked,
+                      itens: e.target.checked && c.itens.length === 0 ? [{ produtoId: 0, quantidade: 1 }] : c.itens,
+                    }))
+                  }
+                  className="h-5 w-5"
+                />
+                🎁 É um combo (vários produtos por um preço só)
+              </label>
+              {comboBloqueado && produtoEditando && (
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {produtoEditando.nome} tem estoque próprio ({produtoEditando.estoque}), então ele não vira combo. Para o combo, crie
+                  um produto novo (ex.: Kit {produtoEditando.nome}) e coloque {produtoEditando.nome} dentro dele.
+                </p>
+              )}
+              {combo.ligado && (
+                <>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Na venda entra o preço do combo, e sai do estoque cada produto abaixo.
+                  </p>
+                  {combo.itens.map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <select
+                        aria-label={`Produto ${idx + 1} do combo`}
+                        value={item.produtoId || ""}
+                        onChange={(e) =>
+                          setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, produtoId: Number(e.target.value) } : it)) }))
+                        }
+                        className={`${inputStyle} min-w-0 flex-1`}
+                      >
+                        <option value="">Escolha o produto</option>
+                        {produtos
+                          .filter((o) => o.id !== produtoEditando?.id)
+                          .map((o) =>
+                            // Combo não entra dentro de outro combo: aparece apagado, para a dona entender por que não dá.
+                            o.ehCombo ? (
+                              <option key={o.id} value={o.id} disabled>
+                                {o.nome} (é combo, desmarque o combo nele para usar aqui)
+                              </option>
+                            ) : (
+                              <option key={o.id} value={o.id}>
+                                {o.nome} (estoque {o.estoque})
+                              </option>
+                            )
+                          )}
+                      </select>
+                      <input
+                        type="number"
+                        min="1"
+                        inputMode="numeric"
+                        aria-label={`Quantidade do produto ${idx + 1}`}
+                        value={item.quantidade}
+                        onChange={(e) =>
+                          setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, quantidade: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
+                        }
+                        className={`${inputStyle} w-20`}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Tirar este produto do combo"
+                        onClick={() => setCombo((c) => ({ ...c, itens: c.itens.filter((_, j) => j !== idx) }))}
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold dark:bg-slate-700"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  {produtos.some((o) => o.ehCombo && o.id !== produtoEditando?.id) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Produto marcado como combo não entra em outro combo. Para usar ele aqui, abra o produto, desmarque &quot;É um combo&quot; e
+                      ponha o estoque dele.
+                    </p>
+                  )}
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={combo.mostrarItens !== false}
+                      onChange={(e) => setCombo((c) => ({ ...c, mostrarItens: e.target.checked }))}
+                      className="h-5 w-5"
+                    />
+                    Mostrar o que vem dentro (na venda e no Story)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCombo((c) => ({ ...c, itens: [...c.itens, { produtoId: 0, quantidade: 1 }] }))}
+                    className={`${botaoTexto} self-start`}
+                  >
+                    + Adicionar produto
+                  </button>
+                  {combo.itens.some((i) => i.produtoId > 0) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {(() => {
+                        const escolhidos = combo.itens.filter((i) => i.produtoId > 0);
+                        const porId = new Map(produtos.map((o) => [o.id, o]));
+                        const separado = precoSeparado(escolhidos, new Map(produtos.map((o) => [o.id, o.preco])));
+                        const montar = combosDisponiveis(escolhidos.map((i) => ({ quantidade: i.quantidade, estoque: porId.get(i.produtoId)?.estoque ?? 0 })));
+                        return `${resumoDoCombo(escolhidos, new Map(produtos.map((o) => [o.id, o.nome])))} · separados dariam R$ ${separado.toFixed(2).replace(".", ",")} · dá pra montar ${montar} agora`;
+                      })()}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle} htmlFor="produto-codigo">Código de barras (opcional)</label>
+              <div className="flex gap-2">
+                <input
+                  id="produto-codigo"
+                  value={form.codigoBarras ?? ""}
+                  onChange={(e) => setForm({ ...form, codigoBarras: e.target.value })}
+                  onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Bipe ou digite o código"
+                  className={`${inputStyle} min-w-0 flex-1 font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setCamera("campo")}
+                  aria-label="Ler o código com a câmera"
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-200 text-xl text-violet-950 hover:bg-violet-300 sm:h-11 sm:w-11 dark:bg-violet-300/25 dark:text-violet-50"
+                >
+                  📷
+                </button>
+              </div>
+              {donoDoCodigo && (
+                <div role="alert" className="flex flex-wrap items-center gap-x-2 rounded-2xl bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-400/20 dark:text-amber-100">
+                  <span className="flex-1">
+                    Esse código já está no produto <strong>{donoDoCodigo.nome}</strong>.
+                  </span>
+                  <button type="button" onClick={() => abrirEdicao(donoDoCodigo)} className="font-semibold underline">
+                    Abrir esse produto
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>
-              {form.fotoUrl && (
+              {/* Foto que o produto já tinha (não está marcada na faixa de recentes): aparece uma vez aqui. */}
+              {form.fotoUrl && fotoMidiaId === null && (
                 <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={form.fotoUrl} alt="" className="h-16 w-16 rounded-2xl border border-slate-200 object-cover dark:border-slate-700" />
                   <button type="button" onClick={() => setForm((f) => ({ ...f, fotoUrl: "" }))} className={botaoTexto}>
-                    Tirar foto
+                    Remover foto
+                  </button>
+                </div>
+              )}
+              {form.fotoUrl && fotoMidiaId !== null && (
+                <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                  <span>Foto escolhida: a marcada abaixo.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm((f) => ({ ...f, fotoUrl: "" }));
+                      setFotoMidiaId(null);
+                    }}
+                    className={botaoTexto}
+                  >
+                    Remover foto
                   </button>
                 </div>
               )}
               <BibliotecaRapida
+                selecionadaId={form.fotoUrl ? fotoMidiaId : null}
                 aoEscolher={async (m, d) => {
+                  // Tocar de novo na foto marcada desmarca.
+                  if (m.id === fotoMidiaId && form.fotoUrl) {
+                    setForm((f) => ({ ...f, fotoUrl: "" }));
+                    setFotoMidiaId(null);
+                    return;
+                  }
                   const url = await fotoDaMidia(m, d);
-                  if (url) setForm((f) => ({ ...f, fotoUrl: url }));
+                  if (url) {
+                    setForm((f) => ({ ...f, fotoUrl: url }));
+                    setFotoMidiaId(m.id);
+                  }
                 }}
               />
             </div>
@@ -499,10 +798,10 @@ export default function ProdutosPage() {
             </div>
             <CamposDoNicho nicho={nicho} valor={atrib} aoMudar={setAtrib} />
             <div className="flex gap-3">
-              <div className="flex flex-col gap-1 flex-1">
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Preço</label>
                 <input
-                  type="number"
+                  type="number" min={0} inputMode="decimal"
                   step="0.01"
                   value={form.preco}
                   onChange={(e) => setForm({ ...form, preco: e.target.value })}
@@ -510,46 +809,135 @@ export default function ProdutosPage() {
                   className={inputStyle}
                 />
               </div>
-              <div className="flex flex-col gap-1 flex-1">
-                <label className={labelStyle}>Custo</label>
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <label className={labelStyle}>{combo.ligado ? "Custo (soma dos itens)" : "Custo"}</label>
                 <input
-                  type="number"
+                  type="number" min={0} inputMode="decimal"
                   step="0.01"
-                  value={form.custo}
+                  value={combo.ligado ? String(custoCombo) : form.custo}
                   onChange={(e) => setForm({ ...form, custo: e.target.value })}
+                  readOnly={combo.ligado}
                   required
-                  className={inputStyle}
+                  className={`${inputStyle} ${combo.ligado ? "opacity-70" : ""}`}
                 />
               </div>
             </div>
-            <div className="flex gap-3">
-              <div className="flex flex-col gap-1 flex-1">
-                <label className={labelStyle}>Estoque</label>
-                <input
-                  type="number"
-                  value={form.estoque}
-                  onChange={(e) => setForm({ ...form, estoque: e.target.value })}
-                  required
-                  className={inputStyle}
-                />
+            {combo.ligado ? (
+              <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-white/5">
+                <span className="font-semibold">Estoque do combo: </span>
+                {modalAberto === "editar" && produtoEditando?.ehCombo
+                  ? `dá para montar ${produtoEditando.estoque} agora.`
+                  : "sai dos produtos de dentro."}
+                <span className="block text-xs text-slate-600 dark:text-slate-300">Para mudar, ajuste o estoque de cada produto do combo.</span>
               </div>
-              <div className="flex flex-col gap-1 flex-1">
-                <label className={labelStyle}>Estoque mín.</label>
-                <input
-                  type="number"
-                  value={form.estoqueMinimo}
-                  onChange={(e) => setForm({ ...form, estoqueMinimo: e.target.value })}
-                  required
-                  className={inputStyle}
-                />
+            ) : (
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-3">
+                  <div className="flex flex-col gap-1 flex-1 min-w-0">
+                    <label className={labelStyle} htmlFor="produto-estoque">Estoque</label>
+                    <input
+                      id="produto-estoque"
+                      type="number" min={0} inputMode="numeric"
+                      value={form.estoque}
+                      onChange={(e) => setForm({ ...form, estoque: e.target.value })}
+                      required
+                      className={inputStyle}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 flex-1 min-w-0">
+                    <label className={labelStyle} htmlFor="produto-estoque-min">Estoque mín.</label>
+                    <input
+                      id="produto-estoque-min"
+                      type="number" min={0} inputMode="numeric"
+                      value={form.estoqueMinimo}
+                      onChange={(e) => setForm({ ...form, estoqueMinimo: e.target.value })}
+                      required
+                      className={inputStyle}
+                    />
+                  </div>
+                </div>
+                {modalAberto === "editar" && (
+                  <AjusteDeEstoque
+                    atual={Number(form.estoque) || 0}
+                    aoMudar={(novo) => setForm((f) => ({ ...f, estoque: String(novo) }))}
+                    original={produtoEditando?.estoque ?? 0}
+                  />
+                )}
               </div>
+            )}
+            <div className="flex flex-col gap-2">
+              <span className={labelStyle}>Preço por quantidade (opcional)</span>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Ex.: 2 por R$ 25. Na venda de 2, cobra R$ 25 em vez de 2 vezes o preço.
+                {faixas.length > 0 && form.preco && ` Fica: ${textoDasFaixas(Number(form.preco), faixasParaApi(faixas).filter((f) => f.quantidade >= 2 && f.preco > 0))}.`}
+              </p>
+              {faixas.map((f, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="2"
+                    inputMode="numeric"
+                    aria-label={`Quantidade da faixa ${idx + 1}`}
+                    value={f.quantidade}
+                    onChange={(e) => setFaixas((l) => l.map((x, j) => (j === idx ? { ...x, quantidade: e.target.value } : x)))}
+                    className={`${inputStyle} w-20`}
+                  />
+                  <span className="text-sm">por R$</span>
+                  <input
+                    type="number" min={0}
+                    step="0.01"
+                    inputMode="decimal"
+                    aria-label={`Preço da faixa ${idx + 1}`}
+                    value={f.preco}
+                    onChange={(e) => setFaixas((l) => l.map((x, j) => (j === idx ? { ...x, preco: e.target.value } : x)))}
+                    className={`${inputStyle} min-w-0 flex-1`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Tirar este preço por quantidade"
+                    onClick={() => setFaixas((l) => l.filter((_, j) => j !== idx))}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold dark:bg-slate-700"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {faixas.length < 5 && (
+                <button
+                  type="button"
+                  onClick={() => setFaixas((l) => [...l, { quantidade: String(Math.max(2, ...l.map((x) => (Number(x.quantidade) || 1) + 1))), preco: "" }])}
+                  className={`${botaoTexto} self-start`}
+                >
+                  + Preço por quantidade
+                </button>
+              )}
             </div>
             {erro && <p className="text-sm text-red-600">{erro}</p>}
+            {modalAberto === "editar" && produtoEditando && (
+              confirmarExcluir ? (
+                <div className="flex flex-col gap-2 rounded-xl border border-rose-200 p-3 text-sm dark:border-rose-400/30">
+                  <p className="font-semibold">Excluir {produtoEditando.nome}?</p>
+                  <p>Ele some da lista, da venda e do link. As vendas antigas continuam no histórico.</p>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => setConfirmarExcluir(false)} disabled={salvando} className={botaoSecundario}>
+                      Voltar
+                    </button>
+                    <button type="button" onClick={excluirProduto} disabled={salvando} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">
+                      {salvando ? "Excluindo..." : "Sim, excluir"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => { setErro(null); setConfirmarExcluir(true); }} className={`${botaoTexto} self-start text-rose-700 dark:text-rose-300`}>
+                  Excluir produto
+                </button>
+              )
+            )}
             <div className="flex justify-end gap-2 mt-1">
               <button type="button" onClick={fecharModal} className="h-10 px-3 text-sm rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
                 Cancelar
               </button>
-              <button type="submit" disabled={salvando} className={botaoPrimario}>
+              <button type="submit" disabled={salvando || !!donoDoCodigo} className={botaoPrimario}>
                 {salvando ? "Salvando..." : "Salvar produto"}
               </button>
             </div>
@@ -559,77 +947,105 @@ export default function ProdutosPage() {
 
       {storyProduto && (
         <Modal titulo="Criar Story" onFechar={fecharStory}>
-          <div className="flex flex-col items-center gap-3">
-            <div
-              ref={storyPreviewRef}
-              data-arte
-              className="w-full max-w-[220px] aspect-[9/16] rounded-xl overflow-hidden relative flex flex-col justify-end text-center px-5 py-6"
-              style={{ background: "linear-gradient(160deg,#1e1b3a,#0f0d1f)", color: "#fff" }}
-            >
-              {storyFoto ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={storyFoto} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                  <div
-                    className="absolute inset-0"
-                    style={{ background: "linear-gradient(to bottom, transparent 40%, rgba(15,13,31,0.95) 100%)" }}
-                  />
-                </>
-              ) : (
-                <span className="absolute inset-0 flex items-center justify-center text-6xl">💎</span>
-              )}
-              <div className="relative z-10 flex flex-col gap-1">
-                <span className="text-[11px] uppercase tracking-wide opacity-80">{separarNomeEslogan(empresaNome).nome}</span>
-                <span className="text-lg font-bold leading-tight">{storyProduto.nome}</span>
-                <span className="text-2xl font-extrabold text-indigo-300">R$ {storyProduto.preco.toFixed(2)}</span>
-                <span className="text-xs font-medium opacity-90 mt-1">Gostou? 💎 Toque no link para garantir o seu</span>
+          <StoryDoProduto
+            nome={storyProduto.nome}
+            preco={storyProduto.preco}
+            faixas={storyProduto.faixasPreco ?? []}
+            detalhe={storyProduto.frase?.trim() || (storyProduto.ehCombo && storyProduto.mostrarItensCombo !== false ? resumoDoCombo(storyProduto.itensCombo) : undefined)}
+            foto={storyFoto}
+            link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
+            preparandoLink={storyPreparandoLink}
+            linkAtivo={storyProduto.linkStoryAtivo}
+            aoAlternarLink={() => alternarLinkStory(storyProduto, !storyProduto.linkStoryAtivo)}
+            escolherFoto={
+              <div className="w-full">
+                <p className={`${labelStyle} mb-1`}>{storySalvandoFoto ? "Salvando foto..." : "Foto do Story — toque em uma recente ou envie outra"}</p>
+                <BibliotecaRapida
+                  aoEscolher={async (m, d) => {
+                    const url = await fotoDaMidia(m, d);
+                    if (url) await salvarStoryFoto(url);
+                  }}
+                />
               </div>
-            </div>
-
-            <div className="w-full">
-              <p className={`${labelStyle} mb-1`}>{storySalvandoFoto ? "Salvando foto..." : "Foto do Story — toque em uma recente ou envie outra"}</p>
-              <BibliotecaRapida
-                aoEscolher={async (m, d) => {
-                  const url = await fotoDaMidia(m, d);
-                  if (url) await salvarStoryFoto(url);
-                }}
-              />
-            </div>
-
-            <ol className="w-full text-sm text-black/70 dark:text-white/70 list-decimal list-inside flex flex-col gap-0.5 bg-black/[0.03] dark:bg-white/5 rounded-lg px-4 py-3 mt-1">
-              <li>Baixe a imagem</li>
-              <li>Publique no seu Story</li>
-              <li>Adicione o link copiado</li>
-            </ol>
-
-            <div className="flex flex-col gap-1 w-full mt-1">
-              <button onClick={baixarStory} disabled={storyBaixando} className={`${botaoPrimario} w-full`}>
-                {storyBaixando ? "Gerando imagem..." : "Baixar imagem"}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-1 w-full">
-              <button
-                onClick={copiarStoryLinkAtual}
-                disabled={storyPreparandoLink || !storyToken}
-                className={`${botaoSecundario} w-full`}
-              >
-                {storyPreparandoLink ? "Preparando link..." : storyLinkCopiado ? "Link copiado!" : "Copiar link"}
-              </button>
-              <span className="text-xs text-black/60 dark:text-white/55 text-center">
-                Cole este link no adesivo de link do Instagram.
-              </span>
-            </div>
-
-            <button
-              onClick={() => alternarLinkStory(storyProduto, !storyProduto.linkStoryAtivo)}
-              className="text-xs text-black/60 dark:text-white/55 underline"
-            >
-              {storyProduto.linkStoryAtivo ? "Desativar este link" : "Ativar este link de novo"}
-            </button>
-          </div>
+            }
+          />
         </Modal>
       )}
+      {camera && (
+        <LeitorDeCodigo
+          titulo={camera === "campo" ? "Leia o código deste produto" : "Leia o código do produto"}
+          aoLer={(codigo) => {
+            if (camera === "campo") {
+              setForm((f) => ({ ...f, codigoBarras: codigo }));
+              setCamera(null);
+            } else lerParaCadastro(codigo);
+          }}
+          onFechar={() => setCamera(null)}
+        />
+      )}
+
+      {codigoNovo && empresaId && (
+        <CadastroRapidoPorCodigo
+          empresaId={empresaId}
+          codigo={codigoNovo}
+          onFechar={() => setCodigoNovo(null)}
+          onCriado={async () => {
+            setCodigoNovo(null);
+            await carregarEmpresaEProdutos();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+// Entrada (chegou mercadoria) ou saída (perdeu, quebrou, deu de presente): soma ou tira do número do estoque.
+// Só muda o campo; grava quando tocar em "Salvar produto".
+function AjusteDeEstoque({ atual, original, aoMudar }: { atual: number; original: number; aoMudar: (novo: number) => void }) {
+  const [tipo, setTipo] = useState<"entrada" | "saida" | null>(null);
+  const [qtd, setQtd] = useState("");
+  const n = Math.floor(Number(qtd));
+  const valido = n > 0 && (tipo === "entrada" || n <= atual);
+
+  function aplicar() {
+    if (!valido || !tipo) return;
+    aoMudar(tipo === "entrada" ? atual + n : atual - n);
+    setTipo(null);
+    setQtd("");
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setTipo(tipo === "entrada" ? null : "entrada")} className={`min-h-11 rounded-xl px-3 text-sm font-semibold ${tipo === "entrada" ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"}`}>
+          + Entrada
+        </button>
+        <button type="button" onClick={() => setTipo(tipo === "saida" ? null : "saida")} className={`min-h-11 rounded-xl px-3 text-sm font-semibold ${tipo === "saida" ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-800 dark:bg-rose-400/10 dark:text-rose-200"}`}>
+          − Saída
+        </button>
+        {atual !== original && (
+          <span className="self-center text-xs text-slate-600 dark:text-slate-300">
+            Era {original}, vai ficar {atual} ao salvar.
+          </span>
+        )}
+      </div>
+      {tipo && (
+        <div className="flex gap-2">
+          <input
+            type="number" min={1} inputMode="numeric" autoFocus
+            value={qtd}
+            onChange={(e) => setQtd(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); aplicar(); } }}
+            placeholder={tipo === "entrada" ? "Quantos chegaram?" : "Quantos saíram?"}
+            aria-label={tipo === "entrada" ? "Quantos chegaram" : "Quantos saíram"}
+            className={`${inputStyle} min-w-0 flex-1`}
+          />
+          <button type="button" onClick={aplicar} disabled={!valido} className={botaoSecundario}>
+            {tipo === "entrada" ? "Somar" : "Tirar"}
+          </button>
+        </div>
+      )}
+      {tipo === "saida" && n > atual && <p className="text-xs text-red-600">Não dá para tirar mais do que tem ({atual}).</p>}
+    </div>
   );
 }

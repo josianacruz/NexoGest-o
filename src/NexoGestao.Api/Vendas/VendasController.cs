@@ -1,13 +1,16 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Vendas;
 
-public record ItemVendaRequest(int ProdutoId, int Quantidade);
+// PrecoUnitario: preço combinado com o cliente (ex.: de R$ 15 por R$ 12,50). Nulo = preço do produto.
+public record ItemVendaRequest(int ProdutoId, int Quantidade, decimal? PrecoUnitario = null);
 public record RegistrarPagamentoRequest(
     decimal Valor,
     FormaPagamentoRecebido FormaPagamento,
@@ -20,7 +23,9 @@ public record CriarVendaRequest(
     decimal? ValorRecebido = null,
     int? Parcelas = null,
     DateTime? DataVencimento = null,
-    FormaPagamentoRecebido? FormaPagamentoRecebimento = null);
+    FormaPagamentoRecebido? FormaPagamentoRecebimento = null,
+    // Desconto no total da venda, em reais (a tela converte a porcentagem).
+    decimal? Desconto = null);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/vendas")]
@@ -36,14 +41,35 @@ public class VendasController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
+        if (await CaixaUtil.BloqueiaVendaAsync(Context, empresaAutorizada.Value))
+            return CaixaUtil.RespostaCaixaFechado();
+
         if (request.Itens is null || request.Itens.Count == 0)
             return BadRequest(new { mensagem = "A venda precisa ter pelo menos um item." });
 
         if (string.IsNullOrWhiteSpace(request.FormaPagamento))
             return BadRequest(new { mensagem = "Informe a forma de pagamento." });
 
+        if (RegrasDaVenda.ValidarForma(request.FormaPagamento) is { } erroForma)
+            return BadRequest(new { mensagem = erroForma });
+
+        if (request.ValorRecebido is < 0)
+            return BadRequest(new { mensagem = "O valor recebido não pode ser negativo." });
+
         if (request.Itens.Any(i => i.Quantidade <= 0))
             return BadRequest(new { mensagem = "A quantidade de cada item deve ser maior que zero." });
+
+        if (request.Itens.Any(i => i.Quantidade > Campos.QuantidadeMaximaPorLinha))
+            return BadRequest(new { mensagem = $"Coloque no máximo {Campos.QuantidadeMaximaPorLinha} unidades de cada item." });
+
+        if (request.Desconto > Campos.ValorMaximo || request.ValorRecebido > Campos.ValorMaximo || request.Itens.Any(i => i.PrecoUnitario > Campos.ValorMaximo))
+            return BadRequest(new { mensagem = "Um dos valores ficou alto demais. Confira se digitou certo." });
+
+        if (request.Parcelas > 48)
+            return BadRequest(new { mensagem = "O crédito pode ter no máximo 48 parcelas." });
+
+        if (request.Itens.Any(i => i.PrecoUnitario is < 0) || request.Desconto is < 0)
+            return BadRequest(new { mensagem = "Preço e desconto não podem ser negativos." });
 
         if (request.FormaPagamento == "Fiado" && request.ClienteId is null)
             return BadRequest(new { mensagem = "Venda fiado precisa estar vinculada a um cliente." });
@@ -58,9 +84,12 @@ public class VendasController : TenantControllerBase
             (request.FormaPagamentoRecebimento is null || !Enum.IsDefined(request.FormaPagamentoRecebimento.Value)))
             return BadRequest(new { mensagem = "Informe a forma de pagamento do valor recebido agora." });
 
+        if (await RegrasDaVenda.ValidarClienteAsync(Context, request.ClienteId) is { } erroCliente)
+            return BadRequest(new { mensagem = erroCliente });
+
         var produtoIds = request.Itens.Select(i => i.ProdutoId).ToList();
         var produtos = await Context.Produtos
-            .Where(p => produtoIds.Contains(p.Id))
+            .Where(p => produtoIds.Contains(p.Id) && !p.Excluido)
             .ToListAsync();
 
         if (produtos.Count != produtoIds.Distinct().Count())
@@ -79,43 +108,66 @@ public class VendasController : TenantControllerBase
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
         decimal total = 0;
+        decimal semDesconto = 0;
+        // Mesmo produto em duas linhas conta junto, para o "2 por R$ 25" valer (linhas com preço combinado ficam à parte).
+        foreach (var grupo in request.Itens.GroupBy(i => (i.ProdutoId, Combinado: i.PrecoUnitario is null ? (decimal?)null : Math.Round(i.PrecoUnitario.Value, 2))))
+        {
+            var produto = produtos.First(p => p.Id == grupo.Key.ProdutoId);
+            var quantidade = grupo.Sum(i => i.Quantidade);
+
+            // O preço vem do banco (no combo, o preço fechado dele), com o preço por quantidade quando o produto tem.
+            var linhas = PrecoPorQuantidade.Linhas(produto.Preco, PrecoPorQuantidade.Ler(produto.FaixasPrecoJson), quantidade);
+            var normal = linhas.Sum(l => l.Quantidade * l.PrecoUnitario);
+            semDesconto += normal;
+
+            // Preço combinado na hora só pode baixar o preço (é desconto), nunca subir.
+            if (grupo.Key.Combinado is { } combinado)
+            {
+                if (combinado * quantidade > normal)
+                    return BadRequest(new { mensagem = $"O preço combinado de {produto.Nome} ficou maior que o normal. Para aumentar o preço, mude o cadastro do produto." });
+                linhas = new() { (quantidade, combinado) };
+            }
+
+            foreach (var (qtd, unitario) in linhas)
+            {
+                venda.Itens.Add(new ItemVenda { ProdutoId = produto.Id, Quantidade = qtd, PrecoUnitario = unitario });
+                total += unitario * qtd;
+            }
+        }
+
+        // Desconto no total, depois dos preços combinados.
+        var descontoGeral = Math.Round(request.Desconto ?? 0, 2);
+        if (descontoGeral > total)
+            return BadRequest(new { mensagem = "O desconto ficou maior que o valor da venda." });
+        total -= descontoGeral;
+        venda.Total = total;
+        venda.Desconto = semDesconto - total;
+
+        // Combo baixa o estoque dos itens de dentro (ex.: 1 saquinho + 2 Jesus + 1 folha); produto comum baixa ele mesmo.
+        var combos = await Combos.CarregarAsync(Context, produtoIds);
+        var baixas = Combos.BaixasDeEstoque(request.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos);
         var registrosSemEstoque = new List<RegistroVendaSemEstoque>();
         var estoqueFinalPorProduto = new Dictionary<int, int>();
-        foreach (var itemReq in request.Itens)
+        foreach (var (produtoId, quantidade) in baixas)
         {
-            var produto = produtos.First(p => p.Id == itemReq.ProdutoId);
-
-            // O preço nunca vem do frontend — sempre o preço atual do produto no banco
-            var item = new ItemVenda
-            {
-                ProdutoId = produto.Id,
-                Quantidade = itemReq.Quantidade,
-                PrecoUnitario = produto.Preco,
-            };
-            venda.Itens.Add(item);
-            total += produto.Preco * itemReq.Quantidade;
-
-            var estoqueAtual = estoqueFinalPorProduto.TryGetValue(produto.Id, out var jaLido)
-                ? jaLido
-                : await EstoqueUtil.TravarEObterEstoqueAsync(Context, produto.Id);
+            var estoqueAtual = await EstoqueUtil.TravarEObterEstoqueAsync(Context, produtoId);
 
             // Quanto dessa venda não tinha estoque disponível (pra registrar no relatório).
             var disponivel = Math.Max(0, estoqueAtual);
-            var semEstoque = Math.Max(0, itemReq.Quantidade - disponivel);
+            var semEstoque = Math.Max(0, quantidade - disponivel);
             if (semEstoque > 0)
             {
                 registrosSemEstoque.Add(new RegistroVendaSemEstoque
                 {
                     EmpresaId = empresaAutorizada.Value,
-                    ProdutoId = produto.Id,
+                    ProdutoId = produtoId,
                     Venda = venda,
                     Quantidade = semEstoque,
                 });
             }
 
-            estoqueFinalPorProduto[produto.Id] = estoqueAtual - itemReq.Quantidade;
+            estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
         }
-        venda.Total = total;
 
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
         {
@@ -153,17 +205,18 @@ public class VendasController : TenantControllerBase
 
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.
+        // Fiado, ou dinheiro a menos que o total: o resto fica em Cobranças.
         ContaReceber? contaReceber = null;
-        if (request.FormaPagamento == "Fiado" && venda.SaldoDevedor is > 0)
+        if (request.FormaPagamento is "Fiado" or "Dinheiro" && venda.SaldoDevedor is > 0 && request.ClienteId is not null)
         {
             contaReceber = new ContaReceber
             {
                 EmpresaId = empresaAutorizada.Value,
-                ClienteId = request.ClienteId!.Value,
+                ClienteId = request.ClienteId.Value,
                 Venda = venda,
                 ValorOriginal = total,
                 ValorPendente = venda.SaldoDevedor.Value,
-                DataVencimento = DateTime.SpecifyKind(request.DataVencimento!.Value, DateTimeKind.Utc),
+                DataVencimento = RegrasDaVenda.VencimentoDoResto(request.DataVencimento),
             };
             Context.ContasReceber.Add(contaReceber);
         }
@@ -195,10 +248,10 @@ public class VendasController : TenantControllerBase
 
         await transacao.CommitAsync();
 
-        var estoqueNegativo = produtos
-            .Where(p => estoqueFinalPorProduto.TryGetValue(p.Id, out var e) && e < 0)
-            .Select(p => p.Nome)
-            .ToList();
+        var idsNegativos = estoqueFinalPorProduto.Where(e => e.Value < 0).Select(e => e.Key).ToList();
+        var estoqueNegativo = idsNegativos.Count == 0
+            ? new List<string>()
+            : await Context.Produtos.AsNoTracking().Where(p => idsNegativos.Contains(p.Id)).Select(p => p.Nome).ToListAsync();
 
         return Ok(new
         {
@@ -225,12 +278,14 @@ public class VendasController : TenantControllerBase
             {
                 v.Id,
                 v.Total,
+                v.Desconto,
                 v.FormaPagamento,
                 v.ValorRecebido,
                 v.Troco,
                 v.Parcelas,
                 v.SaldoDevedor,
                 v.Data,
+                v.Cancelada,
                 ClienteNome = v.Cliente != null ? v.Cliente.Nome : null,
                 Itens = v.Itens.Select(i => new { i.ProdutoId, i.Quantidade, i.PrecoUnitario })
             })
@@ -309,5 +364,59 @@ public class VendasController : TenantControllerBase
 
         var venda = await Context.Vendas.FirstOrDefaultAsync(v => v.Id == vendaId);
         return Ok(new { Id = vendaId, venda?.SaldoDevedor });
+    }
+
+    // Cancelar: a venda fica na lista com a marca "Cancelada", o estoque volta e ela sai do caixa e dos relatórios.
+    // Só a dona (Dono): apagar dinheiro lançado não pode ficar na mão de qualquer pessoa da equipe.
+    [HttpPost("{vendaId:int}/cancelar")]
+    public Task<IActionResult> Cancelar(int empresaId, int vendaId) => DesfazerAsync(empresaId, vendaId, excluir: false);
+
+    // Excluir: igual ao cancelar, mas a venda some de vez.
+    [HttpDelete("{vendaId:int}")]
+    public Task<IActionResult> Excluir(int empresaId, int vendaId) => DesfazerAsync(empresaId, vendaId, excluir: true);
+
+    private async Task<IActionResult> DesfazerAsync(int empresaId, int vendaId, bool excluir)
+    {
+        var empresaAutorizada = await ObterEmpresaDonoAsync(empresaId, Modulo.Vendas);
+        if (empresaAutorizada is null)
+            return StatusCode(403, new { mensagem = "Só a dona da loja pode cancelar ou excluir vendas." });
+
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+        // Trava a venda antes de ler: o segundo clique espera o primeiro terminar e já a encontra cancelada.
+        if (transacao is not null)
+            await RegrasDaVenda.TravarECanceladaAsync(Context, vendaId);
+
+        var venda = await Context.Vendas.FirstOrDefaultAsync(v => v.Id == vendaId);
+        if (venda is null)
+            return NotFound(new { mensagem = "Venda não encontrada." });
+        if (!excluir && venda.Cancelada)
+            return BadRequest(new { mensagem = "Essa venda já está cancelada." });
+
+        var erro = await DesfazerVenda.PodeDesfazerAsync(Context, venda);
+        if (erro is not null)
+            return BadRequest(new { mensagem = erro });
+
+        await DesfazerVenda.DesfazerAsync(Context, venda);
+
+        if (excluir)
+        {
+            // Quem apontava para a venda (comanda, conta do salão, interesse) fica sem ela, em vez de travar a exclusão.
+            foreach (var c in await Context.Comandas.Where(c => c.VendaId == vendaId).ToListAsync()) c.VendaId = null;
+            foreach (var c in await Context.ContasAtendimento.Where(c => c.VendaId == vendaId).ToListAsync()) c.VendaId = null;
+            foreach (var i in await Context.Interesses.Where(i => i.VendaId == vendaId).ToListAsync()) i.VendaId = null;
+            Context.ItensVenda.RemoveRange(await Context.ItensVenda.Where(i => i.VendaId == vendaId).ToListAsync());
+            Context.Vendas.Remove(venda);
+        }
+        else
+        {
+            venda.Cancelada = true;
+            venda.CanceladaEm = DateTime.UtcNow;
+        }
+
+        await Context.SaveChangesAsync();
+        if (transacao is not null)
+            await transacao.CommitAsync();
+
+        return Ok(new { Id = vendaId, Cancelada = !excluir, Excluida = excluir });
     }
 }

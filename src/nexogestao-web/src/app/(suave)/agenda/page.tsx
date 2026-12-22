@@ -802,7 +802,7 @@ export default function AgendaPage() {
         <PageHeader
           titulo="Agenda"
           acao={
-            <button onClick={() => setModalConfigAberto(true)} className={botaoSecundario}>
+            <button data-ajuda="agenda-config" onClick={() => setModalConfigAberto(true)} className={botaoSecundario}>
               Configurações
             </button>
           }
@@ -902,7 +902,7 @@ export default function AgendaPage() {
           </div>
         )}
 
-        <div className={`${cardStyle} p-5 mb-6`}>
+        <div data-ajuda="agenda-novo" className={`${cardStyle} p-5 mb-6`}>
           <h2 className="text-sm font-semibold mb-4">Novo agendamento</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
@@ -960,7 +960,7 @@ export default function AgendaPage() {
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Valor</label>
               <input
-                type="number"
+                type="number" min={0} inputMode="decimal"
                 step="0.01"
                 value={valorForm}
                 onChange={(e) => setValorForm(e.target.value)}
@@ -1087,7 +1087,7 @@ export default function AgendaPage() {
         <Modal titulo="Configurações da Agenda" onFechar={() => setModalConfigAberto(false)}>
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Link público de agendamento</label>
+              <label data-ajuda="agenda-link" className={labelStyle}>Link público de agendamento</label>
               <div className="flex gap-2">
                 <input
                   readOnly

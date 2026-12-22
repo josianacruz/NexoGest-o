@@ -14,6 +14,8 @@ namespace NexoGestao.Api.Produtos;
 [ApiController]
 [Route("api/publico/empresas/{empresaId:int}/cardapio")]
 [EnableRateLimiting("publico-leitura")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class CardapioPublicoController : ControllerBase
 {
     private readonly AppDbContext Context;
@@ -49,7 +51,10 @@ public class CardapioPublicoController : ControllerBase
         var consulta = Context.Produtos.AsNoTracking().Where(p => p.Ativo);
         consulta = modulos.Salao
             ? consulta.Where(p => CardapioDoSalao.Categorias.Contains(p.Categoria!))
-            : consulta.Where(p => p.Estoque > 0);
+            : consulta.Where(p => p.EhCombo
+                // Combo aparece enquanto der pra montar pelo menos um com o estoque dos itens.
+                ? p.ItensCombo.Any() && p.ItensCombo.All(i => i.Produto.Estoque >= i.Quantidade)
+                : p.Estoque > 0);
         var itens = await consulta
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(100)
@@ -78,10 +83,14 @@ public class CardapioPublicoController : ControllerBase
             .FirstOrDefaultAsync();
         if (modulos is null || !modulos.Salao || (modulos.TemConfiguracao && !(modulos.Agenda && modulos.Produtos)))
             return NotFound(new { mensagem = "Pedido pelo celular indisponível." });
+        if (await TesteGratis.EmpresaParadaAsync(Context, empresaId))
+            return Conflict(new { mensagem = TesteGratis.MensagemLinkParado });
 
         var nome = (request.NomeCliente ?? "").Trim();
         if (nome.Length == 0)
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (Campos.NomeDePessoa(nome, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
         if (nome.Length > 80)
             nome = nome[..80];
 

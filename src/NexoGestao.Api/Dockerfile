@@ -11,5 +11,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 EXPOSE 8080
+# O servidor roda com o usuário comum "app" da própria imagem da Microsoft, nunca como root (auditoria B3):
+# se alguém achar uma falha no servidor, não ganha poder de administrador do container.
+USER $APP_UID
 # Render injeta a variável PORT; escutamos nela (com 8080 como fallback local).
 ENTRYPOINT ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-8080} dotnet NexoGestao.Api.dll"]

@@ -64,6 +64,8 @@ public abstract class TenantControllerBase : ControllerBase
             .Select(m => new
             {
                 EhDono = m.Papel == PapelUsuario.Dono,
+                TesteAte = Context.Empresas.Where(e => e.Id == empresaIdSolicitada).Select(e => e.TesteAte).FirstOrDefault(),
+                Bloqueada = Context.Empresas.Any(e => e.Id == empresaIdSolicitada && e.Bloqueada),
                 TemConfiguracao = Context.ModulosEmpresa.Any(mo => mo.EmpresaId == empresaIdSolicitada),
                 Habilitado = exigeModulo && Context.ModulosEmpresa.Any(mo => mo.EmpresaId == empresaIdSolicitada && mo.Modulo == modulo && mo.Habilitado),
             })
@@ -71,6 +73,13 @@ public abstract class TenantControllerBase : ControllerBase
 
         if (linha is null)
             return null;
+
+        // Teste grátis acabou ou a administradora bloqueou: recusa (o AcessoBloqueadoFilter troca por 402 com explicação).
+        if (TesteGratis.Bloqueia(TesteGratis.Situacao(linha.TesteAte, linha.Bloqueada, DateTime.UtcNow)))
+        {
+            HttpContext?.Items.TryAdd(TesteGratis.ChaveBloqueio, true);
+            return null;
+        }
 
         if (soDono && !linha.EhDono)
             return null;

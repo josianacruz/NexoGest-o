@@ -1,0 +1,23 @@
+import { req, check, contaComEmpresa, achados } from "./lib.mjs";
+const a = await contaComEmpresa(0, "Loja CPF");
+const P = `/api/empresas/${a.empresaId}/clientes`;
+let r = await req("POST", P, { nome: "Maria", documento: "529.982.247-24" }, a.token);
+check("CPF com dígito errado -> 400", r.s === 400, r); console.log("     ", r.j?.mensagem);
+r = await req("POST", P, { nome: "Maria", documento: "529a982" }, a.token);
+check("CPF com letra -> 400", r.s === 400, r); console.log("     ", r.j?.mensagem);
+r = await req("POST", P, { nome: "Maria", documento: "529.982.247-25" }, a.token);
+check("CPF certo -> 200", r.s === 200, r); const maria = r.j.id;
+r = await req("POST", P, { nome: "Joana", documento: "52998224725" }, a.token);
+check("CPF repetido -> 409", r.s === 409, r); console.log("     ", r.j?.mensagem);
+r = await req("POST", P, { nome: "Empresa Xis", documento: "11.222.333/0001-81" }, a.token);
+check("CNPJ certo -> 200", r.s === 200, r);
+r = await req("GET", P, undefined, a.token);
+check("lista mostra o CPF só com números", r.j.find(c => c.id === maria)?.documento === "52998224725", r.j);
+r = await req("PUT", `${P}/${maria}`, { nome: "Maria Silva", telefone: null, email: null }, a.token);
+r = await req("GET", P, undefined, a.token);
+check("editar sem mandar CPF mantém o CPF", r.j.find(c => c.id === maria)?.documento === "52998224725", r.j);
+// Outra loja pode ter cliente com o mesmo CPF.
+const b = await contaComEmpresa(0, "Outra loja");
+r = await req("POST", `/api/empresas/${b.empresaId}/clientes`, { nome: "Maria", documento: "529.982.247-25" }, b.token);
+check("mesmo CPF em outra loja -> 200", r.s === 200, r);
+console.log(achados.length ? `\n${achados.length} falha(s)` : "\nTudo certo");

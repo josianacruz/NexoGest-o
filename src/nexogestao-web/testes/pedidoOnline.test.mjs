@@ -47,3 +47,10 @@ test("modos e categorias na ordem certa", () => {
   assert.deepEqual(porCategoria(itens).map(([g, l]) => [g, l.length]), [["Lanches", 1], ["Bebidas", 1], ["Outros", 1]]);
   assert.equal(linkDoCardapio("https://site.app", 7), "https://site.app/pedir/7");
 });
+
+test("total usa a conta de preço por quantidade que a tela passar", () => {
+  const comFaixa = [{ id: 1, preco: 15, faixas: [{ quantidade: 2, preco: 25 }] }];
+  const conta = (i, q) => Math.floor(q / 2) * 25 + (q % 2) * i.preco;
+  assert.deepEqual(totalDoPedido({ 1: 3 }, comFaixa, conta), { unidades: 3, valor: 40 });
+  assert.deepEqual(totalDoPedido({ 1: 3 }, comFaixa), { unidades: 3, valor: 45 });
+});

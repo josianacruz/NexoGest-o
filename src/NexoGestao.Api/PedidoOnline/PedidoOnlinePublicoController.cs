@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.PedidoOnline;
@@ -25,6 +26,7 @@ public record PedidoOnlineRequest(
 // e entra nos relatórios). Só para quem tem Comandas e Produtos e ligou "Pedidos pelo site". Salão tem o seu próprio.
 [ApiController]
 [Route("api/publico/pedido-online")]
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class PedidoOnlinePublicoController : ControllerBase
 {
     public const int MaximoPorItem = 20;
@@ -66,13 +68,17 @@ public class PedidoOnlinePublicoController : ControllerBase
         var (empresa, config) = loja.Value;
 
         Context.EmpresaAtualId = empresaId;
-        // Mostra só o que dá para vender: ativo e com estoque (a comanda confere o estoque ao fechar). Nunca custo nem estoque.
-        var itens = await Context.Produtos.AsNoTracking()
-            .Where(p => p.Ativo && p.Estoque > 0)
+        // Mostra só o que dá para vender: ativo e com estoque; combo enquanto der pra montar com os itens (a comanda
+        // confere o estoque ao fechar). Preço por quantidade ("2 por R$ 25") vai junto. Nunca custo nem estoque.
+        var lidos = await Context.Produtos.AsNoTracking()
+            .Where(p => p.Ativo && !p.Excluido && (p.EhCombo
+                ? p.ItensCombo.Any() && p.ItensCombo.All(i => i.Produto.Estoque >= i.Quantidade)
+                : p.Estoque > 0))
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(200)
-            .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl })
+            .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, p.FaixasPrecoJson })
             .ToListAsync();
+        var itens = lidos.Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, faixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson) });
 
         Response.Headers.CacheControl = "no-store";
         return Ok(new
@@ -133,14 +139,30 @@ public class PedidoOnlinePublicoController : ControllerBase
         Context.EmpresaAtualId = empresaId;
         var ids = linhas.Select(l => l.ProdutoId).ToList();
         var produtos = await Context.Produtos.AsNoTracking()
-            .Where(p => ids.Contains(p.Id) && p.Ativo)
-            .Select(p => new { p.Id, p.Nome, p.Preco, p.Estoque })
+            .Where(p => ids.Contains(p.Id) && p.Ativo && !p.Excluido)
+            .Select(p => new { p.Id, p.Nome, p.Preco, p.Estoque, p.EhCombo, p.FaixasPrecoJson })
             .ToListAsync();
         if (produtos.Count != ids.Count)
             return BadRequest(new { mensagem = "Algum item saiu do cardápio. Atualize a página e peça de novo." });
-        var semEstoque = linhas.Select(l => (l, p: produtos.First(x => x.Id == l.ProdutoId))).FirstOrDefault(x => x.p.Estoque < x.l.Quantidade);
-        if (semEstoque.p is not null)
-            return BadRequest(new { mensagem = semEstoque.p.Estoque <= 0 ? $"{semEstoque.p.Nome} acabou." : $"Só temos {semEstoque.p.Estoque} de {semEstoque.p.Nome}." });
+
+        // Estoque: combo conta pelos itens de dentro (o mesmo que a comanda baixa ao fechar).
+        var combos = await Combos.CarregarAsync(Context, ids);
+        var baixas = Combos.BaixasDeEstoque(linhas.Select(l => (l.ProdutoId, l.Quantidade)), combos);
+        var idsDoEstoque = baixas.Select(b => b.ProdutoId).ToList();
+        var estoques = await Context.Produtos.AsNoTracking()
+            .Where(p => idsDoEstoque.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => new { p.Nome, p.Estoque });
+        foreach (var (produtoId, quantidade) in baixas)
+        {
+            var e = estoques.GetValueOrDefault(produtoId);
+            if (e is null || e.Estoque < quantidade)
+            {
+                var pedido = produtos.FirstOrDefault(x => x.Id == produtoId);
+                if (pedido is not null && !pedido.EhCombo)
+                    return BadRequest(new { mensagem = pedido.Estoque <= 0 ? $"{pedido.Nome} acabou." : $"Só temos {pedido.Estoque} de {pedido.Nome}." });
+                return BadRequest(new { mensagem = $"Não temos {e?.Nome ?? "um dos itens"} para montar tudo o que você pediu. Tire um pouco e peça de novo." });
+            }
+        }
 
         // Toque duplo, internet que oscila ou "enviar" de novo: o mesmo pedido em menos de 2 minutos volta o que já existe.
         var desde = DateTime.UtcNow - JanelaDeRepeticao;
@@ -150,7 +172,12 @@ public class PedidoOnlinePublicoController : ControllerBase
             .Select(c => new { c.Numero, c.CodigoPublico, Itens = c.Itens.Select(i => new { i.ProdutoId, i.Quantidade }).ToList() })
             .ToListAsync();
         var igual = recentes.FirstOrDefault(r => r.Itens.Count == linhas.Count && linhas.All(l => r.Itens.Any(i => i.ProdutoId == l.ProdutoId && i.Quantidade == l.Quantidade)));
-        var total = linhas.Sum(l => l.Quantidade * produtos.First(p => p.Id == l.ProdutoId).Preco);
+        // Mesma conta da comanda ao fechar: preço por quantidade, se a loja usa.
+        var total = linhas.Sum(l =>
+        {
+            var p = produtos.First(x => x.Id == l.ProdutoId);
+            return PrecoPorQuantidade.Total(p.Preco, PrecoPorQuantidade.Ler(p.FaixasPrecoJson), l.Quantidade);
+        });
         if (igual is not null)
             return Ok(new { numero = igual.Numero, codigo = igual.CodigoPublico, total, repetido = true });
 
@@ -188,8 +215,14 @@ public class PedidoOnlinePublicoController : ControllerBase
 
         var empresa = await Context.Empresas.AsNoTracking().FirstAsync(e => e.Id == comanda.EmpresaId);
         var config = await Context.ConfiguracoesPedidoOnline.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == comanda.EmpresaId);
-        var itens = comanda.Itens.Select(i => new { i.Produto.Nome, i.Quantidade, i.Produto.Preco }).ToList();
-        var total = itens.Sum(i => i.Quantidade * i.Preco);
+        var itens = comanda.Itens.Select(i => new
+        {
+            i.Produto.Nome,
+            i.Quantidade,
+            i.Produto.Preco,
+            subtotal = PrecoPorQuantidade.Total(i.Produto.Preco, PrecoPorQuantidade.Ler(i.Produto.FaixasPrecoJson), i.Quantidade),
+        }).ToList();
+        var total = itens.Sum(i => i.subtotal);
         var aberta = comanda.Status == StatusComanda.Aberta;
 
         object? pix = null;

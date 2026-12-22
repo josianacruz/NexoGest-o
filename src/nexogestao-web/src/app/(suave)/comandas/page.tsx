@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Drawer from "../../_components/Drawer";
 import PageHeader from "../../_components/PageHeader";
+import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
+import { useCaixa } from "../../_suave/caixa/useCaixa";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, botaoPerigo, cardStyle } from "../../_components/ui";
 import { avisarPagamento } from "../../../lib/pagamentoOk";
@@ -14,11 +16,20 @@ import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
 import Link from "next/link";
+import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
+import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
+import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
+import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 interface Produto {
   id: number;
   nome: string;
   preco: number;
+  codigoBarras?: string | null;
+  ehCombo?: boolean;
+  itensCombo?: ItemDoCombo[] | null;
 }
 
 interface Cliente {
@@ -33,7 +44,11 @@ interface ItemComanda {
   nome: string;
   quantidade: number;
   preco: number;
+  // Já com o preço por quantidade ("2 por R$ 25"); versão antiga da API não manda.
+  subtotal?: number;
 }
+
+const subtotalDoItem = (i: ItemComanda) => i.subtotal ?? i.preco * i.quantidade;
 
 interface Comanda {
   id: number;
@@ -66,6 +81,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
 }
 
 export default function ComandasPage() {
+  const { liberado: caixaLiberado } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -74,6 +90,8 @@ export default function ComandasPage() {
   const [comandas, setComandas] = useState<Comanda[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava sem esperar a tela redesenhar: a câmera pode mandar a próxima leitura antes disso.
+  const salvandoRef = useRef(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
   const [nomeNovaComanda, setNomeNovaComanda] = useState("");
@@ -81,6 +99,9 @@ export default function ComandasPage() {
 
   const [comandaAbertaId, setComandaAbertaId] = useState<number | null>(null);
   const [produtoSelecionado, setProdutoSelecionado] = useState("");
+  // Código lido que ainda não é de nenhum produto: abre o cadastro rápido e, salvo, já põe na comanda.
+  const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
+  const campoCodigo = useRef<CampoCodigoBarrasRef>(null);
   const [quantidade, setQuantidade] = useState("1");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [valorRecebido, setValorRecebido] = useState("");
@@ -210,11 +231,46 @@ export default function ComandasPage() {
   }
 
   async function adicionarItem() {
-    if (salvando || !comandaAbertaId || !produtoSelecionado || !empresaId) return;
+    if (!produtoSelecionado) return;
+    if (await lancarNaComanda(Number(produtoSelecionado), Number(quantidade || "1"))) {
+      setProdutoSelecionado("");
+      setQuantidade("1");
+    }
+  }
+
+  // Leitura do código (câmera, leitor USB ou digitado, que também aceita o nome): a API soma na mesma linha quando repete.
+  async function lerCodigo(codigo: string, digitado?: string): Promise<AvisoDaLeitura> {
+    const busca: ResultadoDaBusca<Produto> =
+      digitado === undefined
+        ? (() => {
+            const p = acharPorCodigo(produtos, codigo);
+            return p ? { tipo: "produto", produto: p, porNome: false } : { tipo: "codigoNovo", codigo };
+          })()
+        : buscarPorCodigoOuNome(produtos, digitado);
+    if (busca.tipo === "varios") {
+      const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
+    }
+    if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
+    if (busca.tipo === "codigoNovo") {
+      campoCodigo.current?.fecharCamera();
+      setCodigoNovo(busca.codigo);
+      return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
+    }
+    const produto = busca.produto;
+    const ok = await lancarNaComanda(produto.id, 1);
+    return ok
+      ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
+      : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
+  }
+
+  async function lancarNaComanda(produtoId: number, qtd: number): Promise<boolean> {
+    if (salvandoRef.current || !comandaAbertaId || !empresaId) return false;
     setErro(null);
     const token = getToken();
-    if (!token) return;
+    if (!token) return false;
 
+    salvandoRef.current = true;
     setSalvando(true);
     try {
       const res = await fetch(
@@ -226,21 +282,21 @@ export default function ComandasPage() {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            produtoId: Number(produtoSelecionado),
-            quantidade: Number(quantidade || "1"),
+            produtoId,
+            quantidade: Math.max(1, Math.trunc(qtd) || 1),
           }),
         }
       );
 
       if (!res.ok) {
         setErro(await mensagemDeErro(res, "Não foi possível adicionar o item."));
-        return;
+        return false;
       }
 
-      setProdutoSelecionado("");
-      setQuantidade("1");
       await carregarTudo();
+      return true;
     } finally {
+      salvandoRef.current = false;
       setSalvando(false);
     }
   }
@@ -302,7 +358,7 @@ export default function ComandasPage() {
 
   const comandaAberta = comandas.find((c) => c.id === comandaAbertaId) ?? null;
   const totalAberta = comandaAberta
-    ? comandaAberta.itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0)
+    ? comandaAberta.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0)
     : 0;
   const valorPago = Number(valorRecebido || "0");
   const faltante =
@@ -454,18 +510,19 @@ export default function ComandasPage() {
             </Link>
           }
         />
+        <AvisoCaixaFechado mostrar={!caixaLiberado} oQue="fechar comandas" />
 
         <div className={`${cardStyle} p-4 mb-4 flex flex-wrap gap-3 items-end`}>
           <div className="flex flex-col gap-1">
             <label className={labelStyle}>Nome do cliente (opcional)</label>
             <input
               value={nomeNovaComanda}
-              onChange={(e) => setNomeNovaComanda(e.target.value)}
+              onChange={(e) => setNomeNovaComanda(filtrarNomeDeItem(e.target.value))}
               placeholder="Ex: João"
               className={`${inputStyle} w-48`}
             />
           </div>
-          <button onClick={abrirComanda} disabled={salvando} className={botaoPrimario}>
+          <button data-ajuda="comanda-abrir" onClick={abrirComanda} disabled={salvando} className={botaoPrimario}>
             {salvando ? "Abrindo..." : "+ Abrir comanda"}
           </button>
         </div>
@@ -508,7 +565,7 @@ export default function ComandasPage() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {comandasFiltradas.map((c) => {
-              const total = c.itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0);
+              const total = c.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0);
               const qtdItens = c.itens.reduce((soma, i) => soma + i.quantidade, 0);
               const selecionada = selecionadas.includes(c.id);
               return (
@@ -593,7 +650,7 @@ export default function ComandasPage() {
                           </div>
                         </td>
                         <td className="py-2 px-3 text-right font-medium">
-                          R$ {(item.preco * item.quantidade).toFixed(2)}
+                          R$ {subtotalDoItem(item).toFixed(2)}
                         </td>
                         <td className="py-2 px-3 text-right">
                           <button
@@ -611,9 +668,14 @@ export default function ComandasPage() {
               </div>
             )}
 
+            <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
+              <label className={labelStyle}>Código de barras ou nome</label>
+              <CampoCodigoBarras ref={campoCodigo} aoLer={lerCodigo} cameraContinua tituloDaCamera="Passe os produtos da comanda" />
+            </div>
+
             <div className="flex gap-2 items-end">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Produto</label>
+                <label className={labelStyle}>Ou escolha pelo nome</label>
                 <select
                   value={produtoSelecionado}
                   onChange={(e) => setProdutoSelecionado(e.target.value)}
@@ -622,7 +684,7 @@ export default function ComandasPage() {
                   <option value="">Selecione um produto</option>
                   {produtos.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nome} — R$ {p.preco}
+                      {rotuloParaVenda(p)}
                     </option>
                   ))}
                 </select>
@@ -796,7 +858,7 @@ export default function ComandasPage() {
               {erro && <p className="text-sm text-red-600">{erro}</p>}
 
               <div className="flex gap-2">
-                <button
+                <button data-ajuda="comanda-fechar"
                   onClick={fecharComanda}
                   disabled={
                     comandaAberta.itens.length === 0 ||
@@ -815,6 +877,19 @@ export default function ComandasPage() {
             </div>
           </div>
         </Drawer>
+      )}
+      {codigoNovo && empresaId && (
+        <CadastroRapidoPorCodigo
+          empresaId={empresaId}
+          codigo={codigoNovo}
+          textoDoBotao="Cadastrar e pôr na comanda"
+          onFechar={() => setCodigoNovo(null)}
+          onCriado={async (novo) => {
+            setCodigoNovo(null);
+            setProdutos((atual) => [...atual, novo].sort((x, y) => x.nome.localeCompare(y.nome)));
+            await lancarNaComanda(novo.id, 1);
+          }}
+        />
       )}
     </>
   );

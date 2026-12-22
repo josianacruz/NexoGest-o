@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
+using NexoGestao.Api.Vendas;
 
 namespace NexoGestao.Api.Comandas;
 
@@ -32,13 +35,16 @@ public class ComandasController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
+        if (Campos.NomeDeItem(request.NomeCliente, "o nome da comanda", 60, obrigatorio: false) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
+
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
 
         var comanda = new Comanda
         {
             EmpresaId = empresaAutorizada.Value,
             Numero = ultimoNumero + 1,
-            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? null : request.NomeCliente.Trim(),
+            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? null : Campos.Limpar(request.NomeCliente),
         };
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
@@ -70,11 +76,31 @@ public class ComandasController : TenantControllerBase
                 c.Observacao,
                 c.PagarPorPix,
                 c.ClienteAvisouPix,
-                Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco })
+                Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
 
-        return Ok(comandas);
+        // Subtotal já com o preço por quantidade ("2 por R$ 25"), igual ao que o fechamento cobra.
+        return Ok(comandas.Select(c => new
+        {
+            c.Id,
+            c.Numero,
+            c.NomeCliente,
+            c.DataAbertura,
+            c.Origem,
+            c.Celular,
+            c.Modo,
+            c.Mesa,
+            c.Endereco,
+            c.Observacao,
+            c.PagarPorPix,
+            c.ClienteAvisouPix,
+            Itens = c.Itens.Select(i => new
+            {
+                i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,
+                Subtotal = PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade),
+            }),
+        }));
     }
 
     [HttpPost("{comandaId:int}/itens")]
@@ -86,6 +112,8 @@ public class ComandasController : TenantControllerBase
 
         if (request.Quantidade <= 0)
             return BadRequest(new { mensagem = "A quantidade deve ser maior que zero." });
+        if (request.Quantidade > Campos.QuantidadeMaximaPorLinha)
+            return BadRequest(new { mensagem = $"Coloque no máximo {Campos.QuantidadeMaximaPorLinha} unidades de uma vez." });
 
         var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
         if (comanda is null || comanda.Status != StatusComanda.Aberta)
@@ -94,10 +122,15 @@ public class ComandasController : TenantControllerBase
         var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == request.ProdutoId);
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
+        if (!produto.Ativo)
+            return BadRequest(new { mensagem = $"{produto.Nome} foi desativado em Produtos. Ative de novo para vender." });
 
         // Mesmo produto já está na comanda: soma na mesma linha em vez de duplicar.
         var itemExistente = await Context.ItensComanda
             .FirstOrDefaultAsync(i => i.ComandaId == comanda.Id && i.ProdutoId == produto.Id);
+
+        if (ConferirQuantidade(produto, (itemExistente?.Quantidade ?? 0) + request.Quantidade) is { } erroQuantidade)
+            return BadRequest(new { mensagem = erroQuantidade });
 
         if (itemExistente is not null)
         {
@@ -140,10 +173,28 @@ public class ComandasController : TenantControllerBase
             return Ok(new { removido = true });
         }
 
+        var produtoDoItem = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == item.ProdutoId);
+        // Diminuir sempre pode (é como tirar da mesa); aumentar confere o estoque e o limite.
+        if (produtoDoItem is not null && request.Quantidade > item.Quantidade && ConferirQuantidade(produtoDoItem, request.Quantidade) is { } erroQuantidade)
+            return BadRequest(new { mensagem = erroQuantidade });
+
         item.Quantidade = request.Quantidade;
         await Context.SaveChangesAsync();
 
         return Ok(new { item.Id, item.Quantidade });
+    }
+
+    // Avisa na hora de anotar, e não só no fechamento, quando a quantidade passa do estoque (combo depende dos itens,
+    // então só é conferido ao fechar).
+    private static string? ConferirQuantidade(Produto produto, int quantidade)
+    {
+        if (quantidade > Campos.QuantidadeMaximaPorLinha)
+            return $"Coloque no máximo {Campos.QuantidadeMaximaPorLinha} unidades de um item.";
+        if (produto.EhCombo || quantidade <= produto.Estoque)
+            return null;
+        return produto.Estoque <= 0
+            ? $"{produto.Nome} está sem estoque. Ajuste o estoque em Produtos para vender."
+            : $"Só tem {produto.Estoque} de {produto.Nome} no estoque.";
     }
 
     [HttpDelete("{comandaId:int}/itens/{itemId:int}")]
@@ -206,6 +257,9 @@ public class ComandasController : TenantControllerBase
         if (comanda.Itens.Count == 0)
             return BadRequest(new { mensagem = "A comanda precisa ter pelo menos um item para ser fechada." });
 
+        if (await CaixaUtil.BloqueiaVendaAsync(Context, empresaAutorizada.Value))
+            return CaixaUtil.RespostaCaixaFechado();
+
         if (string.IsNullOrWhiteSpace(request.FormaPagamento))
             return BadRequest(new { mensagem = "Informe a forma de pagamento." });
 
@@ -222,6 +276,15 @@ public class ComandasController : TenantControllerBase
             (request.FormaPagamentoRecebimento is null || !Enum.IsDefined(request.FormaPagamentoRecebimento.Value)))
             return BadRequest(new { mensagem = "Informe a forma de pagamento do valor recebido agora." });
 
+        if (RegrasDaVenda.ValidarForma(request.FormaPagamento) is { } erroForma)
+            return BadRequest(new { mensagem = erroForma });
+
+        if (request.ValorRecebido is < 0)
+            return BadRequest(new { mensagem = "O valor recebido não pode ser negativo." });
+
+        if (await RegrasDaVenda.ValidarClienteAsync(Context, request.ClienteId) is { } erroCliente)
+            return BadRequest(new { mensagem = erroCliente });
+
         var venda = new Venda
         {
             EmpresaId = empresaAutorizada.Value,
@@ -235,27 +298,38 @@ public class ComandasController : TenantControllerBase
         // ambas passarem no cheque vendo a mesma última unidade disponível.
         await using var transacao = await Context.Database.BeginTransactionAsync();
 
+        // Trava a comanda: num duplo clique em "Fechar", o segundo espera o primeiro e já a encontra fechada
+        // (antes, os dois viravam venda e o estoque baixava duas vezes).
+        if (Context.Database.IsRelational() && await RegrasDaVenda.TravarStatusDaComandaAsync(Context, comandaId) != StatusComanda.Aberta)
+            return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
+
         decimal total = 0;
-        var estoqueFinalPorProduto = new Dictionary<int, int>();
-        foreach (var item in comanda.Itens)
+        foreach (var grupo in comanda.Itens.GroupBy(i => i.ProdutoId))
         {
-            var estoqueAtual = estoqueFinalPorProduto.TryGetValue(item.ProdutoId, out var jaLido)
-                ? jaLido
-                : await EstoqueUtil.TravarEObterEstoqueAsync(Context, item.ProdutoId);
-
-            if (estoqueAtual < item.Quantidade)
-                return BadRequest(new { mensagem = $"Estoque insuficiente de {item.Produto.Nome}." });
-
-            venda.Itens.Add(new ItemVenda
+            var produto = grupo.First().Produto;
+            var quantidade = grupo.Sum(i => i.Quantidade);
+            foreach (var (qtd, unitario) in PrecoPorQuantidade.Linhas(produto.Preco, PrecoPorQuantidade.Ler(produto.FaixasPrecoJson), quantidade))
             {
-                ProdutoId = item.ProdutoId,
-                Quantidade = item.Quantidade,
-                PrecoUnitario = item.Produto.Preco,
-            });
-            total += item.Produto.Preco * item.Quantidade;
-            estoqueFinalPorProduto[item.ProdutoId] = estoqueAtual - item.Quantidade;
+                venda.Itens.Add(new ItemVenda { ProdutoId = produto.Id, Quantidade = qtd, PrecoUnitario = unitario });
+                total += unitario * qtd;
+            }
         }
         venda.Total = total;
+
+        // Combo baixa o estoque dos itens de dentro; produto comum baixa ele mesmo.
+        var combos = await Combos.CarregarAsync(Context, comanda.Itens.Select(i => i.ProdutoId));
+        var baixas = Combos.BaixasDeEstoque(comanda.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos);
+        var estoqueFinalPorProduto = new Dictionary<int, int>();
+        foreach (var (produtoId, quantidade) in baixas)
+        {
+            var estoqueAtual = await EstoqueUtil.TravarEObterEstoqueAsync(Context, produtoId);
+            if (estoqueAtual < quantidade)
+            {
+                var nome = await Context.Produtos.AsNoTracking().Where(p => p.Id == produtoId).Select(p => p.Nome).FirstOrDefaultAsync();
+                return BadRequest(new { mensagem = $"Estoque insuficiente de {nome}." });
+            }
+            estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
+        }
 
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
         {
@@ -295,16 +369,16 @@ public class ComandasController : TenantControllerBase
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.
         ContaReceber? contaReceber = null;
-        if (request.FormaPagamento == "Fiado" && venda.SaldoDevedor is > 0)
+        if (request.FormaPagamento is "Fiado" or "Dinheiro" && venda.SaldoDevedor is > 0 && request.ClienteId is not null)
         {
             contaReceber = new ContaReceber
             {
                 EmpresaId = empresaAutorizada.Value,
-                ClienteId = request.ClienteId!.Value,
+                ClienteId = request.ClienteId.Value,
                 Venda = venda,
                 ValorOriginal = total,
                 ValorPendente = venda.SaldoDevedor.Value,
-                DataVencimento = DateTime.SpecifyKind(request.DataVencimento!.Value, DateTimeKind.Utc),
+                DataVencimento = RegrasDaVenda.VencimentoDoResto(request.DataVencimento),
             };
             Context.ContasReceber.Add(contaReceber);
         }

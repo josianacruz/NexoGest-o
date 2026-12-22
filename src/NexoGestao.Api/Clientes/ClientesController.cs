@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -7,8 +7,9 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Clientes;
 
-public record CriarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null);
-public record AtualizarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null);
+public record CriarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null, string? Documento = null);
+// Documento null = formulário antigo, que não manda o campo: o CPF guardado fica como está. "" apaga.
+public record AtualizarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null, string? Documento = null);
 
 // Aniversário digitado como "dd/mm" (ou vazio). Aceita 29/02.
 public static class Aniversario
@@ -45,15 +46,27 @@ public class ClientesController : TenantControllerBase
 
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do cliente é obrigatório." });
+        if (Campos.NomeDePessoa(request.Nome, "o nome do cliente") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if (Campos.TelefoneOpcional(request.Telefone) is { } erroTelefone)
+            return BadRequest(new { mensagem = erroTelefone, campo = "telefone" });
+        if (Campos.EmailOpcional(request.Email) is { } erroEmail)
+            return BadRequest(new { mensagem = erroEmail, campo = "email" });
         if (!Aniversario.TentarLer(request.Aniversario, out var dia, out var mes))
             return BadRequest(new { mensagem = "Escreva o aniversário como dia/mês, por exemplo 25/03." });
+        if (Campos.DocumentoOpcional(request.Documento) is { } erroDocumento)
+            return BadRequest(new { mensagem = erroDocumento, campo = "documento" });
+        var documento = Campos.SoDigitos(request.Documento);
+        if (await DonoDoDocumentoAsync(documento, null) is { } dono)
+            return Conflict(new { mensagem = MensagemDocumentoRepetido(documento, dono), campo = "documento" });
 
         var cliente = new Cliente
         {
             EmpresaId = empresaAutorizada.Value,
-            Nome = request.Nome,
-            Telefone = request.Telefone,
-            Email = request.Email,
+            Nome = Campos.Limpar(request.Nome),
+            Telefone = string.IsNullOrWhiteSpace(request.Telefone) ? null : request.Telefone.Trim(),
+            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+            Documento = documento.Length == 0 ? null : documento,
             AniversarioDia = dia,
             AniversarioMes = mes,
         };
@@ -73,6 +86,7 @@ public class ClientesController : TenantControllerBase
         var hoje = DateTime.UtcNow.Date;
 
         var clientes = await Context.Clientes
+            .Where(c => c.Ativo)
             .OrderBy(c => c.Nome)
             .Select(c => new
             {
@@ -80,6 +94,7 @@ public class ClientesController : TenantControllerBase
                 c.Nome,
                 c.Telefone,
                 c.Email,
+                c.Documento,
                 c.AniversarioDia,
                 c.AniversarioMes,
                 SaldoDevedor = Context.Vendas
@@ -117,7 +132,7 @@ public class ClientesController : TenantControllerBase
         var corte = agora.AddDays(-dias);
 
         var linhas = await Context.Clientes
-            .Where(c => c.Telefone != null && c.Telefone != "")
+            .Where(c => c.Ativo && c.Telefone != null && c.Telefone != "")
             .Select(c => new
             {
                 c.Id,
@@ -129,7 +144,7 @@ public class ClientesController : TenantControllerBase
                 ProximaAgenda = Context.Agendamentos
                     .Where(a => a.ClienteId == c.Id && a.DataHora > agora && (a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Confirmado))
                     .Min(a => (DateTime?)a.DataHora),
-                UltimaVenda = Context.Vendas.Where(v => v.ClienteId == c.Id).Max(v => (DateTime?)v.Data),
+                UltimaVenda = Context.Vendas.Where(v => v.ClienteId == c.Id && !v.Cancelada).Max(v => (DateTime?)v.Data),
             })
             .ToListAsync();
 
@@ -197,7 +212,7 @@ public class ClientesController : TenantControllerBase
             return BadRequest(new { mensagem = "Mês inválido." });
 
         var lista = await Context.Clientes
-            .Where(c => c.AniversarioMes == m && c.AniversarioDia != null)
+            .Where(c => c.Ativo && c.AniversarioMes == m && c.AniversarioDia != null)
             .OrderBy(c => c.AniversarioDia).ThenBy(c => c.Nome)
             .Select(c => new { c.Id, c.Nome, c.Telefone, Dia = c.AniversarioDia!.Value, Mes = m })
             .ToListAsync();
@@ -222,9 +237,26 @@ public class ClientesController : TenantControllerBase
         if (cliente is null)
             return NotFound(new { mensagem = "Cliente não encontrado." });
 
-        cliente.Nome = request.Nome;
-        cliente.Telefone = request.Telefone;
-        cliente.Email = request.Email;
+        // Só confere o que mudou: cadastro antigo (ex.: telefone sem DDD) continua editável no resto.
+        if (Campos.Limpar(request.Nome) != Campos.Limpar(cliente.Nome) && Campos.NomeDePessoa(request.Nome, "o nome do cliente") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if ((request.Telefone ?? "").Trim() != (cliente.Telefone ?? "").Trim() && Campos.TelefoneOpcional(request.Telefone) is { } erroTelefone)
+            return BadRequest(new { mensagem = erroTelefone, campo = "telefone" });
+        if ((request.Email ?? "").Trim() != (cliente.Email ?? "").Trim() && Campos.EmailOpcional(request.Email) is { } erroEmail)
+            return BadRequest(new { mensagem = erroEmail, campo = "email" });
+        var documento = request.Documento is null ? cliente.Documento ?? "" : Campos.SoDigitos(request.Documento);
+        if (documento != (cliente.Documento ?? ""))
+        {
+            if (Campos.DocumentoOpcional(request.Documento) is { } erroDocumento)
+                return BadRequest(new { mensagem = erroDocumento, campo = "documento" });
+            if (await DonoDoDocumentoAsync(documento, cliente.Id) is { } dono)
+                return Conflict(new { mensagem = MensagemDocumentoRepetido(documento, dono), campo = "documento" });
+        }
+
+        cliente.Nome = Campos.Limpar(request.Nome);
+        cliente.Telefone = string.IsNullOrWhiteSpace(request.Telefone) ? null : request.Telefone.Trim();
+        cliente.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        cliente.Documento = documento.Length == 0 ? null : documento;
         // Formulários antigos não mandam o campo: só mexe no aniversário quando ele vem.
         if (request.Aniversario is not null)
         {
@@ -235,5 +267,38 @@ public class ClientesController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { cliente.Id, cliente.Nome });
+    }
+
+    // Outro cliente ativo da mesma loja com o mesmo CPF/CNPJ (o filtro da empresa já limita à loja atual).
+    private async Task<string?> DonoDoDocumentoAsync(string documento, int? tirandoId)
+    {
+        if (documento.Length == 0)
+            return null;
+        return await Context.Clientes
+            .Where(c => c.Ativo && c.Documento == documento && c.Id != (tirandoId ?? 0))
+            .Select(c => c.Nome)
+            .FirstOrDefaultAsync();
+    }
+
+    private static string MensagemDocumentoRepetido(string documento, string dono) =>
+        $"Esse {(documento.Length == 14 ? "CNPJ" : "CPF")} já está no cadastro de {dono}.";
+
+    // Excluir cliente: some das listas, mas as vendas, horários e contas dela continuam no histórico
+    // (apagar de verdade quebraria relatórios e cobranças antigas). Se ela voltar pelo link com o mesmo celular, reaparece.
+    [HttpDelete("{clienteId:int}")]
+    public async Task<IActionResult> Excluir(int empresaId, int clienteId)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Clientes);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var cliente = await Context.Clientes.FirstOrDefaultAsync(c => c.Id == clienteId && c.Ativo);
+        if (cliente is null)
+            return NotFound(new { mensagem = "Cliente não encontrado." });
+
+        cliente.Ativo = false;
+        await Context.SaveChangesAsync();
+
+        return Ok(new { excluido = true });
     }
 }

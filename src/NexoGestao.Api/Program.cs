@@ -24,8 +24,16 @@ var builder = WebApplication.CreateBuilder(args);
 // Enums trafegam como nome (ex.: "Pix"), nunca como número — necessário pro
 // FormaPagamentoRecebido do módulo financeiro (e deixa qualquer enum futuro
 // legível no corpo da requisição/resposta em vez de um índice arbitrário).
-builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers(o => o.Filters.Add<NexoGestao.Api.Shared.AcessoBloqueadoFilter>())
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    // Campo no formato errado (letra onde é número, data inválida, campo faltando): resposta em português simples,
+    // no mesmo formato { mensagem } das outras recusas, em vez do erro técnico em inglês.
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = contexto =>
+        new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(new
+        {
+            mensagem = "Algum campo está em branco ou no formato errado (por exemplo, letra onde é número). Confira e tente de novo.",
+            campos = contexto.ModelState.Where(e => e.Value?.Errors.Count > 0).Select(e => e.Key.TrimStart('$', '.')).Where(k => k.Length > 0).ToList(),
+        }));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -57,8 +65,20 @@ builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = Compre
 var conexaoPadrao = ConexaoBanco.Ajustar(builder.Configuration.GetConnectionString("DefaultConnection"));
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(conexaoPadrao));
 
-builder.Services.AddIdentity<IdentityUser, IdentityRole>()
-    .AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
+    {
+        // Senha errada muitas vezes seguidas na mesma conta trava só essa conta por 15 minutos (o limite por IP
+        // sozinho não segura quem tenta de vários endereços). "Esqueci minha senha" destrava na hora.
+        o.Lockout.AllowedForNewUsers = true;
+        o.Lockout.MaxFailedAccessAttempts = NexoGestao.Api.Auth.AuthController.TentativasAntesDeTravar;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(NexoGestao.Api.Auth.AuthController.MinutosTravada);
+        // Senha: 10+ caracteres, sem obrigar símbolo; recusa senha comum e senha com o e-mail (ver RegraDeSenha).
+        NexoGestao.Api.Auth.RegraDeSenha.Aplicar(o.Password);
+    })
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddPasswordValidator<NexoGestao.Api.Auth.SenhaComumValidator>();
+// Hash da senha mais forte (PBKDF2-SHA512, 210 mil rodadas). Senhas antigas são refeitas sozinhas no próximo login.
+builder.Services.Configure<PasswordHasherOptions>(o => o.IterationCount = NexoGestao.Api.Auth.RegraDeSenha.RodadasDoHash);
 
 // Usada pra criptografar credenciais de API de afiliados (App Id/App Secret)
 // em repouso — nativa do ASP.NET Core, sem serviço externo.
@@ -88,6 +108,7 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
 // Monitor da administradora (tela Administração > Monitor): tempos e erros dos pedidos, guardados só na memória.
 builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
+builder.Services.AddSingleton<NexoGestao.Api.Shared.PresencaOnline>();
 // E-mail do "Esqueci minha senha": pelo Brevo (Brevo__ApiKey + Email__Remetente) ou, em servidor que libera, por SMTP.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.IEnvioDeEmail, NexoGestao.Api.Shared.SmtpEnvioDeEmail>(c => c.Timeout = TimeSpan.FromSeconds(15));
 // Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
@@ -96,6 +117,7 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoRender>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
+builder.Services.AddHostedService<NexoGestao.Api.Shared.AvisosDoTesteGratisService>();
 
 // Lê só o 1º redirecionamento de links curtos de afiliada (s.shopee.com.br);
 // AllowAutoRedirect desligado de propósito pra nunca seguir além disso.
@@ -123,6 +145,21 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtAudience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
+});
+
+// Login obrigatório por padrão: toda rota nova nasce fechada. Só as rotas públicas de propósito (página de agendar,
+// cardápio, login, cadastro...) têm [AllowAnonymous]. Antes, uma rota que esquecesse o [Authorize] ficava aberta.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+});
+
+// HTTPS obrigatório no navegador por 1 ano (o Render já entrega só HTTPS; isto impede o navegador de tentar HTTP).
+builder.Services.AddHsts(o =>
+{
+    o.MaxAge = TimeSpan.FromDays(365);
+    o.IncludeSubDomains = false;
+    o.Preload = false;
 });
 
 // Limite por IP nos endpoints públicos (sem login) — impede spam de
@@ -210,7 +247,7 @@ else
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     app.MapSwaggerUI("swagger", options =>
     {
         options.SwaggerEndpoint("/openapi/v1.json", "NexoGestao API v1");
@@ -238,6 +275,15 @@ app.UseForwardedHeaders(opcoesProxy);
 
 app.UseResponseCompression();
 
+// Proteções do navegador em toda resposta da API (auditoria de segurança, B2). Ver CabecalhosDeSeguranca.
+app.Use(async (contexto, proximo) =>
+{
+    CabecalhosDeSeguranca.Aplicar(contexto);
+    await proximo();
+});
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
+
 // Falha de conexão com o banco (Neon acordando, rede oscilando): em vez de "erro 500" genérico, responde 503 com uma
 // mensagem clara e "Retry-After". As telas tentam de novo sozinhas nas leituras e mantêm o que a pessoa digitou.
 app.Use(async (contexto, proximo) =>
@@ -263,10 +309,19 @@ app.UseCors("PermitirFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
+// "Online agora" na tela Novos clientes: cada pedido de quem está logado marca a hora (só na memória).
+app.Use(async (contexto, proximo) =>
+{
+    var usuario = contexto.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                  ?? contexto.User.FindFirst("sub")?.Value;
+    if (usuario is not null)
+        contexto.RequestServices.GetRequiredService<NexoGestao.Api.Shared.PresencaOnline>().Marcar(usuario, DateTime.UtcNow);
+    await proximo();
+});
 app.UseRateLimiter();
 
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok("ok"));
+app.MapGet("/health", () => Results.Ok("ok")).AllowAnonymous();
 
 // Saúde "de verdade": faz uma consulta mínima ao banco e mede o tempo. Serve para monitorar (ex.: um verificador de
 // disponibilidade gratuito) e para conferir a conexão servidor-banco depois de qualquer troca de configuração.
@@ -282,6 +337,6 @@ app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
     {
         return Results.Json(new { banco = "indisponivel", ms = relogio.ElapsedMilliseconds }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
-});
+}).AllowAnonymous();
 
 app.Run();

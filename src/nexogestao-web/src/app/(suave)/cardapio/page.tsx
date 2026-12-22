@@ -17,7 +17,7 @@ export default function CardapioPage() {
       <h1 className="text-2xl font-bold tracking-tight">Cardápio</h1>
       <p className={`mb-4 text-sm ${SUAVE.textoSuave}`}>Seus preços prontos para mandar às clientes.</p>
       {temComidas && (
-        <div className="mb-5 flex gap-2" role="tablist" aria-label="Cardápio">
+        <div data-ajuda="cardapio-abas" className="mb-5 flex gap-2" role="tablist" aria-label="Cardápio">
           <button type="button" role="tab" aria-selected={aba === "servicos"} onClick={() => setAba("servicos")} className={aba === "servicos" ? SUAVE.chipAtivo : SUAVE.chip}>
             ✂️ Serviços
           </button>

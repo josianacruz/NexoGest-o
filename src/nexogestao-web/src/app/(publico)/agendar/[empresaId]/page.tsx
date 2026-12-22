@@ -24,6 +24,7 @@ import {
 import Sucesso, { type Reserva } from "./Sucesso";
 import EnvioDeFotos from "./EnvioDeFotos";
 import NaGeladeira from "./NaGeladeira";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../../../lib/campos";
 
 type Passo = 1 | 2 | 3;
 // Serviço com o preço que a cliente realmente paga: o promocional, se houver promoção no ar.
@@ -381,13 +382,13 @@ export default function AgendarPage() {
               <label htmlFor="nome" className={E.rotulo}>
                 Seu nome
               </label>
-              <input id="nome" className={E.campo} value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" autoCapitalize="words" maxLength={80} required />
+              <input id="nome" className={E.campo} value={nome} onChange={(e) => setNome(filtrarNomeDePessoa(e.target.value))} autoComplete="name" autoCapitalize="words" maxLength={80} required />
             </div>
             <div>
               <label htmlFor="celular" className={E.rotulo}>
                 Seu WhatsApp (com DDD)
               </label>
-              <input id="celular" className={E.campo} type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 91234-5678" value={celular} onChange={(e) => setCelular(e.target.value)} maxLength={20} required />
+              <input id="celular" className={E.campo} type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 91234-5678" value={celular} onChange={(e) => setCelular(mascaraTelefone(e.target.value))} maxLength={20} required />
               <p className={`mt-1.5 text-xs ${E.suave}`}>
                 Usamos só para falar sobre o seu horário. Ao confirmar, você concorda com a{" "}
                 <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">

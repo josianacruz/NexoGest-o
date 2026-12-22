@@ -1,0 +1,38 @@
+import { req, check, contaComEmpresa, achados, novoIp } from "./lib.mjs";
+// ---- cadastro/login
+const ip = novoIp();
+let r = await req("POST", "/api/auth/registrar", { email: "x@y.com", senha: "Teste@12345" }, null, ip);
+check("cadastro sem telefone recusa", r.s === 400, r);
+r = await req("POST", "/api/auth/registrar", { email: "naoeumemail", senha: "Teste@12345", telefone: "16999991234" }, null, ip);
+check("cadastro com e-mail inválido recusa", r.s === 400, r);
+r = await req("POST", "/api/auth/registrar", { email: "", senha: "Teste@12345", telefone: "16999991234" }, null, ip);
+check("cadastro e-mail vazio recusa (400)", r.s === 400, r);
+r = await req("POST", "/api/auth/registrar", {}, null, ip);
+check("cadastro corpo vazio 400", r.s === 400, r);
+const e1 = `dup${Date.now()}@t.dev`;
+r = await req("POST", "/api/auth/registrar", { email: e1, senha: "Teste@12345", telefone: "16999991234" }, null, novoIp());
+r = await req("POST", "/api/auth/registrar", { email: e1.toUpperCase(), senha: "Teste@12345", telefone: "16999991234" }, null, novoIp());
+check("e-mail repetido (maiúsculas) recusa com 409", r.s === 409, r);
+r = await req("POST", "/api/auth/registrar", { email: " " + e1 + " ", senha: "Teste@12345", telefone: "16999991234" }, null, novoIp());
+check("e-mail com espaço tratado (já tem cadastro: 409)", r.s === 409, r);
+r = await req("POST", "/api/auth/login", { email: " " + e1 + " ", senha: "Teste@12345" }, null, novoIp());
+check("login aceita e-mail com espaço em volta", r.s === 200, r);
+r = await req("POST", "/api/auth/login", { email: e1, senha: "errada" }, null, novoIp());
+check("login senha errada 401 pt", r.s === 401 && /inválidos/.test(r.j.mensagem), r);
+r = await req("POST", "/api/auth/login", {}, null, novoIp());
+check("login vazio 400/401 sem 500", r.s === 400 || r.s === 401, r);
+r = await req("POST", "/api/auth/login", { email: null, senha: null }, null, novoIp());
+check("login null sem 500", r.s !== 500, r);
+r = await req("GET", "/api/empresas/minhas", undefined, "token.invalido");
+check("token inválido 401", r.s === 401, r);
+// ---- empresas
+const a = await contaComEmpresa(0, "Loja A");
+r = await req("POST", "/api/empresas", { nome: "", tipoNegocio: 0 }, a.token);
+check("empresa nome vazio 400", r.s === 400, r);
+r = await req("POST", "/api/empresas", { nome: "x".repeat(5000), tipoNegocio: 0 }, a.token);
+check("empresa nome 5000 letras sem 500", r.s !== 500, r);
+r = await req("POST", "/api/empresas", { nome: "Z", tipoNegocio: 99 }, a.token);
+check("empresa tipo inválido 400", r.s === 400, r);
+r = await req("GET", "/api/empresas/minhas", undefined, a.token);
+console.log("minhas:", JSON.stringify(r.j).slice(0, 600));
+console.log("\nACHADOS:", achados);

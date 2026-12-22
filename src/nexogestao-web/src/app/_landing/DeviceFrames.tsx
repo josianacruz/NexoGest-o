@@ -40,9 +40,9 @@ function CartaoEstatistica({ rotulo, valor, destaque = false }: { rotulo: string
 
 export function TelaVendas({ compacta = false }: { compacta?: boolean }) {
   const linhas = [
-    { nome: "Maria Silva", item: "2x Corte + Escova", valor: "R$ 90,00" },
-    { nome: "João Pedro", item: "Tênis 42", valor: "R$ 249,90" },
     { nome: "Ana Souza", item: "Combo Lanche", valor: "R$ 38,50" },
+    { nome: "João Pedro", item: "Tênis 42", valor: "R$ 249,90" },
+    { nome: "Maria Silva", item: "Pulseira prata", valor: "R$ 89,90" },
   ];
   return (
     <div className="flex flex-col gap-3">
@@ -213,9 +213,9 @@ export function TelaAgendamentoPublico() {
           </div>
         ))}
       </div>
-      <button type="button" className="rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-semibold text-white">
+      <div className="rounded-xl bg-violet-200 px-3 py-2.5 text-center text-xs font-semibold text-violet-950 dark:bg-violet-300/25 dark:text-violet-50">
         Confirmar horário
-      </button>
+      </div>
     </div>
   );
 }
