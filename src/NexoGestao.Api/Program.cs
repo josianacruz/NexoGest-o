@@ -84,25 +84,6 @@ builder.Services.Configure<PasswordHasherOptions>(o => o.IterationCount = NexoGe
 // em repouso — nativa do ASP.NET Core, sem serviço externo.
 builder.Services.AddDataProtection();
 
-// Busca só metadados públicos (og:title/og:image) de links de produto da
-// Shopee — nunca login, nunca a API paga/autenticada.
-builder.Services.AddHttpClient<NexoGestao.Api.Shared.ShopeeMetadataFetcher>();
-
-// Descobre links de produtos a partir de palavra-chave via busca pública
-// (DuckDuckGo) — nunca a busca autenticada da própria Shopee.
-builder.Services.AddHttpClient<NexoGestao.Api.Shared.DescobertaShopeeFetcher>();
-
-// A geração de vídeo roda no worker local (src/NexoGestao.Worker), fora desta API.
-// Esta opção só diz onde a API (rodando no mesmo PC do worker) pode ler o MP4 para entregar.
-builder.Services.Configure<NexoGestao.Api.Videos.VideosWorkerOptions>(builder.Configuration.GetSection("Videos:Worker"));
-
-// Radar Shopee: API oficial de afiliados (GraphQL). App ID/Secret só por variável de ambiente
-// (Shopee__Affiliate__AppId / __AppSecret) ou pelo cadastro criptografado da empresa; nunca no código.
-// Sem credenciais nada é consultado. Rotina diária às 8h de Brasília: ver RadarAgendadorService.
-builder.Services.Configure<NexoGestao.Api.Shared.ShopeeAffiliateOptions>(builder.Configuration.GetSection("Shopee:Affiliate"));
-builder.Services.AddHttpClient<NexoGestao.Api.Shared.ShopeeAffiliateApiService>();
-builder.Services.AddScoped<NexoGestao.Api.Radar.RadarService>();
-builder.Services.AddHostedService<NexoGestao.Api.Radar.RadarAgendadorService>();
 // Aviso no celular (ntfy.sh, grátis) de novas contas e de banco enchendo; só funciona se Alertas__NtfyTopico existir.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();
@@ -119,9 +100,9 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoRender>(c => c.Timeo
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.AvisosDoTesteGratisService>();
 
-// Lê só o 1º redirecionamento de links curtos de afiliada (s.shopee.com.br);
+// Lê só o 1º redirecionamento de links curtos do TikTok (vt.tiktok.com) para achar o número do produto;
 // AllowAutoRedirect desligado de propósito pra nunca seguir além disso.
-builder.Services.AddHttpClient<NexoGestao.Api.Shared.ResolvedorLinkAfiliado>()
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.ResolvedorLinkTikTok>(c => c.Timeout = TimeSpan.FromSeconds(6))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
 var jwtKey = builder.Configuration["Jwt:Key"]!;
@@ -174,17 +155,6 @@ builder.Services.AddRateLimiter(options =>
             "{\"mensagem\":\"Muitas tentativas. Aguarde um instante e tente de novo.\"}",
             cancellationToken);
     };
-
-    // Worker local: consulta a fila de tempos em tempos; o limite é por token (ou IP, se faltar).
-    options.AddPolicy("worker", httpContext => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: httpContext.Request.Headers["X-Worker-Token"].ToString() is { Length: > 0 } t
-            ? "t:" + t : "ip:" + (httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"),
-        factory: _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 240,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
 
     // Leitura pública (página da loja, horários livres, novidades): mais folgada, porque a tela adianta pedidos para
     // ficar instantânea e muita gente divide o mesmo IP (rede de operadora, Wi-Fi de salão). Criar coisas continua no

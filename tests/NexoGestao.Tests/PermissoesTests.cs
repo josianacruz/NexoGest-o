@@ -24,8 +24,6 @@ public class PermissoesTests
     private static readonly Dictionary<string, string> SemLoginPermitido = new()
     {
         ["AuthController"] = "login e cadastro",
-        ["WorkerController"] = "worker local: autentica por token próprio (X-Worker-Token)",
-        ["RadarGatilhoController"] = "gatilho diário: autentica por chave (X-Cron-Key)",
     };
 
     private static IEnumerable<Type> Controllers() =>
