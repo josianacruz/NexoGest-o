@@ -10,6 +10,8 @@ namespace NexoGestao.Api.Empresas;
 // Não guarda nada de quem visitou: nem e-mail, nem endereço. O site chama uma vez por visita.
 [ApiController]
 [Route("api/publico/visitas")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class VisitaDoCadastroController : ControllerBase
 {
     private readonly AppDbContext _context;

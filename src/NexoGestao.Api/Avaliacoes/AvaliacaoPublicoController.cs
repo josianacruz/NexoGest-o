@@ -20,6 +20,8 @@ public record AgendarAvaliacaoRequest(DateTime Data, string Hora);
 [ApiController]
 [Route("api/publico/avaliacoes")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class AvaliacaoPublicoController : ControllerBase
 {
     private readonly AppDbContext Context;

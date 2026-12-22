@@ -3,9 +3,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { oQueFaltaNaSenha, codigoDoEndereco } from "../src/lib/senha.ts";
 
-test("senha forte passa; fraca mostra o que falta", () => {
+test("senha de 10+ caracteres passa, mesmo sem símbolo; curta mostra o que falta", () => {
+  assert.deepEqual(oQueFaltaNaSenha("cafe com bolo"), []);
   assert.deepEqual(oQueFaltaNaSenha("Salao@2026"), []);
-  assert.deepEqual(oQueFaltaNaSenha("abc"), ["6 ou mais caracteres", "uma letra maiúscula", "um número", "um símbolo (ex.: ! @ #)"]);
+  assert.deepEqual(oQueFaltaNaSenha("abc"), ["10 ou mais caracteres"]);
+});
+
+test("senha com o próprio e-mail não passa", () => {
+  assert.deepEqual(oQueFaltaNaSenha("mariana1234567", "mariana@gmail.com"), ["tirar o seu e-mail da senha"]);
+  assert.deepEqual(oQueFaltaNaSenha("cafe com bolo", "mariana@gmail.com"), []);
 });
 
 test("código vem do endereço do link", () => {

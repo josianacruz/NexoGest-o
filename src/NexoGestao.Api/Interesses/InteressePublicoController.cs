@@ -15,6 +15,8 @@ public record CriarInteresseRequest(string NomeCliente, string Celular, int Quan
 [ApiController]
 [Route("api/publico/interesses/{token}")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class InteressePublicoController : ControllerBase
 {
     private readonly AppDbContext Context;

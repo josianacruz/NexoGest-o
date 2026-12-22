@@ -14,6 +14,7 @@ import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
 import { filtrarNomeDeItem, filtrarNomeDePessoa, mascaraTelefone } from "../../lib/campos";
+import { DICA_DA_SENHA, SENHA_MINIMO } from "../../lib/senha";
 
 const DIAS_TESTE_GRATIS = 14;
 
@@ -26,7 +27,11 @@ interface ErroIdentity {
 // (ex.: "Passwords must have at least one non alphanumeric character."). Como a pessoa só
 // descobre a regra depois de tentar, traduzimos os códigos conhecidos para algo compreensível.
 const ERROS_SENHA: Record<string, string> = {
-  PasswordTooShort: "A senha precisa ter pelo menos 6 letras ou números.",
+  PasswordTooShort: "A senha precisa ter pelo menos 10 caracteres. Pode ser uma frase.",
+  PasswordTooLong: "A senha pode ter até 128 caracteres.",
+  PasswordTooCommon: "Essa senha é muito usada e fácil de adivinhar. Escolha outra, pode ser uma frase.",
+  PasswordHasEmail: "A senha não pode ter o seu e-mail. Escolha outra.",
+  PasswordRequiresUniqueChars: "A senha precisa ter pelo menos 4 caracteres diferentes.",
   PasswordRequiresNonAlphanumeric: "A senha precisa ter pelo menos um símbolo (ex.: @ ! # $ %).",
   PasswordRequiresDigit: "A senha precisa ter pelo menos um número.",
   PasswordRequiresLower: "A senha precisa ter pelo menos uma letra minúscula.",
@@ -302,7 +307,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={SENHA_MINIMO}
                   className={`${SUAVE.campo} !pr-14`}
                 />
                 <button
@@ -314,7 +319,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
                   {mostrarSenha ? "🙈" : "👁️"}
                 </button>
               </div>
-              <p className={`mt-1.5 text-xs ${SUAVE.textoFraco}`}>Pelo menos 6 caracteres, com letra maiúscula, minúscula, número e um símbolo.</p>
+              <p className={`mt-1.5 text-xs ${SUAVE.textoFraco}`}>{DICA_DA_SENHA}</p>
             </div>
 
               </>

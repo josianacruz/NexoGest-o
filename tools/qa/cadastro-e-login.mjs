@@ -1,21 +1,21 @@
 import { req, check, contaComEmpresa, achados, novoIp } from "./lib.mjs";
 // ---- cadastro/login
 const ip = novoIp();
-let r = await req("POST", "/api/auth/registrar", { email: "x@y.com", senha: "Teste@123" }, null, ip);
+let r = await req("POST", "/api/auth/registrar", { email: "x@y.com", senha: "Teste@12345" }, null, ip);
 check("cadastro sem telefone recusa", r.s === 400, r);
-r = await req("POST", "/api/auth/registrar", { email: "naoeumemail", senha: "Teste@123", telefone: "16999991234" }, null, ip);
+r = await req("POST", "/api/auth/registrar", { email: "naoeumemail", senha: "Teste@12345", telefone: "16999991234" }, null, ip);
 check("cadastro com e-mail inválido recusa", r.s === 400, r);
-r = await req("POST", "/api/auth/registrar", { email: "", senha: "Teste@123", telefone: "16999991234" }, null, ip);
+r = await req("POST", "/api/auth/registrar", { email: "", senha: "Teste@12345", telefone: "16999991234" }, null, ip);
 check("cadastro e-mail vazio recusa (400)", r.s === 400, r);
 r = await req("POST", "/api/auth/registrar", {}, null, ip);
 check("cadastro corpo vazio 400", r.s === 400, r);
 const e1 = `dup${Date.now()}@t.dev`;
-r = await req("POST", "/api/auth/registrar", { email: e1, senha: "Teste@123", telefone: "16999991234" }, null, novoIp());
-r = await req("POST", "/api/auth/registrar", { email: e1.toUpperCase(), senha: "Teste@123", telefone: "16999991234" }, null, novoIp());
+r = await req("POST", "/api/auth/registrar", { email: e1, senha: "Teste@12345", telefone: "16999991234" }, null, novoIp());
+r = await req("POST", "/api/auth/registrar", { email: e1.toUpperCase(), senha: "Teste@12345", telefone: "16999991234" }, null, novoIp());
 check("e-mail repetido (maiúsculas) recusa com 409", r.s === 409, r);
-r = await req("POST", "/api/auth/registrar", { email: " " + e1 + " ", senha: "Teste@123", telefone: "16999991234" }, null, novoIp());
+r = await req("POST", "/api/auth/registrar", { email: " " + e1 + " ", senha: "Teste@12345", telefone: "16999991234" }, null, novoIp());
 check("e-mail com espaço tratado (já tem cadastro: 409)", r.s === 409, r);
-r = await req("POST", "/api/auth/login", { email: " " + e1 + " ", senha: "Teste@123" }, null, novoIp());
+r = await req("POST", "/api/auth/login", { email: " " + e1 + " ", senha: "Teste@12345" }, null, novoIp());
 check("login aceita e-mail com espaço em volta", r.s === 200, r);
 r = await req("POST", "/api/auth/login", { email: e1, senha: "errada" }, null, novoIp());
 check("login senha errada 401 pt", r.s === 401 && /inválidos/.test(r.j.mensagem), r);

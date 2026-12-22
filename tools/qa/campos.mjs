@@ -21,7 +21,7 @@ for (const [nome, m, rota, corpo, esperado] of casos) {
   if (r.s === 400) console.log("     mensagem:", r.j?.mensagem ?? JSON.stringify(r.j).slice(0, 120));
 }
 const ip = novoIp();
-let r = await req("POST", "/api/auth/registrar", { email: `n${Date.now()}@lojateste.com.br`, senha: "Teste@123", telefone: "16 99999-1234", nome: "Ana123" }, null, ip);
+let r = await req("POST", "/api/auth/registrar", { email: `n${Date.now()}@lojateste.com.br`, senha: "Teste@12345", telefone: "16 99999-1234", nome: "Ana123" }, null, ip);
 check("cadastro nome da pessoa com número recusado", r.s === 400, r); console.log("     mensagem:", r.j?.mensagem);
 const s = await contaComEmpresa(2, "Salão Campos");
 const serv = (await req("POST", `/api/empresas/${s.empresaId}/servicos`, { nome: "Corte", duracaoMinutos: 30, preco: 40, permiteAutoagendamento: true }, s.token)).j;

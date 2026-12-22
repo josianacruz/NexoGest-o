@@ -1,5 +1,5 @@
 import { req, check, achados, novoIp } from "./lib.mjs";
-const email = `login${Date.now()}@teste.dev`, senha = "Teste@123";
+const email = `login${Date.now()}@teste.dev`, senha = "Teste@12345";
 let r = await req("POST", "/api/auth/registrar", { email, senha, telefone: "16 99999-1234", nome: "Ana Teste" });
 check("cadastro ok", r.s === 200, r);
 r = await req("POST", "/api/auth/login", { email: `  ${email.toUpperCase()}  `, senha });

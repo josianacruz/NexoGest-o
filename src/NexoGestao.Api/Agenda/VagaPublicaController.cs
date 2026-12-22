@@ -15,6 +15,8 @@ public record ConfirmarVagaRequest(int ServicoId, string NomeCliente, string Cel
 [ApiController]
 [Route("api/publico/vagas/{token}")]
 [EnableRateLimiting("publico")]
+// Página pública (sem login), de propósito: o login obrigatório por padrão não vale aqui.
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class VagaPublicaController : ControllerBase
 {
     private readonly AppDbContext Context;

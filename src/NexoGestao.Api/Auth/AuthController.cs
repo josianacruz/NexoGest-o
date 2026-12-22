@@ -45,6 +45,7 @@ public class AuthController : ControllerBase
     public const string ClaimNome = "nexo_nome";
 
     [HttpPost("registrar")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> Registrar(RegisterRequest request)
     {
@@ -92,13 +93,21 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
         var email = EmailDoCadastro.Limpar(request.Email);
         var usuario = email.Length is > 0 and < 256 ? await _userManager.FindByEmailAsync(email) : null;
         if (usuario is null || string.IsNullOrEmpty(request.Senha))
+        {
+            // E-mail sem conta responde igual a uma conta de verdade (auditoria B5): mesma demora (confere uma senha de
+            // mentira) e a mesma trava depois de 8 tentativas. Assim ninguém descobre quem tem conta pela tela de login.
+            _userManager.PasswordHasher.VerifyHashedPassword(UsuarioDeMentira, HashDeMentira(_userManager.PasswordHasher), request.Senha ?? "");
+            if (TentativasSemConta.Errou(email, DateTime.UtcNow))
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
             return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
+        }
 
         if (await _userManager.IsLockedOutAsync(usuario))
             return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
@@ -127,6 +136,7 @@ public class AuthController : ControllerBase
     // mantém a pessoa logada depois de fechar e abrir o app/navegador, sem pedir email/senha de novo.
     // Rotação: o refresh token usado aqui é invalidado e um novo é devolvido; reusar o antigo nunca mais funciona.
     [HttpPost("refresh")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao-renovar")]
     public async Task<IActionResult> Refresh(RefreshRequest request)
     {
@@ -135,6 +145,13 @@ public class AuthController : ControllerBase
 
         var hash = HashDoToken(request.RefreshToken);
         var registro = await _context.RefreshTokens.FirstOrDefaultAsync(r => r.TokenHash == hash);
+        if (registro is not null && SinalDeTokenRoubado(registro, DateTime.UtcNow))
+        {
+            // Um token já trocado voltou a ser usado: alguém tem uma cópia dele (auditoria M5). Encerra todas as sessões
+            // da conta; a dona entra de novo com a senha e o ladrão fica de fora.
+            await EncerrarTodasAsSessoesAsync(registro.UsuarioId, DateTime.UtcNow);
+            return Unauthorized();
+        }
         if (registro is null || registro.RevogadoEm != null || registro.ExpiraEm < DateTime.UtcNow)
             return Unauthorized();
 
@@ -154,6 +171,7 @@ public class AuthController : ControllerBase
     // Encerramento explícito ("Sair"): revoga o refresh token no servidor para que ele não possa mais
     // ser usado, mesmo que ainda esteja salvo em algum aparelho.
     [HttpPost("logout")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     public async Task<IActionResult> Logout(LogoutRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
@@ -180,6 +198,7 @@ public class AuthController : ControllerBase
     public const string RespostaEsqueci = "Se esse e-mail tiver conta no NexoGestão, mandamos um link para criar uma senha nova. Confira a caixa de entrada e o spam. O link vale 30 minutos.";
 
     [HttpPost("esqueci-senha")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> EsqueciSenha(EsqueciSenhaRequest request)
     {
@@ -206,6 +225,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("nova-senha")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("autenticacao")]
     public async Task<IActionResult> NovaSenha(NovaSenhaRequest request)
     {
@@ -223,7 +243,7 @@ public class AuthController : ControllerBase
         {
             var r = await validador.ValidateAsync(_userManager, usuario, novaSenha);
             if (!r.Succeeded)
-                return BadRequest(new { mensagem = "A senha precisa ter 6 ou mais caracteres, com letra maiúscula, letra minúscula, número e um símbolo (ex.: ! @ #)." });
+                return BadRequest(new { mensagem = RegraDeSenha.Mensagem });
         }
 
         if (await _userManager.HasPasswordAsync(usuario))
@@ -237,10 +257,7 @@ public class AuthController : ControllerBase
         await _userManager.ResetAccessFailedCountAsync(usuario);
 
         // Encerra as sessões abertas dessa conta em todos os aparelhos.
-        var agora = DateTime.UtcNow;
-        foreach (var sessao in await _context.RefreshTokens.Where(r => r.UsuarioId == usuario.Id && r.RevogadoEm == null).ToListAsync())
-            sessao.RevogadoEm = agora;
-        await _context.SaveChangesAsync();
+        await EncerrarTodasAsSessoesAsync(usuario.Id, DateTime.UtcNow);
 
         return Ok(new { mensagem = "Senha trocada. Agora é só entrar com a senha nova." });
     }
@@ -265,6 +282,26 @@ public class AuthController : ControllerBase
         var origem = Request?.Headers.Origin.ToString().Trim().TrimEnd('/');
         return !string.IsNullOrEmpty(origem) && permitidas.Contains(origem, StringComparer.OrdinalIgnoreCase) ? origem : OrigensPermitidas.Producao[0];
     }
+
+    // Dois aparelhos (ou duas abas) renovando ao mesmo tempo usam o mesmo token por alguns segundos: isso é normal.
+    // Reuso depois de 1 minuto de um token que já foi TROCADO por outro é sinal de cópia. Token encerrado pelo "Sair"
+    // (sem substituto) só é recusado.
+    public static readonly TimeSpan FolgaDeRenovacao = TimeSpan.FromMinutes(1);
+
+    public static bool SinalDeTokenRoubado(RefreshToken registro, DateTime agora) =>
+        registro.RevogadoEm is { } revogado && registro.SubstituidoPorHash is not null && agora - revogado > FolgaDeRenovacao;
+
+    private async Task EncerrarTodasAsSessoesAsync(string usuarioId, DateTime agora)
+    {
+        foreach (var sessao in await _context.RefreshTokens.Where(r => r.UsuarioId == usuarioId && r.RevogadoEm == null).ToListAsync())
+            sessao.RevogadoEm = agora;
+        await _context.SaveChangesAsync();
+    }
+
+    private static readonly IdentityUser UsuarioDeMentira = new() { Id = "sem-conta", UserName = "sem-conta" };
+    private static string? _hashDeMentira;
+    private static string HashDeMentira(IPasswordHasher<IdentityUser> hasher) =>
+        _hashDeMentira ??= hasher.HashPassword(UsuarioDeMentira, Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)));
 
     private static string HashDoToken(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
