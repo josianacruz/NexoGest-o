@@ -426,6 +426,10 @@ namespace NexoGestao.Api.Migrations
                     b.Property<DateTime>("DataCadastro")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Documento")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
                     b.Property<string>("Email")
                         .HasColumnType("text");
 
@@ -441,7 +445,7 @@ namespace NexoGestao.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId");
+                    b.HasIndex("EmpresaId", "Documento");
 
                     b.ToTable("Clientes");
                 });

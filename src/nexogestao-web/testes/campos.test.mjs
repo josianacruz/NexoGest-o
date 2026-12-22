@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filtrarNomeDePessoa, erroNomeDePessoa, filtrarNomeDeItem, mascaraTelefone, telefoneComDDD, filtrarValor, filtrarQuantidade, mascaraCPF, mascaraCNPJ, cpfValido, cnpjValido } from "../src/lib/campos.ts";
+import { filtrarNomeDePessoa, erroNomeDePessoa, filtrarNomeDeItem, mascaraTelefone, telefoneComDDD, filtrarValor, filtrarQuantidade, mascaraCPF, mascaraCNPJ, cpfValido, cnpjValido, mascaraDocumento, erroDocumento } from "../src/lib/campos.ts";
 
 test("nome de pessoa: tira número e símbolo ao digitar", () => {
   assert.equal(filtrarNomeDePessoa("Maria123"), "Maria");
@@ -42,4 +42,16 @@ test("CPF e CNPJ com máscara e dígito", () => {
   assert.equal(mascaraCNPJ("11222333000181"), "11.222.333/0001-81");
   assert.equal(cnpjValido("11.222.333/0001-81"), true);
   assert.equal(cnpjValido("11.222.333/0001-80"), false);
+});
+
+test("CPF ou CNPJ no mesmo campo do cliente", () => {
+  assert.equal(mascaraDocumento("529982"), "529.982");
+  assert.equal(mascaraDocumento("52998224725"), "529.982.247-25");
+  assert.equal(mascaraDocumento("112223330001811"), "11.222.333/0001-81");
+  assert.equal(mascaraDocumento("abc529"), "529");
+  assert.equal(erroDocumento(""), null);
+  assert.equal(erroDocumento("529.982.247-25"), null);
+  assert.equal(erroDocumento("11.222.333/0001-81"), null);
+  assert.equal(erroDocumento("529.982.247-24"), "Confira o CPF: algum número está errado.");
+  assert.equal(erroDocumento("529.982"), "O CPF tem 11 números e o CNPJ tem 14. Confira o que foi digitado.");
 });

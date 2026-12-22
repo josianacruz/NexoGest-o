@@ -9,7 +9,7 @@ namespace NexoGestao.Api.Shared;
 // - nome de coisa (produto, serviço, loja, categoria, comanda): letras, números e a pontuação comum de nome de
 //   produto ("Coca-Cola 2 L", "X-Burguer (duplo)", "Kit 3/4", "50% off", "Café ☕"). Sem < > { } [ ] \ ^ ~ ` = ;.
 // - telefone: com DDD; e-mail: formato nome@dominio.com.
-// - CPF e CNPJ: dígitos verificadores conferidos (para quando algum campo pedir documento).
+// - CPF e CNPJ: dígitos verificadores conferidos (campo opcional no cadastro de clientes).
 public static partial class Campos
 {
     public const int MaxNomePessoa = 80;
@@ -75,6 +75,24 @@ public static partial class Campos
         var ok = t.Length <= 254 && !t.Any(char.IsWhiteSpace) && arroba > 0 && arroba == t.LastIndexOf('@')
                  && t[(arroba + 1)..].Split('.') is { Length: >= 2 } partes && partes.All(p => p.Length > 0) && partes[^1].Length >= 2;
         return ok ? null : "Confira o e-mail: ele precisa ser como nome@gmail.com.";
+    }
+
+    public static string SoDigitos(string? texto) => new((texto ?? "").Where(char.IsAsciiDigit).ToArray());
+
+    // CPF (11 números) ou CNPJ (14), com ou sem pontos. Vazio é aceito. Devolve a mensagem de erro, ou null se está certo.
+    public static string? DocumentoOpcional(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+            return null;
+        if (texto.Any(c => !char.IsAsciiDigit(c) && c is not ('.' or '-' or '/' or ' ')))
+            return "Use só números no CPF ou CNPJ.";
+        var d = SoDigitos(texto);
+        return d.Length switch
+        {
+            11 => CpfValido(d) ? null : "Confira o CPF: algum número está errado.",
+            14 => CnpjValido(d) ? null : "Confira o CNPJ: algum número está errado.",
+            _ => "O CPF tem 11 números e o CNPJ tem 14. Confira o que foi digitado.",
+        };
     }
 
     public static string? Valor(decimal valor, string rotulo)

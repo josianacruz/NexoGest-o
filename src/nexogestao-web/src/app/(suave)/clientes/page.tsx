@@ -18,13 +18,14 @@ import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 import { formatarAniversario, normalizarAniversario } from "../../../lib/mensagensSalao";
-import { filtrarNomeDePessoa, mascaraTelefone } from "../../../lib/campos";
+import { erroDocumento, filtrarNomeDePessoa, mascaraDocumento, mascaraTelefone, soDigitos } from "../../../lib/campos";
 
 interface Cliente {
   id: number;
   nome: string;
   telefone?: string | null;
   email?: string | null;
+  documento?: string | null;
   saldoDevedor?: number | null;
   totalPendente: number;
   totalVencido: number;
@@ -43,7 +44,7 @@ interface ContaReceber {
   status: "PENDENTE" | "VENCIDO" | "PAGO";
 }
 
-const formVazio = { nome: "", telefone: "", email: "", aniversario: "" };
+const formVazio = { nome: "", telefone: "", email: "", documento: "", aniversario: "" };
 
 const dataBr = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 
@@ -110,15 +111,15 @@ export default function ClientesPage() {
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
     if (!t) return clientes;
-    return clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").toLowerCase().includes(t) || (c.email ?? "").toLowerCase().includes(t));
+    return clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").toLowerCase().includes(t) || (c.email ?? "").toLowerCase().includes(t) || (soDigitos(t).length >= 3 && (c.documento ?? "").includes(soDigitos(t))));
   }, [clientes, busca]);
 
   // Rascunho automático: se o celular fechar o app no meio do cadastro, o que foi digitado volta ao reabrir.
   const [recuperado, setRecuperado] = useState(false);
   const chaveRascunho = formAberto === "novo" || formAberto === null ? "cliente-novo" : `cliente-${formAberto.id}`;
-  useRascunho(chaveRascunho, form, formAberto !== null, (f) => formAberto === "novo" && !f.nome.trim() && !f.telefone.trim() && !f.email.trim());
+  useRascunho(chaveRascunho, form, formAberto !== null, (f) => formAberto === "novo" && !f.nome.trim() && !f.telefone.trim() && !f.email.trim() && !(f.documento ?? "").trim());
 
-  const dosDados = (c: Cliente) => ({ nome: c.nome, telefone: c.telefone ?? "", email: c.email ?? "", aniversario: formatarAniversario(c.aniversarioDia, c.aniversarioMes) });
+  const dosDados = (c: Cliente) => ({ nome: c.nome, telefone: c.telefone ?? "", email: c.email ?? "", documento: mascaraDocumento(c.documento ?? ""), aniversario: formatarAniversario(c.aniversarioDia, c.aniversarioMes) });
 
   function abrirForm(c: "novo" | Cliente) {
     setErroForm(null);
@@ -168,7 +169,13 @@ export default function ClientesPage() {
         setErroForm("Escreva o aniversário como dia/mês, por exemplo 25/03.");
         return;
       }
-      const corpo = ehSalao ? { ...form, aniversario } : { nome: form.nome, telefone: form.telefone, email: form.email };
+      const problemaDocumento = erroDocumento(form.documento ?? "");
+      if (problemaDocumento) {
+        setErroForm(problemaDocumento);
+        return;
+      }
+      const base = { nome: form.nome, telefone: form.telefone, email: form.email, documento: soDigitos(form.documento ?? "") };
+      const corpo = ehSalao ? { ...base, aniversario } : base;
       const res = await api(editando ? `/clientes/${(formAberto as Cliente).id}` : "/clientes", { method: editando ? "PUT" : "POST", body: JSON.stringify(corpo) });
       if (!res.ok) {
         setErroForm(await mensagemDeErro(res, "Não foi possível salvar o cliente."));
@@ -259,7 +266,7 @@ export default function ClientesPage() {
         </button>
       </div>
 
-      {clientes.length > 0 && <input data-ajuda="cliente-busca" className={SUAVE.campo} placeholder="Buscar por nome, telefone ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
+      {clientes.length > 0 && <input data-ajuda="cliente-busca" className={SUAVE.campo} placeholder="Buscar por nome, telefone, e-mail ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
 
       {erroGeral && (
         <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
@@ -348,6 +355,15 @@ export default function ClientesPage() {
                 E-mail (opcional)
               </label>
               <input id="cli-email" type="email" className={SUAVE.campo} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="cli-doc" className={SUAVE.rotulo}>
+                CPF ou CNPJ (opcional)
+              </label>
+              <input id="cli-doc" className={SUAVE.campo} inputMode="numeric" autoComplete="off" value={form.documento ?? ""} onChange={(e) => setForm({ ...form, documento: mascaraDocumento(e.target.value) })} placeholder="000.000.000-00" maxLength={18} aria-describedby="cli-doc-ajuda" />
+              <p id="cli-doc-ajuda" className={`mt-1 text-xs ${SUAVE.textoFraco}`}>
+                Útil para quem compra fiado. O sistema confere se o número existe.
+              </p>
             </div>
             {ehSalao && (
               <div>

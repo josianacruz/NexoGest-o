@@ -1,4 +1,4 @@
-﻿namespace NexoGestao.Api.Domain;
+namespace NexoGestao.Api.Domain;
 
 public class Cliente
 {
@@ -8,6 +8,8 @@ public class Cliente
     public string Nome { get; set; } = string.Empty;
     public string? Telefone { get; set; }
     public string? Email { get; set; }
+    // CPF (11) ou CNPJ (14), só os números. Opcional: serve para quem vende fiado ou emite nota.
+    public string? Documento { get; set; }
     public DateTime DataCadastro { get; set; } = DateTime.UtcNow;
     // Aniversário só com dia e mês (sem ano): basta para a mensagem do mês e ninguém precisa contar a idade.
     public int? AniversarioDia { get; set; }

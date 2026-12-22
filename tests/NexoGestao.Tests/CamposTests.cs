@@ -103,6 +103,45 @@ public class CamposTests
     [InlineData("00.000.000/0000-00", false)]
     public void Cnpj(string cnpj, bool ok) => Assert.Equal(ok, Campos.CnpjValido(cnpj));
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("529.982.247-25", true)]
+    [InlineData("11.222.333/0001-81", true)]
+    [InlineData("529.982.247-24", false)]
+    [InlineData("5299822472", false)]
+    [InlineData("529a982b247", false)]
+    public void Documento(string? documento, bool ok) => Assert.Equal(ok, Campos.DocumentoOpcional(documento) is null);
+
+    [Fact]
+    public async Task Cliente_com_CPF_errado_ou_repetido_e_recusado_e_editar_sem_mandar_CPF_guarda_o_que_ja_tinha()
+    {
+        var db = await Banco();
+        var c = new ClientesController(db) { ControllerContext = Dona() };
+        Assert.IsType<BadRequestObjectResult>(await c.Criar(1, new CriarClienteRequest("Maria", null, null, null, "529.982.247-24")));
+
+        var ok = Assert.IsType<OkObjectResult>(await c.Criar(1, new CriarClienteRequest("Maria", null, null, null, "529.982.247-25")));
+        var maria = await db.Clientes.SingleAsync(x => x.Nome == "Maria");
+        Assert.Equal("52998224725", maria.Documento);
+
+        // Mesmo CPF em outra cliente da loja: avisa de quem é.
+        var repetido = Assert.IsType<ConflictObjectResult>(await c.Criar(1, new CriarClienteRequest("Joana", null, null, null, "52998224725")));
+        Assert.Contains("Maria", System.Text.Json.JsonSerializer.Serialize(repetido.Value, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        var joana = Assert.IsType<OkObjectResult>(await c.Criar(1, new CriarClienteRequest("Joana", null, null)));
+        var idJoana = (await db.Clientes.SingleAsync(x => x.Nome == "Joana")).Id;
+        Assert.IsType<ConflictObjectResult>(await c.Atualizar(1, idJoana, new AtualizarClienteRequest("Joana", null, null, null, "529.982.247-25")));
+
+        // Formulário antigo (sem o campo) não apaga o CPF; mandar vazio apaga.
+        Assert.IsType<OkObjectResult>(await c.Atualizar(1, maria.Id, new AtualizarClienteRequest("Maria Silva", null, null)));
+        Assert.Equal("52998224725", (await db.Clientes.FindAsync(maria.Id))!.Documento);
+        Assert.IsType<OkObjectResult>(await c.Atualizar(1, maria.Id, new AtualizarClienteRequest("Maria Silva", null, null, null, "")));
+        Assert.Null((await db.Clientes.FindAsync(maria.Id))!.Documento);
+
+        // Agora o CPF está livre para a Joana; CNPJ também vale.
+        Assert.IsType<OkObjectResult>(await c.Atualizar(1, idJoana, new AtualizarClienteRequest("Joana", null, null, null, "52998224725")));
+        Assert.IsType<OkObjectResult>(await c.Atualizar(1, maria.Id, new AtualizarClienteRequest("Maria Silva", null, null, null, "11.222.333/0001-81")));
+    }
+
     private static ControllerContext Dona() => new()
     {
         HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "dona") }, "teste")) },

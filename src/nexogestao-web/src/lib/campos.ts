@@ -92,3 +92,18 @@ export function cnpjValido(texto: string): boolean {
   };
   return digito(12) === Number(d[12]) && digito(13) === Number(d[13]);
 }
+
+// CPF ou CNPJ no mesmo campo: até 11 números vira CPF (000.000.000-00), passou disso vira CNPJ.
+export function mascaraDocumento(texto: string): string {
+  const d = soDigitos(texto).slice(0, 14);
+  return d.length <= 11 ? mascaraCPF(d) : mascaraCNPJ(d);
+}
+
+// Vazio vale (é opcional). Devolve a mensagem de erro, ou null se está certo. Igual ao servidor (Campos.DocumentoOpcional).
+export function erroDocumento(texto: string): string | null {
+  const d = soDigitos(texto);
+  if (d.length === 0) return null;
+  if (d.length === 11) return cpfValido(d) ? null : "Confira o CPF: algum número está errado.";
+  if (d.length === 14) return cnpjValido(d) ? null : "Confira o CNPJ: algum número está errado.";
+  return "O CPF tem 11 números e o CNPJ tem 14. Confira o que foi digitado.";
+}
