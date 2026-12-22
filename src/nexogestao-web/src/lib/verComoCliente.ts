@@ -28,3 +28,43 @@ export function mostraSeletorDeEmpresa(e: EstadoDaVisao & { quantidadeDeEmpresas
 export function mostraCoisasDaDona(e: EstadoDaVisao): boolean {
   return !mostraCoisasDeAdmin(e);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Trava também no servidor. "Ver como a cliente" é o PADRÃO: ao entrar numa loja, a administradora vê só o que a dona
+// vê. Ver tudo (para testar) é uma escolha: desmarcar a caixinha. Enquanto estiver marcada, toda chamada para a API leva
+// o cabeçalho abaixo e o servidor recusa os módulos que a loja não tem, como faz com a dona. Para quem não é
+// administradora o servidor ignora o cabeçalho (a dona já passa sempre pela trava).
+export const CHAVE_VER_COMO_CLIENTE = "nexo_admin_ver_como_cliente";
+export const CABECALHO_VER_COMO_CLIENTE = "X-Ver-Como-Cliente";
+
+/** Só "0" (a administradora desmarcou de propósito) desliga. Sem nada guardado, vale "ver como a cliente". */
+export function verComoClienteGuardado(valorGuardado: string | null): boolean {
+  return valorGuardado !== "0";
+}
+
+/** O pedido vai para a nossa API (e não para outro site)? Só aí o cabeçalho é colocado. */
+export function vaiParaApi(url: string, apiUrl: string): boolean {
+  return !!apiUrl && (url === apiUrl || url.startsWith(apiUrl.replace(/\/$/, "") + "/"));
+}
+
+let instalado = false;
+
+/** Coloca o cabeçalho em toda chamada do painel para a API, inclusive nas telas que usam fetch direto. */
+export function instalarCabecalhoVerComoCliente(apiUrl: string): void {
+  if (instalado || typeof window === "undefined") return;
+  instalado = true;
+  const original = window.fetch.bind(window);
+  window.fetch = (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
+    let guardado: string | null = null;
+    try {
+      guardado = localStorage.getItem(CHAVE_VER_COMO_CLIENTE);
+    } catch {
+      /* sem armazenamento: fica no padrão (ver como a cliente) */
+    }
+    if (!vaiParaApi(url, apiUrl) || !verComoClienteGuardado(guardado)) return original(entrada, init);
+    const headers = new Headers(init?.headers ?? (entrada instanceof Request ? entrada.headers : undefined));
+    headers.set(CABECALHO_VER_COMO_CLIENTE, "1");
+    return original(entrada, { ...init, headers });
+  };
+}

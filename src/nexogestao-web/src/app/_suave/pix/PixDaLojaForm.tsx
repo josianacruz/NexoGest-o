@@ -5,6 +5,7 @@ import { inputStyle, labelStyle, botaoPrimario, cardStyle } from "../../_compone
 import { NOMES_DAS_CHAVES, type PixDaLoja, type TipoChavePix } from "../../../lib/pix";
 import { useEmpresa } from "../EmpresaContext";
 import { esquecerPixDaLoja } from "./usePixDaLoja";
+import { ondeOPixAparece } from "../../../lib/textosDoRamo";
 
 interface Campos {
   tipoChavePix: TipoChavePix;
@@ -79,7 +80,7 @@ export default function PixDaLojaForm() {
           <strong>Para onde vai o dinheiro:</strong> direto para a conta da loja, na hora, sem taxa. Ele não passa pelo NexoGestão.
         </li>
         <li>
-          <strong>Onde o QR Code aparece:</strong> ao receber em Vendas, fiado, Comandas, Contas, Agenda e Cobranças, escolha Pix e toque em &quot;Mostrar QR Code do Pix&quot;. Ele também vai no pedido pelo site e na cobrança pelo WhatsApp.
+          <strong>Onde o QR Code aparece:</strong> {ondeOPixAparece(empresa?.modulos ?? [], empresa?.comandasHabilitadas ?? true)} Escolha Pix e toque em &quot;Mostrar QR Code do Pix&quot;. Ele também vai na cobrança pelo WhatsApp.
         </li>
         <li>
           <strong>Importante:</strong> o sistema não fica sabendo sozinho que o Pix caiu. Confira no app do banco antes de confirmar o pagamento.

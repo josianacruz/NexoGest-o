@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useEmpresa } from "../../_suave/EmpresaContext";
+import { regraDoCaixa } from "../../../lib/textosDoRamo";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 import AbrirCaixaFolha from "../../_suave/caixa/AbrirCaixaFolha";
@@ -19,7 +20,7 @@ const SUGESTOES = {
 // Controle de caixa: abre com o troco, mostra o que entrou por forma de pagamento, entradas e retiradas avulsas,
 // e fecha contando o dinheiro da gaveta. Venda só passa com o caixa aberto (a dona pode desligar essa regra).
 export default function CaixaPage() {
-  const { api } = useEmpresa();
+  const { api, empresa } = useEmpresa();
   const { estado, carregando, recarregar } = useCaixa();
   const [abrindo, setAbrindo] = useState(false);
   const [movimento, setMovimento] = useState<"sangria" | "suprimento" | null>(null);
@@ -120,7 +121,7 @@ export default function CaixaPage() {
           <input type="checkbox" className="mt-0.5 h-5 w-5 accent-violet-500" checked={estado.exigirCaixaAberto} onChange={(e) => mudarRegra(e.target.checked)} />
           <span>
             <span className="block text-sm font-semibold">Só vender com o caixa aberto</span>
-            <span className={`block text-xs ${SUAVE.textoFraco}`}>Ligado: Vendas, Comandas e Contas pedem para abrir o caixa antes de receber.</span>
+            <span className={`block text-xs ${SUAVE.textoFraco}`}>{regraDoCaixa(empresa?.modulos ?? [], empresa?.comandasHabilitadas ?? true)}</span>
           </span>
         </label>
       )}

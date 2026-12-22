@@ -307,7 +307,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
             <span className="font-semibold">{modoSuporte ? `Modo suporte: você está em “${nome?.nome}”` : "Administradora"}</span>
             <label className="flex min-h-11 cursor-pointer items-center gap-2">
               <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={verComoCliente} onChange={alternarVerComoCliente} />
-              Ver como a cliente (só os módulos dela)
+              Ver como a cliente (só os módulos dela; desmarque para ver tudo)
             </label>
             {modoSuporte && (
               <Link href="/admin" className="ml-auto inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
@@ -324,7 +324,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           ) : erro ? (
             <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main>
           ) : empresa?.acesso?.bloqueia && comoDona ? (
-            <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} aoSair={sair} />
+            <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} modulos={empresa.modulos} aoSair={sair} />
           ) : destino ? (
             <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main>
           ) : (

@@ -26,6 +26,7 @@ export interface EmpresaDoTour {
 type Tipo = "Beleza" | "Alimentacao" | "Comercio" | "Servicos" | "Outro";
 
 function tipoDe(tipoNegocio: string | null): Tipo {
+  if (tipoNegocio === "Saude") return "Beleza"; // saúde usa as telas do salão
   if (tipoNegocio === "Beleza" || tipoNegocio === "Alimentacao" || tipoNegocio === "Comercio" || tipoNegocio === "Servicos") return tipoNegocio;
   return "Outro";
 }
@@ -39,6 +40,15 @@ const quemAtende: Record<Tipo, string> = {
 };
 
 // Textos curtos, em palavras do dia a dia. Alguns mudam conforme o tipo de negócio.
+// O que cada ramo encontra em Marketing (mesmas regras da tela de Marketing). Nada de outro ramo no texto.
+const O_QUE_TEM_NO_MARKETING: Record<Tipo, string> = {
+  Beleza: "promoções, tabela de serviços, aniversariantes e um jeito de chamar de volta quem sumiu",
+  Alimentacao: "promoções e o cardápio",
+  Comercio: "promoções e o Story dos seus produtos",
+  Servicos: "promoções e a tabela de serviços",
+  Outro: "promoções e novidades",
+};
+
 function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
   const clientes = quemAtende[tipo];
   return {
@@ -121,7 +131,8 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       icone: "📦",
       titulo: tipo === "Alimentacao" ? "Produtos (o seu cardápio)" : "Produtos",
       texto: tipo === "Alimentacao" ? "Cadastre lanches, pratos e bebidas com preço e foto. É daqui que saem os itens das comandas e das vendas." : "Cadastre o que você vende, com preço, foto e quanto tem em estoque. É daqui que saem os itens das vendas.",
-      dica: "Com um produto pronto, dá para criar um Story para divulgar no Instagram.",
+      // O Story do produto leva ao link de "tenho interesse" (módulo Interesses, só da loja).
+      dica: tipo === "Comercio" ? "Com um produto pronto, dá para criar um Story para divulgar no Instagram." : undefined,
     },
     comandas: {
       id: "comandas",
@@ -173,7 +184,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       modulo: "Marketing",
       icone: "📣",
       titulo: "Marketing",
-      texto: `Crie artes e mensagens prontas para divulgar: promoções, cardápio, aniversariantes e um jeito de chamar de volta quem sumiu.`,
+      texto: `Crie artes e mensagens prontas para divulgar: ${O_QUE_TEM_NO_MARKETING[tipo]}.`,
     },
     relatorios: {
       id: "relatorios",
@@ -213,7 +224,7 @@ const ORDEM: Record<Tipo, string[]> = {
 
 // O passo aparece só se a tela aparece no menu desta empresa (mesmas regras do ShellSuave).
 function telaLigada(passo: PassoDoTour, empresa: EmpresaDoTour, podeAbrir: (href: string) => boolean): boolean {
-  const ehSalao = empresa.tipoNegocio === "Beleza";
+  const ehSalao = empresa.tipoNegocio === "Beleza" || empresa.tipoNegocio === "Saude";
   if (passo.href === "/produtos" && ehSalao) return false;
   if (passo.href === "/contas" && !ehSalao) return false;
   if (!podeAbrir(passo.href)) return false;

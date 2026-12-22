@@ -8,6 +8,7 @@ import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
 import { UM_MINUTO, iniciarAtualizacao } from "../../lib/atualizarSozinho";
 import type { AcessoDaLoja } from "../../lib/testeGratis";
+import { CHAVE_VER_COMO_CLIENTE, instalarCabecalhoVerComoCliente, verComoClienteGuardado } from "../../lib/verComoCliente";
 
 export interface EmpresaAtual {
   id: number;
@@ -52,7 +53,6 @@ interface Contexto {
 }
 
 const Ctx = createContext<Contexto | null>(null);
-const CHAVE_VER_COMO_CLIENTE = "nexo_admin_ver_como_cliente";
 
 // Para componentes que também existem fora do visual suave (ex.: o menu antigo): devolve null em vez de lançar erro.
 export function useEmpresaOpcional() {
@@ -84,16 +84,17 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [brutas, setBrutas] = useState<EmpresaApi[]>([]);
   const [ativaId, setAtivaId] = useState<number | null>(null);
-  const [verComoCliente, setVerComoCliente] = useState(false);
+  const [verComoCliente, setVerComoCliente] = useState(true); // padrão: a administradora vê a loja como a dona
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<Avisos>({ naoLidas: 0, vencidas: 0, interessesNovos: 0, avaliacoesNovas: 0 });
 
   useEffect(() => {
+    instalarCabecalhoVerComoCliente(API_URL);
     try {
-      setVerComoCliente(localStorage.getItem(CHAVE_VER_COMO_CLIENTE) === "1");
+      setVerComoCliente(verComoClienteGuardado(localStorage.getItem(CHAVE_VER_COMO_CLIENTE)));
     } catch {
-      /* ignora */
+      /* ignora: fica no padrão (ver como a cliente) */
     }
     const token = localStorage.getItem("nexo_token");
     if (!token) {

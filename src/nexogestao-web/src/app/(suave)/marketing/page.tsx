@@ -42,7 +42,7 @@ export default function MarketingPage() {
         setTemCardapio(temModulo(ativa.modulos ?? [], "Produtos") && ativa.nicho === "Alimentos");
         setTemServicos(temModulo(escolherEmpresa(empresas).modulos ?? [], "Servicos"));
         // Aniversariantes e "Chamar de volta" são do salão (perfil Beleza).
-        setEhSalao(ativa.tipoNegocio === "Beleza");
+        setEhSalao(ativa.tipoNegocio === "Beleza" || ativa.tipoNegocio === "Saude");
         setTemClientes(temModulo(ativa.modulos ?? [], "Clientes"));
         setTemChamarDeVolta(temModulo(ativa.modulos ?? [], "ChamarDeVolta"));
       }

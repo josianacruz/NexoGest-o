@@ -144,6 +144,38 @@ public class PermissoesTests
         Assert.Null(await admin.Autorizada(99, null));
     }
 
+    private static ControllerContext ContextoVendoComoCliente(ClaimsPrincipal u, string? admins)
+    {
+        var cc = Contexto(u, admins);
+        cc.HttpContext.Request.Headers[TenantControllerBase.CabecalhoVerComoCliente] = "1";
+        return cc;
+    }
+
+    [Fact]
+    public async Task Administradora_em_ver_como_a_cliente_passa_pela_mesma_trava_de_modulos_da_dona()
+    {
+        var db = await Cenario();
+        var admin = new Probe(db, ContextoVendoComoCliente(Usuario("josiana-id", "josiana@x.com"), "josiana@x.com"));
+
+        Assert.Null(await admin.Autorizada(2, Modulo.Agenda));        // loja não tem Agenda: recusado também para ela
+        Assert.Null(await admin.Autorizada(1, Modulo.Vendas));        // salão não tem Vendas
+        Assert.Null(await admin.ComoDono(2, Modulo.Afiliados));
+        Assert.Equal(2, await admin.Autorizada(2, Modulo.Produtos));  // o que a loja tem continua abrindo
+        Assert.Equal(1, await admin.Autorizada(1, Modulo.Agenda));
+        Assert.Equal(2, await admin.Autorizada(2, null));             // telas sem módulo (Configurações) abrem
+        Assert.Null(await admin.Autorizada(99, null));
+    }
+
+    [Fact]
+    public async Task Cabecalho_de_ver_como_cliente_nao_da_nada_a_quem_nao_e_administradora()
+    {
+        var db = await Cenario();
+        var dona = new Probe(db, ContextoVendoComoCliente(Usuario("debora", "debora@x.com"), "josiana@x.com"));
+        Assert.Equal(2, await dona.Autorizada(2, Modulo.Produtos));
+        Assert.Null(await dona.Autorizada(2, Modulo.Agenda));
+        Assert.Null(await dona.Autorizada(1, null));
+    }
+
     [Fact]
     public async Task Cliente_do_salao_so_enxerga_a_propria_empresa_e_so_os_modulos_ligados()
     {

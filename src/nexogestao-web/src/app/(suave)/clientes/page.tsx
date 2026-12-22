@@ -15,6 +15,7 @@ import {
 import { avisarPagamento } from "../../../lib/pagamentoOk";
 import AgendamentoRapido, { type ClienteResumo } from "../../_suave/AgendamentoRapido";
 import { useEmpresa } from "../../_suave/EmpresaContext";
+import { avisoAoApagarCliente } from "../../../lib/textosDoRamo";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 import { formatarAniversario, normalizarAniversario } from "../../../lib/mensagensSalao";
@@ -385,7 +386,7 @@ export default function ClientesPage() {
               (confirmarExcluir ? (
                 <div className={`grid gap-2 rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
                   <p className="font-semibold">Excluir {formAberto.nome}?</p>
-                  <p>Ela sai da sua lista. As vendas e os horários dela continuam no histórico.</p>
+                  <p>{avisoAoApagarCliente(empresa?.modulos ?? [])}</p>
                   <div className="flex flex-wrap justify-end gap-2">
                     <button type="button" onClick={() => setConfirmarExcluir(false)} disabled={salvando} className={`${SUAVE.botaoSecundario} !py-2`}>
                       Voltar
