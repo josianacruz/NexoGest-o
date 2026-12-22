@@ -10,6 +10,8 @@ import {
   mensagemDoProduto,
   paletaDoStory,
   FRASE_DO_STORY,
+  MARGEM_SEGURA_STORY,
+  ladoDaFotoDoProduto,
 } from "../src/lib/storyProduto.ts";
 
 // Foto de mentira: uma lista de pixels RGBA repetidos.
@@ -149,3 +151,14 @@ test("página do link: a cliente escolhe a opção e a mensagem segue a escolha"
   assert.match(mensagemDeInteresse("Kit Jesus", opcoes[1]), /quero 2 Kit Jesus por R\$\s25,00\./);
   assert.deepEqual(opcoesDeCompra(15, null), [{ quantidade: 1, preco: 15 }]);
 });
+
+test("Story do produto: a foto encolhe para o texto caber entre as margens seguras", () => {
+  const curto = ladoDaFotoDoProduto({ nome: "Mini Jesus", linhasDePreco: 1 });
+  const comFrase = ladoDaFotoDoProduto({ nome: "Mini Jesus", detalhe: "Na embalagem, com uma mensagem especial de Jesus para quem você ama", linhasDePreco: 2 });
+  const tudo = ladoDaFotoDoProduto({ nome: "Kit presente de Natal completo", detalhe: "x".repeat(90), linhasDePreco: 3 });
+  assert.ok(curto > comFrase && comFrase > tudo);
+  assert.ok(tudo >= 150);
+  // 640 de altura: sobra o miolo entre o topo e a base cobertos pelos botões do Instagram e do WhatsApp.
+  assert.ok(MARGEM_SEGURA_STORY.topo >= 90 && MARGEM_SEGURA_STORY.base >= 110);
+});
+
