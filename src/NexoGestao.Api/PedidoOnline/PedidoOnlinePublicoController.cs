@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Produtos;
+using NexoGestao.Api.Pix;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.PedidoOnline;
@@ -86,7 +87,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             loja = new { empresa.Nome, empresa.WhatsApp },
             config.Aviso,
             modos = new { noLocal = config.AceitaNoLocal, retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
-            temPix = config.TemPix,
+            temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
             itens,
         });
     }
@@ -123,7 +124,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             return BadRequest(new { mensagem = "Informe o endereço da entrega." });
         if (modo == ModoPedido.Entrega && celular is null)
             return BadRequest(new { mensagem = "Informe um celular para a entrega." });
-        if (request.PagarPorPix && !config.TemPix)
+        if (request.PagarPorPix && await PixDaLoja.ObterAsync(Context, empresaId) is null)
             return BadRequest(new { mensagem = "A loja não recebe Pix pelo site agora. Escolha pagar na hora." });
 
         var linhas = (request.Itens ?? new List<ItemPedidoOnline>())
@@ -214,7 +215,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             return NotFound(new { mensagem = "Pedido não encontrado. Ele pode ter sido cancelado pela loja." });
 
         var empresa = await Context.Empresas.AsNoTracking().FirstAsync(e => e.Id == comanda.EmpresaId);
-        var config = await Context.ConfiguracoesPedidoOnline.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == comanda.EmpresaId);
+        var pixDaLoja = await PixDaLoja.ObterAsync(Context, comanda.EmpresaId);
         var itens = comanda.Itens.Select(i => new
         {
             i.Produto.Nome,
@@ -226,11 +227,11 @@ public class PedidoOnlinePublicoController : ControllerBase
         var aberta = comanda.Status == StatusComanda.Aberta;
 
         object? pix = null;
-        if (aberta && comanda.PagarPorPix && config is { TemPix: true } && total > 0)
+        if (aberta && comanda.PagarPorPix && pixDaLoja is not null && total > 0)
             pix = new
             {
-                copiaECola = PixCopiaECola.Gerar(config.TipoChavePix!.Value, config.ChavePix!, config.NomeRecebedor!, config.CidadeRecebedor!, total, $"PEDIDO{comanda.Numero}"),
-                recebedor = config.NomeRecebedor,
+                copiaECola = PixDaLoja.Gerar(pixDaLoja, total, $"PEDIDO{comanda.Numero}"),
+                recebedor = pixDaLoja.NomeRecebedor,
             };
 
         Response.Headers.CacheControl = "no-store";

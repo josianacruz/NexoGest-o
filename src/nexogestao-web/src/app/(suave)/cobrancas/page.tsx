@@ -11,6 +11,9 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../l
 import { abrirWhatsApp, mensagemLembreteVencimento, mensagemCobrancaVencida } from "../../../lib/whatsapp";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import PixNaHora from "../../_suave/pix/PixNaHora";
+import { usePixDaLoja } from "../../_suave/pix/usePixDaLoja";
+import { gerarPix, mensagemComPix } from "../../../lib/pix";
 
 const FORMAS_PAGAMENTO = [
   { valor: "Pix", label: "PIX" },
@@ -74,6 +77,7 @@ export default function CobrancasPage() {
   const [valorRecebidoModal, setValorRecebidoModal] = useState("");
   const [dataPagamentoModal, setDataPagamentoModal] = useState("");
   const [formaPagamentoModal, setFormaPagamentoModal] = useState("Pix");
+  const pixDaLoja = usePixDaLoja();
   const [erroModal, setErroModal] = useState<string | null>(null);
   const router = useRouter();
 
@@ -192,7 +196,9 @@ export default function CobrancasPage() {
       conta.status === "VENCIDO"
         ? mensagemCobrancaVencida(conta.clienteNome, conta.valorPendente, conta.dataVencimento)
         : mensagemLembreteVencimento(conta.clienteNome, conta.valorPendente, conta.dataVencimento);
-    const abriu = abrirWhatsApp(conta.clienteTelefone, mensagem);
+    // Com o Pix da loja cadastrado, a mensagem já leva o Pix copia e cola com o valor que falta.
+    const comPix = mensagemComPix(mensagem, gerarPix(pixDaLoja ?? null, conta.valorPendente, `COBRANCA${conta.id}`), pixDaLoja?.nomeRecebedor ?? null);
+    const abriu = abrirWhatsApp(conta.clienteTelefone, comPix);
     if (!abriu) setErro("Este cliente não possui telefone cadastrado.");
   }
 
@@ -348,6 +354,7 @@ export default function CobrancasPage() {
                 ))}
               </select>
             </div>
+            {formaPagamentoModal === "Pix" && contaPagamento && <PixNaHora valor={Number(valorRecebidoModal.replace(",", ".")) || 0} referencia={`COBRANCA${contaPagamento.id}`} />}
 
             {erroModal && <p className="text-sm text-red-600">{erroModal}</p>}
 

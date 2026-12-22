@@ -9,6 +9,7 @@ using NexoGestao.Api.Comandas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.PedidoOnline;
+using NexoGestao.Api.Pix;
 using NexoGestao.Api.Shared;
 using Xunit;
 
@@ -52,11 +53,9 @@ public class PedidoPeloSiteTests
             AceitaNoLocal = true,
             AceitaRetirar = true,
             AceitaEntrega = true,
-            TipoChavePix = pix ? TipoChavePix.Aleatoria : null,
-            ChavePix = pix ? ChaveAleatoria : null,
-            NomeRecebedor = pix ? "ANA LANCHES" : null,
-            CidadeRecebedor = pix ? "RIBEIRAO PRETO" : null,
         });
+        if (pix)
+            db.ConfiguracoesPix.Add(new ConfiguracaoPix { EmpresaId = 1, TipoChavePix = TipoChavePix.Aleatoria, ChavePix = ChaveAleatoria, NomeRecebedor = "ANA LANCHES", CidadeRecebedor = "RIBEIRAO PRETO" });
         await db.SaveChangesAsync();
         return (db, xbacon.Id, refri.Id);
     }
@@ -265,31 +264,28 @@ public class PedidoPeloSiteTests
     // ---------- configuração da dona ----------
 
     [Fact]
-    public async Task So_a_dona_configura_e_chave_errada_e_recusada()
+    public async Task So_a_dona_configura_o_pedido_pelo_site_e_o_pix_vem_da_loja()
     {
         var (db, _, _) = await Lanchonete(pix: false);
-        var pedido = new ConfigPedidoOnlineRequest(true, true, true, false, " Entrega só no Centro ", TipoChavePix.Celular, "(16) 99123-4567", "Ana Lanches", "Ribeirão Preto");
+        var pedido = new ConfigPedidoOnlineRequest(true, true, true, false, " Entrega só no Centro ");
 
         Assert.IsType<ForbidResult>(await new PedidoOnlineController(db) { ControllerContext = Contexto("atendente") }.Salvar(1, pedido));
         Assert.IsType<ForbidResult>(await new PedidoOnlineController(db) { ControllerContext = Contexto("estranha") }.Salvar(1, pedido));
 
         var dona = new PedidoOnlineController(db) { ControllerContext = Contexto("dona") };
-        Assert.IsType<BadRequestObjectResult>(await dona.Salvar(1, pedido with { TipoChavePix = TipoChavePix.Cpf }));
         Assert.IsType<BadRequestObjectResult>(await dona.Salvar(1, pedido with { AceitaNoLocal = false, AceitaRetirar = false }));
-        Assert.IsType<BadRequestObjectResult>(await dona.Salvar(1, pedido with { NomeRecebedor = "" }));
 
         var json = Json(await dona.Salvar(1, pedido));
-        Assert.Equal("+5516991234567", json.GetProperty("ChavePix").GetString());
-        Assert.Equal("ANA LANCHES", json.GetProperty("NomeRecebedor").GetString());
-        Assert.Equal("RIBEIRAO PRETO", json.GetProperty("CidadeRecebedor").GetString());
         Assert.Equal("Entrega só no Centro", json.GetProperty("Aviso").GetString());
-        Assert.True(json.GetProperty("TemPix").GetBoolean());
+        Assert.False(json.GetProperty("TemPix").GetBoolean());
 
-        // Tirar a chave desliga o Pix no site.
-        var semPix = Json(await dona.Salvar(1, pedido with { ChavePix = "" }));
-        Assert.False(semPix.GetProperty("TemPix").GetBoolean());
+        // Cadastrou o Pix da loja (uma vez, em Configurações): o pedido pelo site já oferece Pix.
+        await new PixDaLojaController(db) { ControllerContext = Contexto("dona") }.Salvar(1, new PixDaLojaRequest(TipoChavePix.Celular, "(16) 99123-4567", "Ana Lanches", "Ribeirão Preto"));
+        Assert.True(Json(await dona.Obter(1)).GetProperty("TemPix").GetBoolean());
+        Assert.True(Json(await Publico(db).Cardapio(1)).GetProperty("temPix").GetBoolean());
         Assert.Equal(1, await db.ConfiguracoesPedidoOnline.CountAsync());
     }
+
     [Fact]
     public async Task Preco_por_quantidade_vale_no_pedido_e_no_pix()
     {

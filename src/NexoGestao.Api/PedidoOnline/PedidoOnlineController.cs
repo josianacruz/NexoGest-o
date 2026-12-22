@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Pix;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.PedidoOnline;
@@ -12,13 +13,9 @@ public record ConfigPedidoOnlineRequest(
     bool AceitaNoLocal,
     bool AceitaRetirar,
     bool AceitaEntrega,
-    string? Aviso,
-    TipoChavePix? TipoChavePix,
-    string? ChavePix,
-    string? NomeRecebedor,
-    string? CidadeRecebedor);
+    string? Aviso);
 
-// A dona liga o pedido pelo site e cadastra a chave Pix da loja. Só a dona (a chave Pix decide para onde vai o dinheiro).
+// A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
 [ApiController]
 [Route("api/empresas/{empresaId:int}/pedido-online")]
 [Authorize]
@@ -34,7 +31,7 @@ public class PedidoOnlineController : TenantControllerBase
             return Forbid();
         var config = await Context.ConfiguracoesPedidoOnline.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value)
                      ?? new ConfiguracaoPedidoOnline { EmpresaId = autorizada.Value };
-        return Ok(Resposta(config));
+        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
     }
 
     [HttpPut]
@@ -49,23 +46,6 @@ public class PedidoOnlineController : TenantControllerBase
         if (request.Ativo && !(request.AceitaNoLocal || request.AceitaRetirar || request.AceitaEntrega))
             return BadRequest(new { mensagem = "Escolha pelo menos um jeito de o cliente receber o pedido." });
 
-        string? chave = null, nome = null, cidade = null;
-        var querPix = !string.IsNullOrWhiteSpace(request.ChavePix);
-        if (querPix)
-        {
-            if (request.TipoChavePix is null || !Enum.IsDefined(request.TipoChavePix.Value))
-                return BadRequest(new { mensagem = "Escolha o tipo da chave Pix." });
-            chave = PixCopiaECola.NormalizarChave(request.TipoChavePix.Value, request.ChavePix);
-            if (chave is null)
-                return BadRequest(new { mensagem = "Essa chave Pix não parece certa para o tipo escolhido. Confira os números." });
-            nome = PixCopiaECola.Limpar(request.NomeRecebedor ?? "", 25);
-            cidade = PixCopiaECola.Limpar(request.CidadeRecebedor ?? "", 15);
-            if (nome.Length < 2)
-                return BadRequest(new { mensagem = "Informe o nome de quem recebe o Pix (como aparece no banco)." });
-            if (cidade.Length < 2)
-                return BadRequest(new { mensagem = "Informe a cidade da loja." });
-        }
-
         var config = await Context.ConfiguracoesPedidoOnline.FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value);
         if (config is null)
         {
@@ -78,25 +58,17 @@ public class PedidoOnlineController : TenantControllerBase
         config.AceitaEntrega = request.AceitaEntrega;
         var aviso = (request.Aviso ?? "").Trim();
         config.Aviso = aviso.Length == 0 ? null : aviso.Length > 200 ? aviso[..200] : aviso;
-        config.TipoChavePix = querPix ? request.TipoChavePix : null;
-        config.ChavePix = chave;
-        config.NomeRecebedor = nome;
-        config.CidadeRecebedor = cidade;
         await Context.SaveChangesAsync();
-        return Ok(Resposta(config));
+        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
     }
 
-    private static object Resposta(ConfiguracaoPedidoOnline c) => new
+    private static object Resposta(ConfiguracaoPedidoOnline c, bool temPix) => new
     {
         c.Ativo,
         c.AceitaNoLocal,
         c.AceitaRetirar,
         c.AceitaEntrega,
         c.Aviso,
-        c.TipoChavePix,
-        c.ChavePix,
-        c.NomeRecebedor,
-        c.CidadeRecebedor,
-        c.TemPix,
+        TemPix = temPix,
     };
 }

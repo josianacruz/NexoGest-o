@@ -4,20 +4,11 @@
 export const MAXIMO_POR_ITEM = 20;
 
 export type Modo = "NoLocal" | "Retirar" | "Entrega";
-export type TipoChavePix = "Cpf" | "Cnpj" | "Celular" | "Email" | "Aleatoria";
 
 export const NOMES_DOS_MODOS: Record<Modo, string> = {
   NoLocal: "Comer aqui",
   Retirar: "Retirar no balcão",
   Entrega: "Entrega",
-};
-
-export const NOMES_DAS_CHAVES: Record<TipoChavePix, string> = {
-  Celular: "Celular",
-  Cpf: "CPF",
-  Cnpj: "CNPJ",
-  Email: "E-mail",
-  Aleatoria: "Chave aleatória",
 };
 
 export interface ItemCardapio {

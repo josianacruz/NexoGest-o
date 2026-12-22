@@ -9,6 +9,7 @@ import Folha from "../../_suave/Folha";
 import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
 import { useCaixa } from "../../_suave/caixa/useCaixa";
 import { SUAVE, brl, horaDoAgendamento } from "../../_suave/tokens";
+import PixNaHora from "../../_suave/pix/PixNaHora";
 
 // Contas de hoje do salão. Cada horário já tem a conta aberta; os pedidos do celular entram sozinhos.
 // "Fechar conta": um toque em como a cliente pagou e pronto, vai para os Relatórios e dá baixa no estoque.
@@ -149,6 +150,9 @@ export default function ContasPage() {
             ) : fechando === c.id ? (
               <div className="mt-3">
                 <p className="mb-2 text-sm font-semibold">Como ela pagou {brl(c.total)}?</p>
+                <div className="mb-2">
+                  <PixNaHora valor={c.total} referencia={`CONTA${c.id}`} />
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {FORMAS_DE_PAGAR.map((f) => (
                     <button key={f.valor} type="button" disabled={ocupado} className={SUAVE.chip} onClick={() => fechar(c, f.valor)}>

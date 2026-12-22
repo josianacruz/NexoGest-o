@@ -23,6 +23,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<Comanda> Comandas => Set<Comanda>();
     public DbSet<ItemComanda> ItensComanda => Set<ItemComanda>();
     public DbSet<ConfiguracaoPedidoOnline> ConfiguracoesPedidoOnline => Set<ConfiguracaoPedidoOnline>();
+    public DbSet<ConfiguracaoPix> ConfiguracoesPix => Set<ConfiguracaoPix>();
     public DbSet<ContaReceber> ContasReceber => Set<ContaReceber>();
     public DbSet<RegistroVendaSemEstoque> RegistrosVendaSemEstoque => Set<RegistroVendaSemEstoque>();
     public DbSet<ModuloEmpresa> ModulosEmpresa => Set<ModuloEmpresa>();
@@ -97,10 +98,10 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Comanda>().Property(c => c.Entregador).HasMaxLength(60);
         // Uma configuração por empresa; sem filtro de empresa porque a página pública lê antes de saber se a loja está aberta.
         builder.Entity<ConfiguracaoPedidoOnline>().HasIndex(c => c.EmpresaId).IsUnique();
-        builder.Entity<ConfiguracaoPedidoOnline>().Ignore(c => c.TemPix);
-        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.ChavePix).HasMaxLength(80);
-        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.NomeRecebedor).HasMaxLength(25);
-        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.CidadeRecebedor).HasMaxLength(15);
+        builder.Entity<ConfiguracaoPix>().HasIndex(c => c.EmpresaId).IsUnique();
+        builder.Entity<ConfiguracaoPix>().Property(c => c.ChavePix).HasMaxLength(80);
+        builder.Entity<ConfiguracaoPix>().Property(c => c.NomeRecebedor).HasMaxLength(25);
+        builder.Entity<ConfiguracaoPix>().Property(c => c.CidadeRecebedor).HasMaxLength(15);
         builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.Aviso).HasMaxLength(200);
         builder.Entity<ContaReceber>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<RegistroVendaSemEstoque>().HasQueryFilter(r => EmpresaAtualId != null && r.EmpresaId == EmpresaAtualId);

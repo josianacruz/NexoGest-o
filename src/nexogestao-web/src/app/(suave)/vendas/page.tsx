@@ -19,6 +19,7 @@ import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { conferirPrecoCombinado, descontoEmReais, lerValor } from "../../../lib/desconto";
 import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
+import PixNaHora from "../../_suave/pix/PixNaHora";
 
 interface Produto {
   id: number;
@@ -834,6 +835,8 @@ function VendasConteudo() {
               </select>
             </div>
 
+            {formaPagamento === "PIX" && <PixNaHora valor={totalCarrinho} referencia="VENDA" />}
+
             {formaPagamento === "Crédito" && (
               <div className="flex flex-col gap-1">
                 <label className={labelStyle}>Parcelas</label>
@@ -1087,6 +1090,7 @@ function VendasConteudo() {
                             </option>
                           ))}
                         </select>
+                        {(formaPagamentoQuitacao[v.id] ?? "Pix") === "Pix" && <PixNaHora valor={Number(valorPagamento[v.id] || "0")} referencia={`FIADO${v.id}`} />}
                         <button
                           onClick={() => registrarPagamentoFiado(v.id)}
                           disabled={salvando}
