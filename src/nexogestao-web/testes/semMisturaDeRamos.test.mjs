@@ -37,3 +37,20 @@ test("telas de outro ramo não abrem nem digitando o endereço", () => {
   assert.equal(podeAbrirRota("/marketing/aniversariantes", SALAO), true);
   assert.equal(podeAbrirRota("/produtos", LOJA), true);
 });
+
+import { blocosDoInicio } from "../src/lib/inicioDoRamo.ts";
+
+const ligados = (b) => Object.entries(b).filter(([, v]) => v).map(([k]) => k).sort();
+
+test("tela inicial da loja: só Interesses, Nova venda, Divulgar e Cobranças; sem clientes nem agenda", () => {
+  assert.deepEqual(ligados(blocosDoInicio(LOJA.modulos, { podeAdministrar: true })), ["cobrancas", "divulgarProduto", "interesses", "novaVenda"]);
+});
+
+test("tela inicial da lanchonete: Comandas, Nova venda e Cobranças", () => {
+  assert.deepEqual(ligados(blocosDoInicio(COMIDA.modulos, { podeAdministrar: true })), ["cobrancas", "comandas", "novaVenda"]);
+  assert.equal(blocosDoInicio(COMIDA.modulos, { comandasHabilitadas: false }).comandas, false);
+});
+
+test("tela inicial do salão: agenda, novidade e a lista de clientes para agendar", () => {
+  assert.deepEqual(ligados(blocosDoInicio(SALAO.modulos, { podeAdministrar: true })), ["agendaDoDia", "agendarAgora", "cobrancas", "enviarNovidade", "listaDeClientes"]);
+});
