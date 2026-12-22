@@ -1,5 +1,7 @@
 "use client";
 
+import { oQueALojaUsa } from "../../lib/textosDoRamo";
+
 import { avisoDoTeste, linkParaContratar, tituloDaTelaParada, type AcessoDaLoja } from "../../lib/testeGratis";
 import { SUAVE } from "./tokens";
 
@@ -18,13 +20,13 @@ export function AvisoDoTeste({ acesso, nomeLoja }: { acesso: AcessoDaLoja | null
 }
 
 // Tela no lugar do sistema quando o teste acaba ou a loja foi pausada. Nada é apagado.
-export function TelaDeContratar({ acesso, nomeLoja, aoSair }: { acesso: AcessoDaLoja; nomeLoja: string; aoSair: () => void }) {
+export function TelaDeContratar({ acesso, nomeLoja, modulos = [], aoSair }: { acesso: AcessoDaLoja; nomeLoja: string; modulos?: string[]; aoSair: () => void }) {
   return (
     <main className="mx-auto grid max-w-lg gap-4 px-4 py-10">
       <section className={`${SUAVE.cartao} grid gap-3 p-6`}>
         <h1 className="text-xl font-bold">{tituloDaTelaParada(acesso)}</h1>
         <p className={SUAVE.textoSuave}>
-          Tudo o que você cadastrou na {nomeLoja} continua guardado: clientes, produtos, vendas e agenda. Para voltar a usar, é só contratar o NexoGestão.
+          Tudo o que você cadastrou na {nomeLoja} continua guardado: {oQueALojaUsa(modulos)}. Para voltar a usar, é só contratar o NexoGestão.
         </p>
         <a href={linkParaContratar(acesso.whatsAppSuporte, nomeLoja)} target="_blank" rel="noopener noreferrer" className={SUAVE.botaoPrimario}>
           Contratar pelo WhatsApp

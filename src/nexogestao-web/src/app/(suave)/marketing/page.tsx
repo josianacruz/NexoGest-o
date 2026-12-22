@@ -18,7 +18,7 @@ export default function MarketingPage() {
   const temCardapio = temModulo(modulos, "Produtos") && empresa?.nicho === "Alimentos";
   const temServicos = temModulo(modulos, "Servicos");
   // Aniversariantes e "Chamar de volta" são do salão (perfil Beleza).
-  const ehSalao = empresa?.tipoNegocio === "Beleza";
+  const ehSalao = empresa?.tipoNegocio === "Beleza" || empresa?.tipoNegocio === "Saude";
   const temClientes = temModulo(modulos, "Clientes");
   const temChamarDeVolta = temModulo(modulos, "ChamarDeVolta");
 

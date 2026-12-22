@@ -12,6 +12,7 @@ import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho"
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
+import { exemploFraseDoProduto, mostraDuracao, ramoDaLoja } from "../../../lib/textosDoRamo";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
@@ -71,12 +72,15 @@ const faixasParaApi = (faixas: FaixaForm[]): FaixaPreco[] =>
     .map((f) => ({ quantidade: Math.trunc(Number(f.quantidade)), preco: Number(f.preco.replace(",", ".")) }));
 
 export default function ProdutosPage() {
-  const { api, empresa: empresaEmUso } = useEmpresa();
+  const { api, empresa } = useEmpresa();
+  const ramo = ramoDaLoja(empresa?.tipoNegocio, empresa?.modulos ?? []);
   const [nicho, setNicho] = useState<Nicho>("Outros");
+  // Duração em minutos é de serviço: uma loja que revende cosméticos (nicho "Beleza e serviços") não vê esse campo.
+  const nichoDoForm: Nicho = nicho === "BelezaServicos" && !mostraDuracao(ramo) ? "Outros" : nicho;
   // O Story do produto leva a um link de "tenho interesse", que cai na tela Interesses. Sem esse módulo (lanchonete,
   // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
   // Interesses é do varejo; vem da empresa em uso, que respeita o "Ver como a cliente" da administradora.
-  const temInteresses = (empresaEmUso?.modulos ?? []).includes("Interesses");
+  const temInteresses = (empresa?.modulos ?? []).includes("Interesses");
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -595,10 +599,10 @@ export default function ProdutosPage() {
                 value={form.frase ?? ""}
                 onChange={(e) => setForm({ ...form, frase: e.target.value })}
                 maxLength={100}
-                placeholder="Ex.: Uma mensagem especial para quem você ama"
+                placeholder={exemploFraseDoProduto(ramo)}
                 className={inputStyle}
               />
-              <span className="text-xs text-black/60 dark:text-white/55">Aparece no Story e na página do link, embaixo do nome.</span>
+              <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
             </div>
             <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
               <label className="flex items-center gap-2 text-sm font-semibold">
@@ -688,7 +692,7 @@ export default function ProdutosPage() {
                       onChange={(e) => setCombo((c) => ({ ...c, mostrarItens: e.target.checked }))}
                       className="h-5 w-5"
                     />
-                    Mostrar o que vem dentro (na venda e no Story)
+                    {temInteresses ? "Mostrar o que vem dentro (na venda e no Story)" : "Mostrar o que vem dentro (na venda)"}
                   </label>
                   <button
                     type="button"
@@ -796,7 +800,7 @@ export default function ProdutosPage() {
                 className={inputStyle}
               />
             </div>
-            <CamposDoNicho nicho={nicho} valor={atrib} aoMudar={setAtrib} />
+            <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />
             <div className="flex gap-3">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>Preço</label>

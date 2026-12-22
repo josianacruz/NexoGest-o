@@ -1,0 +1,32 @@
+// O que aparece na tela inicial de cada ramo. Fonte única: a tela só mostra o que serve para a loja.
+//  - Loja/revenda: Interesses, Nova venda, Divulgar um produto e Cobranças. Sem lista de clientes (fica em Clientes,
+//    no menu) e nada de agenda.
+//  - Lanchonete/bar: Comandas, Nova venda e Cobranças.
+//  - Salão e serviços: Agendar agora, Enviar novidade, agenda do dia e a lista de clientes com o botão Agendar.
+export interface BlocosDoInicio {
+  agendarAgora: boolean;
+  enviarNovidade: boolean;
+  comandas: boolean;
+  interesses: boolean;
+  novaVenda: boolean;
+  divulgarProduto: boolean;
+  cobrancas: boolean;
+  agendaDoDia: boolean;
+  listaDeClientes: boolean; // a lista do Início existe para marcar horário rápido; sem agenda, não faz sentido ali
+}
+
+export function blocosDoInicio(modulos: readonly string[], opcoes: { podeAdministrar?: boolean; comandasHabilitadas?: boolean } = {}): BlocosDoInicio {
+  const tem = (m: string) => modulos.includes(m);
+  const agenda = tem("Agenda");
+  return {
+    agendarAgora: agenda,
+    enviarNovidade: agenda && !!opcoes.podeAdministrar,
+    comandas: tem("Comandas") && opcoes.comandasHabilitadas !== false,
+    interesses: tem("Interesses"),
+    novaVenda: tem("Vendas"),
+    divulgarProduto: tem("Produtos") && tem("Interesses"),
+    cobrancas: tem("Cobrancas"),
+    agendaDoDia: agenda,
+    listaDeClientes: agenda && tem("Clientes"),
+  };
+}
