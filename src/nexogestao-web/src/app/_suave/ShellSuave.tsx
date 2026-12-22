@@ -1,5 +1,6 @@
 "use client";
 
+import { AvisoDoTeste, TelaDeContratar } from "./TesteGratis";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -310,9 +311,20 @@ function Estrutura({ children }: { children: React.ReactNode }) {
             )}
           </div>
         )}
+        {empresa && !ehAdmin && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
-          {carregando ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main> : erro ? <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main> : destino ? <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main> : children}
+          {carregando ? (
+            <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main>
+          ) : erro ? (
+            <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main>
+          ) : empresa?.acesso?.bloqueia && !ehAdmin ? (
+            <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} aoSair={sair} />
+          ) : destino ? (
+            <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main>
+          ) : (
+            children
+          )}
         </div>
       </div>
     </div>

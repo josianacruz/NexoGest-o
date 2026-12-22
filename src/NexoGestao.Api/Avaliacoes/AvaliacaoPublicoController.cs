@@ -76,6 +76,8 @@ public class AvaliacaoPublicoController : ControllerBase
     {
         if (!await AgendaLigadaAsync(empresaId))
             return NotFound(new { mensagem = "Empresa não encontrada ou agendamento indisponível." });
+        if (await TesteGratis.EmpresaParadaAsync(Context, empresaId))
+            return Conflict(new { mensagem = TesteGratis.MensagemLinkParado });
         Context.EmpresaAtualId = empresaId; // daqui pra baixo, só os dados desta empresa
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))

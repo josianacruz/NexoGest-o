@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -83,6 +83,8 @@ public class CardapioPublicoController : ControllerBase
             .FirstOrDefaultAsync();
         if (modulos is null || !modulos.Salao || (modulos.TemConfiguracao && !(modulos.Agenda && modulos.Produtos)))
             return NotFound(new { mensagem = "Pedido pelo celular indisponível." });
+        if (await TesteGratis.EmpresaParadaAsync(Context, empresaId))
+            return Conflict(new { mensagem = TesteGratis.MensagemLinkParado });
 
         var nome = (request.NomeCliente ?? "").Trim();
         if (nome.Length == 0)

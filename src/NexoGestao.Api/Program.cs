@@ -24,7 +24,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Enums trafegam como nome (ex.: "Pix"), nunca como número — necessário pro
 // FormaPagamentoRecebido do módulo financeiro (e deixa qualquer enum futuro
 // legível no corpo da requisição/resposta em vez de um índice arbitrário).
-builder.Services.AddControllers()
+builder.Services.AddControllers(o => o.Filters.Add<NexoGestao.Api.Shared.AcessoBloqueadoFilter>())
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
     // Campo no formato errado (letra onde é número, data inválida, campo faltando): resposta em português simples,
     // no mesmo formato { mensagem } das outras recusas, em vez do erro técnico em inglês.
@@ -117,6 +117,7 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoRender>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
+builder.Services.AddHostedService<NexoGestao.Api.Shared.AvisosDoTesteGratisService>();
 
 // Lê só o 1º redirecionamento de links curtos de afiliada (s.shopee.com.br);
 // AllowAutoRedirect desligado de propósito pra nunca seguir além disso.
