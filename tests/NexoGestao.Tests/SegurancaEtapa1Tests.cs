@@ -28,8 +28,6 @@ public class SegurancaEtapa1Tests
         "AgendamentoPublicoController.*", "VagaPublicaController.*", "AvaliacaoPublicoController.*",
         "InteressePublicoController.*", "CardapioPublicoController.*", "StoriesPublicosController.*",
         "VisitaDoCadastroController.*",
-        // Autenticados por chave própria (token do worker / chave do agendador), conferida dentro da rota.
-        "WorkerController.*", "RadarGatilhoController.*",
     };
 
     private static IEnumerable<(Type Classe, MethodInfo Acao)> Acoes() =>

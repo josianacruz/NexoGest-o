@@ -132,10 +132,11 @@ export default function AdminPage() {
     }
   }
 
-  // "Chamar de volta" é ligado à parte, empresa por empresa (salão com agenda cheia não precisa).
-  async function alternarChamarDeVolta(e: EmpresaAdmin) {
+  // "Chamar de volta" e "Afiliados" são ligados à parte, empresa por empresa (não vêm em nenhum perfil).
+  async function alternarModuloAParte(e: EmpresaAdmin, modulo: "ChamarDeVolta" | "Afiliados") {
     if (salvando) return;
-    const ligar = !e.modulos.includes("ChamarDeVolta");
+    const nome = ROTULO[modulo] ?? modulo;
+    const ligar = !e.modulos.includes(modulo);
     setSalvando(true);
     setErro(null);
     try {
@@ -143,15 +144,15 @@ export default function AdminPage() {
       const res = await apiFetch(`${API_URL}/api/empresas/${e.id}/modulos`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
-        body: JSON.stringify({ modulos: [{ modulo: "ChamarDeVolta", habilitado: ligar }] }),
+        body: JSON.stringify({ modulos: [{ modulo, habilitado: ligar }] }),
       });
-      if (!res.ok) setErro("Não foi possível mudar o Chamar de volta.");
+      if (!res.ok) setErro(`Não foi possível mudar o ${nome}.`);
       else {
-        setAviso(`Chamar de volta ${ligar ? "ligado" : "desligado"} em ${separarNomeEslogan(e.nome).nome}.`);
+        setAviso(`${nome} ${ligar ? "ligado" : "desligado"} em ${separarNomeEslogan(e.nome).nome}.`);
         await carregar();
       }
     } catch (err) {
-      setErro(textoDoErro(err, "Não foi possível mudar o Chamar de volta."));
+      setErro(textoDoErro(err, `Não foi possível mudar o ${nome}.`));
     } finally {
       setSalvando(false);
     }
@@ -231,10 +232,13 @@ export default function AdminPage() {
             </fieldset>
 
             {e.tipoNegocio === "Beleza" && (
-              <button type="button" role="switch" aria-checked={e.modulos.includes("ChamarDeVolta")} disabled={salvando} onClick={() => alternarChamarDeVolta(e)} className={`${e.modulos.includes("ChamarDeVolta") ? SUAVE.chipAtivo : SUAVE.chip} self-start`}>
+              <button type="button" role="switch" aria-checked={e.modulos.includes("ChamarDeVolta")} disabled={salvando} onClick={() => alternarModuloAParte(e, "ChamarDeVolta")} className={`${e.modulos.includes("ChamarDeVolta") ? SUAVE.chipAtivo : SUAVE.chip} self-start`}>
                 💌 Chamar de volta: {e.modulos.includes("ChamarDeVolta") ? "ligado" : "desligado"}
               </button>
             )}
+            <button type="button" role="switch" aria-checked={e.modulos.includes("Afiliados")} disabled={salvando} onClick={() => alternarModuloAParte(e, "Afiliados")} className={`${e.modulos.includes("Afiliados") ? SUAVE.chipAtivo : SUAVE.chip} self-start`}>
+              🎥 Afiliados TikTok: {e.modulos.includes("Afiliados") ? "ligado" : "desligado"}
+            </button>
 
             <button type="button" onClick={() => trocarEmpresa(e.id)} disabled={empresa?.id === e.id} className={`${SUAVE.botaoSecundario} mt-auto`}>
               {empresa?.id === e.id ? "Você está neste ambiente" : "Entrar neste ambiente"}
