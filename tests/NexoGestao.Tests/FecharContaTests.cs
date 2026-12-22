@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -104,6 +104,26 @@ public class FecharContaTests
 
         Assert.IsType<ConflictObjectResult>(await Contas(db).Fechar(1, contaId, new FecharContaRequest("pix"))); // não fecha duas vezes
         Assert.True((await Hoje(db)).EnumerateArray().Single().GetProperty("Fechada").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Fechar_conta_com_desconto_cobra_o_valor_final()
+    {
+        var (db, ag, _) = await Salao();
+        var contaId = (await Hoje(db)).EnumerateArray().Single().GetProperty("Id").GetInt32();
+
+        Assert.IsType<BadRequestObjectResult>(await Contas(db).Fechar(1, contaId, new FecharContaRequest("pix", 81))); // maior que a conta
+        Assert.IsType<BadRequestObjectResult>(await Contas(db).Fechar(1, contaId, new FecharContaRequest("pix", -1)));
+        Assert.Empty(await db.Vendas.IgnoreQueryFilters().ToListAsync());
+
+        // Conta de R$ 80, a dona cobra R$ 70: desconto de R$ 10.
+        Assert.IsType<OkObjectResult>(await Contas(db).Fechar(1, contaId, new FecharContaRequest("pix", 10)));
+        var venda = await db.Vendas.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal(70, venda.Total);
+        Assert.Equal(10, venda.Desconto);
+        Assert.Equal(70, (await db.Pagamentos.IgnoreQueryFilters().SingleAsync()).Valor);
+        // O serviço não vira cobrança: o desconto foi dado pela dona.
+        Assert.Equal(80, (await db.Agendamentos.IgnoreQueryFilters().SingleAsync(a => a.Id == ag.Id)).ValorRecebido);
     }
 
     [Fact]

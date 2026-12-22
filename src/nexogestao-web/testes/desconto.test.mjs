@@ -35,3 +35,13 @@ test("valor final: o sistema calcula o desconto sozinho", async () => {
   assert.equal(maior.desconto, 0); // nunca desconto negativo
   assert.match(maior.erro ?? "", /não pode ser maior que o total/);
 });
+
+test("desconto no total pelos três jeitos (R$, % e valor final)", async () => {
+  const { calcularDescontoNoTotal } = await import("../src/lib/desconto.ts");
+  assert.deepEqual(calcularDescontoNoTotal(80, "10", "R$"), { desconto: 10, erro: null });
+  assert.deepEqual(calcularDescontoNoTotal(80, "10", "%"), { desconto: 8, erro: null });
+  assert.deepEqual(calcularDescontoNoTotal(80, "70,00", "final"), { desconto: 10, erro: null });
+  assert.equal(calcularDescontoNoTotal(80, "90", "final").desconto, 0);
+  assert.ok(calcularDescontoNoTotal(80, "90", "final").erro);
+  assert.deepEqual(calcularDescontoNoTotal(80, "", "final"), { desconto: 0, erro: null });
+});
