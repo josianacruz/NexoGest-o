@@ -5,6 +5,8 @@ import { artePng, baixarPng, compartilharImagem, podeCompartilharImagem, salvarI
 import { familiaCorpo, familiaTitulo, fonteCorpo, fonteTitulo } from "../../lib/chic";
 import {
   FRASE_DO_STORY,
+  MARGEM_SEGURA_STORY,
+  ladoDaFotoDoProduto,
   linkDoWhatsApp,
   mensagemDoProduto,
   paletaDoStory,
@@ -33,6 +35,8 @@ export interface DadosArteProduto {
 // Embaixo fica um espaço livre para o adesivo de link do Instagram.
 export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto }>(function ArteStoryProduto({ d }, ref) {
   const p = d.paleta;
+  const lista = d.precos && (d.precos.length > 1 || d.precos[0]?.quantidade > 1) ? d.precos : null;
+  const lado = ladoDaFotoDoProduto({ nome: d.nome, detalhe: d.detalhe, linhasDePreco: lista ? Math.ceil(lista.length / 2) + 1 : 1 });
   return (
     <div
       ref={ref}
@@ -47,7 +51,10 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
         flexDirection: "column",
         alignItems: "center",
         textAlign: "center",
-        padding: "30px 28px 0",
+        // Em cima e embaixo ficam os botões do Instagram e do WhatsApp: o conteúdo mora só no miolo.
+        padding: `${MARGEM_SEGURA_STORY.topo}px 28px ${MARGEM_SEGURA_STORY.base}px`,
+        boxSizing: "border-box",
+        justifyContent: "center",
         fontFamily: familiaCorpo,
         color: p.texto,
         background: `radial-gradient(90% 45% at 50% 30%, ${p.destaque}40 0%, transparent 70%), linear-gradient(170deg, ${p.fundo} 0%, ${p.fundoEscuro} 100%)`,
@@ -70,10 +77,10 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
 
       <div
         style={{
-          marginTop: 20,
-          width: 264,
-          height: 264,
-          borderRadius: 32,
+          marginTop: 14,
+          width: lado,
+          height: lado,
+          borderRadius: 30,
           overflow: "hidden",
           flexShrink: 0,
           border: "3px solid rgba(255,255,255,0.85)",
@@ -86,7 +93,7 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
       >
         {d.foto ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={d.foto} alt="" data-foto-desenhada data-raio={29} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={d.foto} alt="" data-foto-desenhada data-raio={27} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           <span style={{ fontSize: 84 }}>💎</span>
         )}
@@ -94,68 +101,49 @@ export const ArteStoryProduto = forwardRef<HTMLDivElement, { d: DadosArteProduto
 
       <div
         style={{
-          marginTop: 22,
+          marginTop: 14,
           fontFamily: familiaTitulo,
           fontWeight: 600,
           fontSize: tamanhoDoNome(d.nome),
-          lineHeight: 1.12,
+          // Altura de linha folgada e sem corte: no iPhone, a imagem salva cortava a parte de baixo das letras.
+          lineHeight: 1.25,
+          paddingBottom: 2,
           overflowWrap: "anywhere",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
         }}
       >
         {d.nome}
       </div>
-      {d.detalhe && <div style={{ marginTop: 6, fontSize: 14, lineHeight: 1.3, color: p.textoSuave, maxWidth: 290 }}>{d.detalhe}</div>}
+      {d.detalhe && <div style={{ marginTop: 2, fontSize: 13.5, lineHeight: 1.3, color: p.textoSuave, maxWidth: 296 }}>{d.detalhe}</div>}
 
       {(() => {
-        const lista = d.precos && (d.precos.length > 1 || d.precos[0]?.quantidade > 1) ? d.precos : null;
         const pilula = (texto: string, chave: string | number, pequena: boolean) => (
           <div
             key={chave}
             style={{
-              marginTop: pequena ? 8 : 14,
               background: p.destaque,
               color: p.textoNoDestaque,
               fontWeight: 700,
-              fontSize: pequena ? 20 : 28,
+              fontSize: pequena ? 16 : 26,
               lineHeight: 1,
-              padding: pequena ? "9px 18px" : "11px 24px",
+              padding: pequena ? "9px 12px" : "11px 24px",
               borderRadius: 999,
+              whiteSpace: "nowrap",
               boxShadow: `0 8px 24px ${p.destaque}55`,
             }}
           >
             {texto}
           </div>
         );
-        if (!lista) return pilula(precoBr(d.preco), "preco", false);
+        if (!lista) return <div style={{ marginTop: 12 }}>{pilula(precoBr(d.preco), "preco", false)}</div>;
+        // Os preços lado a lado (quebrando linha só se não couber), para a arte não ficar comprida.
         return (
-          <div style={{ marginTop: 6, display: "flex", flexDirection: "column", alignItems: "center" }}>
-            {lista.map((f) => pilula(`${f.quantidade} por ${precoBr(f.preco)}`, f.quantidade, lista.length > 1))}
+          <div style={{ marginTop: 12, width: "100%", display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+            {lista.map((f) => pilula(`${f.quantidade} por ${precoBr(f.preco)}`, f.quantidade, true))}
           </div>
         );
       })()}
 
-      <div style={{ marginTop: 18, fontSize: 15, lineHeight: 1.35, color: p.textoSuave, maxWidth: 250 }}>{FRASE_DO_STORY}</div>
-      <div
-        aria-hidden="true"
-        style={{
-          marginTop: 10,
-          width: 34,
-          height: 34,
-          borderRadius: 999,
-          border: `1.5px solid ${p.destaque}`,
-          color: p.destaque,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 18,
-        }}
-      >
-        ↓
-      </div>
+      <div style={{ marginTop: 12, fontSize: 14, lineHeight: 1.3, color: p.textoSuave, maxWidth: 304 }}>{FRASE_DO_STORY}{"\u00a0↓"}</div>
       {/* daqui para baixo fica livre para o adesivo de link */}
     </div>
   );

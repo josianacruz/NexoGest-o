@@ -149,6 +149,21 @@ export const textoDosPrecos = (precos: PrecoDaArte[]) => precos.map((p) => `${p.
 export const linkDoWhatsApp = (mensagem: string) => `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
 
 // Nome do produto encolhe quando é comprido, para caber em até duas linhas na arte.
+// Faixas do Story que o Instagram e o Status do WhatsApp cobrem com os botões (em cima: fechar, música, texto;
+// embaixo: legenda, "Editar com IA", enviar). Na arte de 360x640, nada importante entra nelas.
+export const MARGEM_SEGURA_STORY = { topo: 92, base: 112 };
+
+// Lado da foto no Story do produto: encolhe quando tem frase, nome comprido ou muitos preços,
+// para o texto todo caber entre as margens seguras.
+export function ladoDaFotoDoProduto(d: { nome: string; detalhe?: string | null; linhasDePreco: number }): number {
+  let lado = 236;
+  const detalhe = (d.detalhe ?? "").trim();
+  if (detalhe) lado -= detalhe.length > 38 ? 40 : 22;
+  if (d.nome.trim().length > 14) lado -= 34;
+  if (d.linhasDePreco > 2) lado -= 30;
+  return Math.max(150, lado);
+}
+
 export function tamanhoDoNome(nome: string): number {
   const n = nome.trim().length;
   return n > 40 ? 26 : n > 24 ? 32 : 40;
