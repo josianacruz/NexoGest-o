@@ -59,6 +59,15 @@ public class VendasController : TenantControllerBase
         if (request.Itens.Any(i => i.Quantidade <= 0))
             return BadRequest(new { mensagem = "A quantidade de cada item deve ser maior que zero." });
 
+        if (request.Itens.Any(i => i.Quantidade > Campos.QuantidadeMaximaPorLinha))
+            return BadRequest(new { mensagem = $"Coloque no máximo {Campos.QuantidadeMaximaPorLinha} unidades de cada item." });
+
+        if (request.Desconto > Campos.ValorMaximo || request.ValorRecebido > Campos.ValorMaximo || request.Itens.Any(i => i.PrecoUnitario > Campos.ValorMaximo))
+            return BadRequest(new { mensagem = "Um dos valores ficou alto demais. Confira se digitou certo." });
+
+        if (request.Parcelas > 48)
+            return BadRequest(new { mensagem = "O crédito pode ter no máximo 48 parcelas." });
+
         if (request.Itens.Any(i => i.PrecoUnitario is < 0) || request.Desconto is < 0)
             return BadRequest(new { mensagem = "Preço e desconto não podem ser negativos." });
 

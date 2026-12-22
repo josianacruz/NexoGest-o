@@ -6,6 +6,7 @@ import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho"
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 interface Servico {
   id: number;
@@ -204,7 +205,7 @@ export default function ServicosPage() {
               <label htmlFor="srv-nome" className={SUAVE.rotulo}>
                 Nome do serviço
               </label>
-              <input id="srv-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} maxLength={80} placeholder="Ex.: Escova + hidratação" autoFocus autoComplete="off" />
+              <input id="srv-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })} maxLength={80} placeholder="Ex.: Escova + hidratação" autoFocus autoComplete="off" />
             </div>
 
             <fieldset>

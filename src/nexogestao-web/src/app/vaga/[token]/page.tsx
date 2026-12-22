@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { inputStyle, labelStyle, botaoPrimario, cardStyle } from "../../_components/ui";
 import { API_URL } from "../../../lib/api";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../../lib/campos";
 
 interface Servico {
   id: number;
@@ -164,13 +165,13 @@ export default function VagaPage() {
           <>
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Seu nome</label>
-              <input value={nome} onChange={(e) => setNome(e.target.value)} required className={inputStyle} />
+              <input value={nome} onChange={(e) => setNome(filtrarNomeDePessoa(e.target.value))} maxLength={80} autoComplete="name" required className={inputStyle} />
             </div>
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Celular (com DDD)</label>
               <input
                 value={celular}
-                onChange={(e) => setCelular(e.target.value)}
+                onChange={(e) => setCelular(mascaraTelefone(e.target.value))}
                 placeholder="(11) 91234-5678"
                 required
                 className={inputStyle}

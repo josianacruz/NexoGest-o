@@ -13,6 +13,7 @@ import { telefoneDoCadastro } from "../../lib/telefone";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
+import { filtrarNomeDeItem, filtrarNomeDePessoa, mascaraTelefone } from "../../lib/campos";
 
 const DIAS_TESTE_GRATIS = 14;
 
@@ -229,7 +230,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
                 autoComplete="organization"
                 maxLength={120}
                 value={nomeNegocio}
-                onChange={(e) => setNomeNegocio(e.target.value)}
+                onChange={(e) => setNomeNegocio(filtrarNomeDeItem(e.target.value))}
                 required
                 className={SUAVE.campo}
               />
@@ -247,7 +248,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
                 autoComplete="name"
                 maxLength={80}
                 value={nomePessoa}
-                onChange={(e) => setNomePessoa(e.target.value)}
+                onChange={(e) => setNomePessoa(filtrarNomeDePessoa(e.target.value))}
                 required
                 className={SUAVE.campo}
               />
@@ -283,7 +284,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
                 autoComplete="tel"
                 placeholder="(16) 99999-9999"
                 value={telefone}
-                onChange={(e) => setTelefone(e.target.value)}
+                onChange={(e) => setTelefone(mascaraTelefone(e.target.value))}
                 required
                 className={SUAVE.campo}
               />

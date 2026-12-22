@@ -40,9 +40,9 @@ public class EmpresasController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome da empresa é obrigatório." });
 
-        var nome = request.Nome.Trim();
-        if (nome.Length > TamanhoMaximoDoNome)
-            return BadRequest(new { mensagem = $"O nome do negócio pode ter até {TamanhoMaximoDoNome} letras." });
+        var nome = Campos.Limpar(request.Nome);
+        if (Campos.NomeDeItem(nome, "o nome do negócio", TamanhoMaximoDoNome) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
 
         if (request.TipoNegocio is { } tipoPedido && !Enum.IsDefined(tipoPedido))
             return BadRequest(new { mensagem = "Escolha o tipo do seu negócio." });
@@ -222,7 +222,12 @@ public class EmpresasController : ControllerBase
 
         empresa.ComandasHabilitadas = request.ComandasHabilitadas;
         if (!string.IsNullOrWhiteSpace(request.Nome))
-            empresa.Nome = request.Nome.Trim();
+        {
+            // "Nome | frase" vem de Configurações: o | separa as duas partes.
+            if (Campos.Limpar(request.Nome) != Campos.Limpar(empresa.Nome) && Campos.NomeDeItem(request.Nome, "o nome da loja", 200, barra: true) is { } erroNome)
+                return BadRequest(new { mensagem = erroNome, campo = "nome" });
+            empresa.Nome = Campos.Limpar(request.Nome);
+        }
         await _context.SaveChangesAsync();
 
         return Ok(new { empresa.Id, empresa.Nome, empresa.ComandasHabilitadas, Nicho = Nichos.Efetivo(empresa).ToString(), empresa.WhatsApp });

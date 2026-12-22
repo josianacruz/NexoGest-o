@@ -45,15 +45,21 @@ public class ClientesController : TenantControllerBase
 
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do cliente é obrigatório." });
+        if (Campos.NomeDePessoa(request.Nome, "o nome do cliente") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if (Campos.TelefoneOpcional(request.Telefone) is { } erroTelefone)
+            return BadRequest(new { mensagem = erroTelefone, campo = "telefone" });
+        if (Campos.EmailOpcional(request.Email) is { } erroEmail)
+            return BadRequest(new { mensagem = erroEmail, campo = "email" });
         if (!Aniversario.TentarLer(request.Aniversario, out var dia, out var mes))
             return BadRequest(new { mensagem = "Escreva o aniversário como dia/mês, por exemplo 25/03." });
 
         var cliente = new Cliente
         {
             EmpresaId = empresaAutorizada.Value,
-            Nome = request.Nome,
-            Telefone = request.Telefone,
-            Email = request.Email,
+            Nome = Campos.Limpar(request.Nome),
+            Telefone = string.IsNullOrWhiteSpace(request.Telefone) ? null : request.Telefone.Trim(),
+            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             AniversarioDia = dia,
             AniversarioMes = mes,
         };
@@ -223,9 +229,17 @@ public class ClientesController : TenantControllerBase
         if (cliente is null)
             return NotFound(new { mensagem = "Cliente não encontrado." });
 
-        cliente.Nome = request.Nome;
-        cliente.Telefone = request.Telefone;
-        cliente.Email = request.Email;
+        // Só confere o que mudou: cadastro antigo (ex.: telefone sem DDD) continua editável no resto.
+        if (Campos.Limpar(request.Nome) != Campos.Limpar(cliente.Nome) && Campos.NomeDePessoa(request.Nome, "o nome do cliente") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if ((request.Telefone ?? "").Trim() != (cliente.Telefone ?? "").Trim() && Campos.TelefoneOpcional(request.Telefone) is { } erroTelefone)
+            return BadRequest(new { mensagem = erroTelefone, campo = "telefone" });
+        if ((request.Email ?? "").Trim() != (cliente.Email ?? "").Trim() && Campos.EmailOpcional(request.Email) is { } erroEmail)
+            return BadRequest(new { mensagem = erroEmail, campo = "email" });
+
+        cliente.Nome = Campos.Limpar(request.Nome);
+        cliente.Telefone = string.IsNullOrWhiteSpace(request.Telefone) ? null : request.Telefone.Trim();
+        cliente.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
         // Formulários antigos não mandam o campo: só mexe no aniversário quando ele vem.
         if (request.Aniversario is not null)
         {

@@ -8,6 +8,7 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { mensagemDeInteresse, opcoesDeCompra, paletaDoStory, precoBr } from "../../../lib/storyProduto";
 import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
 import { useCoresDaFoto } from "../../_suave/useCoresDaFoto";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../../lib/campos";
 
 interface ProdutoInfo {
   disponivel: boolean;
@@ -224,13 +225,13 @@ export default function InteressePage() {
                   <label htmlFor="int-nome" className="text-xs font-semibold" style={{ color: p.textoSuave }}>
                     Seu nome
                   </label>
-                  <input id="int-nome" value={nome} onChange={(e) => setNome(e.target.value)} required autoFocus className={campo} />
+                  <input id="int-nome" value={nome} onChange={(e) => setNome(filtrarNomeDePessoa(e.target.value))} maxLength={80} autoComplete="name" required autoFocus className={campo} />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="int-cel" className="text-xs font-semibold" style={{ color: p.textoSuave }}>
                     WhatsApp (com DDD)
                   </label>
-                  <input id="int-cel" inputMode="tel" value={celular} onChange={(e) => setCelular(e.target.value)} placeholder="(11) 91234-5678" required className={campo} />
+                  <input id="int-cel" type="tel" inputMode="tel" autoComplete="tel" value={celular} onChange={(e) => setCelular(mascaraTelefone(e.target.value))} placeholder="(11) 91234-5678" required className={campo} />
                 </div>
                 <label className="flex items-start gap-2 text-xs" style={{ color: p.textoSuave }}>
                   <input type="checkbox" checked={consentimento} onChange={(e) => setConsentimento(e.target.checked)} className="mt-0.5 h-4 w-4" required />

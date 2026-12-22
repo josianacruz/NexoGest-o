@@ -18,6 +18,7 @@ import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
 import { SUAVE, brl } from "../../_suave/tokens";
 import { formatarAniversario, normalizarAniversario } from "../../../lib/mensagensSalao";
+import { filtrarNomeDePessoa, mascaraTelefone } from "../../../lib/campos";
 
 interface Cliente {
   id: number;
@@ -334,13 +335,13 @@ export default function ClientesPage() {
               <label htmlFor="cli-nome" className={SUAVE.rotulo}>
                 Nome
               </label>
-              <input id="cli-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} required autoFocus />
+              <input id="cli-nome" className={SUAVE.campo} value={form.nome} onChange={(e) => setForm({ ...form, nome: filtrarNomeDePessoa(e.target.value) })} required autoFocus maxLength={80} />
             </div>
             <div>
               <label htmlFor="cli-tel" className={SUAVE.rotulo}>
                 Celular (opcional)
               </label>
-              <input id="cli-tel" className={SUAVE.campo} inputMode="tel" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} placeholder="11 98765-4321" />
+              <input id="cli-tel" className={SUAVE.campo} type="tel" inputMode="tel" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: mascaraTelefone(e.target.value) })} placeholder="(11) 98765-4321" />
             </div>
             <div>
               <label htmlFor="cli-email" className={SUAVE.rotulo}>

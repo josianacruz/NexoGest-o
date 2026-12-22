@@ -12,6 +12,7 @@ import { useLogoDaLoja } from "../arte-chic/useLogoDaLoja";
 import { useEmpresa } from "../EmpresaContext";
 import Folha from "../Folha";
 import { SUAVE, brl } from "../tokens";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 const formVazio = { tipo: "Comida" as TipoItem, nome: "", preco: "", fotoUrl: "" };
 
@@ -219,7 +220,7 @@ export default function CardapioDeComidas() {
                 <label htmlFor="item-nome" className={SUAVE.rotulo}>
                   Nome
                 </label>
-                <input id="item-nome" className={`${SUAVE.campo} min-w-0`} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} maxLength={60} placeholder="Ex.: Café" autoFocus />
+                <input id="item-nome" className={`${SUAVE.campo} min-w-0`} value={form.nome} onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })} maxLength={60} placeholder="Ex.: Café" autoFocus />
               </div>
               <div className="min-w-0">
                 <label htmlFor="item-preco" className={SUAVE.rotulo}>

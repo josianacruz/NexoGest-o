@@ -25,7 +25,15 @@ var builder = WebApplication.CreateBuilder(args);
 // FormaPagamentoRecebido do módulo financeiro (e deixa qualquer enum futuro
 // legível no corpo da requisição/resposta em vez de um índice arbitrário).
 builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    // Campo no formato errado (letra onde é número, data inválida, campo faltando): resposta em português simples,
+    // no mesmo formato { mensagem } das outras recusas, em vez do erro técnico em inglês.
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = contexto =>
+        new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(new
+        {
+            mensagem = "Algum campo está em branco ou no formato errado (por exemplo, letra onde é número). Confira e tente de novo.",
+            campos = contexto.ModelState.Where(e => e.Value?.Errors.Count > 0).Select(e => e.Key.TrimStart('$', '.')).Where(k => k.Length > 0).ToList(),
+        }));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 

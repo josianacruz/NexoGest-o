@@ -85,6 +85,8 @@ public class CardapioPublicoController : ControllerBase
         var nome = (request.NomeCliente ?? "").Trim();
         if (nome.Length == 0)
             return BadRequest(new { mensagem = "Informe seu nome." });
+        if (Campos.NomeDePessoa(nome, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
         if (nome.Length > 80)
             nome = nome[..80];
 

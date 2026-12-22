@@ -18,6 +18,7 @@ import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
+import { filtrarNomeDeItem } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -478,7 +479,7 @@ export default function ComandasPage() {
             <label className={labelStyle}>Nome do cliente (opcional)</label>
             <input
               value={nomeNovaComanda}
-              onChange={(e) => setNomeNovaComanda(e.target.value)}
+              onChange={(e) => setNomeNovaComanda(filtrarNomeDeItem(e.target.value))}
               placeholder="Ex: João"
               className={`${inputStyle} w-48`}
             />

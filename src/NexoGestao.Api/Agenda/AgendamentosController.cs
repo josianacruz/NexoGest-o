@@ -85,6 +85,8 @@ public class AgendamentosController : TenantControllerBase
 
         if (request.Valor < 0)
             return BadRequest(new { mensagem = "O valor não pode ser negativo." });
+        if (Campos.Valor(request.Valor, "o valor") is { } erroValor)
+            return BadRequest(new { mensagem = erroValor });
 
         if (!HorarioTrabalho.HoraValida(request.Hora))
             return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });

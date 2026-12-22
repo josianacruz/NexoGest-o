@@ -22,6 +22,9 @@ internal record ItemComboResposta(int ProdutoId, string Nome, int Quantidade, in
 [Authorize]
 public class ProdutosController : TenantControllerBase
 {
+    public const int TamanhoNome = 120;
+    public const int TamanhoCategoria = 60;
+
     public ProdutosController(AppDbContext context) : base(context) { }
 
     [HttpPost]
@@ -34,11 +37,18 @@ public class ProdutosController : TenantControllerBase
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do produto é obrigatório." });
 
+        if ((Campos.NomeDeItem(request.Nome, "o nome do produto", TamanhoNome) ?? Campos.NomeDeItem(request.Categoria, "a categoria", TamanhoCategoria, obrigatorio: false)) is { } erroTexto)
+            return BadRequest(new { mensagem = erroTexto, campo = "nome" });
+
         if (request.Preco < 0 || request.Custo < 0)
             return BadRequest(new { mensagem = "Preço e custo não podem ser negativos." });
 
         if (request.Estoque < 0 || request.EstoqueMinimo < 0)
             return BadRequest(new { mensagem = "Estoque e estoque mínimo não podem ser negativos." });
+
+        if ((Campos.Valor(request.Preco, "o preço") ?? Campos.Valor(request.Custo, "o custo")
+            ?? Campos.Quantidade(request.Estoque, "o estoque") ?? Campos.Quantidade(request.EstoqueMinimo, "o estoque mínimo")) is { } erroNumero)
+            return BadRequest(new { mensagem = erroNumero });
 
         if (FotoDoProduto.Validar(request.FotoUrl) is { } erroFoto)
             return BadRequest(new { mensagem = erroFoto });
@@ -71,8 +81,8 @@ public class ProdutosController : TenantControllerBase
         var produto = new Produto
         {
             EmpresaId = empresaAutorizada.Value,
-            Nome = request.Nome.Trim(),
-            Categoria = request.Categoria,
+            Nome = Campos.Limpar(request.Nome),
+            Categoria = string.IsNullOrWhiteSpace(request.Categoria) ? null : Campos.Limpar(request.Categoria),
             Preco = request.Preco,
             // Combo: custo é a soma do custo dos itens (saquinho + Jesus + folha), não o que veio digitado.
             Custo = itensCombo is null ? request.Custo : custoDoCombo,
@@ -159,6 +169,10 @@ public class ProdutosController : TenantControllerBase
         if (request.Estoque < 0 || request.EstoqueMinimo < 0)
             return BadRequest(new { mensagem = "Estoque e estoque mínimo não podem ser negativos." });
 
+        if ((Campos.Valor(request.Preco, "o preço") ?? Campos.Valor(request.Custo, "o custo")
+            ?? Campos.Quantidade(request.Estoque, "o estoque") ?? Campos.Quantidade(request.EstoqueMinimo, "o estoque mínimo")) is { } erroNumero)
+            return BadRequest(new { mensagem = erroNumero });
+
         var (erroAtributos, atributosJson) = AtributosProdutoRegras.Sanitizar(request.Atributos);
         if (erroAtributos is not null)
             return BadRequest(new { mensagem = erroAtributos });
@@ -170,6 +184,12 @@ public class ProdutosController : TenantControllerBase
         var produto = await Context.Produtos.Include(p => p.ItensCombo).FirstOrDefaultAsync(p => p.Id == produtoId);
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
+
+        // Nome e categoria: só confere quando mudou (produto antigo com símbolo continua editável no resto).
+        if (Campos.Limpar(request.Nome) != Campos.Limpar(produto.Nome) && Campos.NomeDeItem(request.Nome, "o nome do produto", TamanhoNome) is { } erroNome)
+            return BadRequest(new { mensagem = erroNome, campo = "nome" });
+        if (Campos.Limpar(request.Categoria) != Campos.Limpar(produto.Categoria) && Campos.NomeDeItem(request.Categoria, "a categoria", TamanhoCategoria, obrigatorio: false) is { } erroCategoria)
+            return BadRequest(new { mensagem = erroCategoria, campo = "categoria" });
 
         // Foto que já estava salva passa (mesmo as antigas grandes), para a dona conseguir editar o resto do produto.
         if (request.FotoUrl != produto.FotoUrl && FotoDoProduto.Validar(request.FotoUrl) is { } erroFoto)
@@ -201,8 +221,8 @@ public class ProdutosController : TenantControllerBase
             produto.CodigoBarras = codigo;
         }
 
-        produto.Nome = request.Nome.Trim();
-        produto.Categoria = request.Categoria;
+        produto.Nome = Campos.Limpar(request.Nome);
+        produto.Categoria = string.IsNullOrWhiteSpace(request.Categoria) ? null : Campos.Limpar(request.Categoria);
         produto.Preco = request.Preco;
         produto.Custo = request.Custo;
         produto.EstoqueMinimo = request.EstoqueMinimo;
