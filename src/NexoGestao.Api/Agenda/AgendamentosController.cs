@@ -80,6 +80,12 @@ public class AgendamentosController : TenantControllerBase
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
 
+        if (request.DuracaoMinutos > NexoGestao.Api.Servicos.ServicosController.DuracaoMaximaMinutos)
+            return BadRequest(new { mensagem = "A duração pode ser de até 12 horas (720 minutos)." });
+
+        if (request.Valor < 0)
+            return BadRequest(new { mensagem = "O valor não pode ser negativo." });
+
         if (!HorarioTrabalho.HoraValida(request.Hora))
             return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });
 

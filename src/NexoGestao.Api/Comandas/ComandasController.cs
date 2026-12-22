@@ -6,6 +6,7 @@ using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
 using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
+using NexoGestao.Api.Vendas;
 
 namespace NexoGestao.Api.Comandas;
 
@@ -231,6 +232,15 @@ public class ComandasController : TenantControllerBase
             (request.FormaPagamentoRecebimento is null || !Enum.IsDefined(request.FormaPagamentoRecebimento.Value)))
             return BadRequest(new { mensagem = "Informe a forma de pagamento do valor recebido agora." });
 
+        if (RegrasDaVenda.ValidarForma(request.FormaPagamento) is { } erroForma)
+            return BadRequest(new { mensagem = erroForma });
+
+        if (request.ValorRecebido is < 0)
+            return BadRequest(new { mensagem = "O valor recebido não pode ser negativo." });
+
+        if (await RegrasDaVenda.ValidarClienteAsync(Context, request.ClienteId) is { } erroCliente)
+            return BadRequest(new { mensagem = erroCliente });
+
         var venda = new Venda
         {
             EmpresaId = empresaAutorizada.Value,
@@ -243,6 +253,11 @@ public class ComandasController : TenantControllerBase
         // em vez do valor lido antes — impede duas comandas concorrentes de
         // ambas passarem no cheque vendo a mesma última unidade disponível.
         await using var transacao = await Context.Database.BeginTransactionAsync();
+
+        // Trava a comanda: num duplo clique em "Fechar", o segundo espera o primeiro e já a encontra fechada
+        // (antes, os dois viravam venda e o estoque baixava duas vezes).
+        if (Context.Database.IsRelational() && await RegrasDaVenda.TravarStatusDaComandaAsync(Context, comandaId) != StatusComanda.Aberta)
+            return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
 
         decimal total = 0;
         foreach (var grupo in comanda.Itens.GroupBy(i => i.ProdutoId))
@@ -310,16 +325,16 @@ public class ComandasController : TenantControllerBase
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.
         ContaReceber? contaReceber = null;
-        if (request.FormaPagamento == "Fiado" && venda.SaldoDevedor is > 0)
+        if (request.FormaPagamento is "Fiado" or "Dinheiro" && venda.SaldoDevedor is > 0 && request.ClienteId is not null)
         {
             contaReceber = new ContaReceber
             {
                 EmpresaId = empresaAutorizada.Value,
-                ClienteId = request.ClienteId!.Value,
+                ClienteId = request.ClienteId.Value,
                 Venda = venda,
                 ValorOriginal = total,
                 ValorPendente = venda.SaldoDevedor.Value,
-                DataVencimento = DateTime.SpecifyKind(request.DataVencimento!.Value, DateTimeKind.Utc),
+                DataVencimento = RegrasDaVenda.VencimentoDoResto(request.DataVencimento),
             };
             Context.ContasReceber.Add(contaReceber);
         }

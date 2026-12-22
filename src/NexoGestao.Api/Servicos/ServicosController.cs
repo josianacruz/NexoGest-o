@@ -15,6 +15,9 @@ public record AtualizarServicoRequest(string Nome, int DuracaoMinutos, decimal P
 [Authorize]
 public class ServicosController : TenantControllerBase
 {
+    // Um atendimento não passa de 12 h. Sem limite, um número digitado errado (ex.: 6000) travava a agenda do dia todo.
+    public const int DuracaoMaximaMinutos = 720;
+
     public ServicosController(AppDbContext context) : base(context) { }
 
     [HttpPost]
@@ -29,6 +32,9 @@ public class ServicosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+
+        if (request.DuracaoMinutos > DuracaoMaximaMinutos)
+            return BadRequest(new { mensagem = "A duração pode ser de até 12 horas (720 minutos)." });
         if (request.Preco < 0)
             return BadRequest(new { mensagem = "O preço não pode ser negativo." });
         if (request.Nome.Trim().Length > 100)
@@ -77,6 +83,9 @@ public class ServicosController : TenantControllerBase
 
         if (request.DuracaoMinutos <= 0)
             return BadRequest(new { mensagem = "A duração deve ser maior que zero." });
+
+        if (request.DuracaoMinutos > DuracaoMaximaMinutos)
+            return BadRequest(new { mensagem = "A duração pode ser de até 12 horas (720 minutos)." });
         if (request.Preco < 0)
             return BadRequest(new { mensagem = "O preço não pode ser negativo." });
         if (request.Nome.Trim().Length > 100)
