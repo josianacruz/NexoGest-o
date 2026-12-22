@@ -529,43 +529,6 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("Comandas");
                 });
 
-            modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoAfiliados", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("ApiOficialHabilitada")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("AppIdCriptografado")
-                        .HasColumnType("text");
-
-                    b.Property<string>("AppSecretCriptografado")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("IdAfiliado")
-                        .HasColumnType("text");
-
-                    b.Property<bool>("RadarAtivo")
-                        .HasColumnType("boolean");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId")
-                        .IsUnique();
-
-                    b.ToTable("ConfiguracoesAfiliados");
-                });
-
             modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoAgenda", b =>
                 {
                     b.Property<int>("Id")
@@ -733,58 +696,6 @@ namespace NexoGestao.Api.Migrations
                     b.HasIndex("VendaId");
 
                     b.ToTable("ContasReceber");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.ConteudoAfiliado", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("Abordagem")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("ChamadaParaCompra")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("DataGeracao")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Hashtags")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Legenda")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("MensagemErro")
-                        .HasColumnType("text");
-
-                    b.Property<int>("ProdutoAfiliadoId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Roteiro")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId");
-
-                    b.HasIndex("ProdutoAfiliadoId")
-                        .IsUnique();
-
-                    b.ToTable("ConteudosAfiliados");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.Empresa", b =>
@@ -1364,34 +1275,14 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<bool>("Ativo")
-                        .HasColumnType("boolean");
-
-                    b.Property<double?>("Avaliacao")
-                        .HasColumnType("double precision");
-
-                    b.Property<string>("Categoria")
-                        .HasColumnType("text");
+                    b.Property<string>("Caracteristicas")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<decimal?>("ComissaoPercentual")
                         .HasColumnType("numeric");
 
-                    b.Property<decimal?>("ComissaoShopeePercentual")
-                        .HasColumnType("numeric");
-
-                    b.Property<decimal?>("ComissaoValor")
-                        .HasColumnType("numeric");
-
-                    b.Property<decimal?>("ComissaoVendedorPercentual")
-                        .HasColumnType("numeric");
-
                     b.Property<DateTime>("DataCadastro")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DataConsultaFonte")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DataImportacao")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("DataUltimaAtualizacao")
@@ -1400,118 +1291,50 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("FimOferta")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("FonteDescoberta")
-                        .HasColumnType("text");
-
                     b.Property<string>("ImagemUrl")
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
-                    b.Property<DateTime?>("InicioOferta")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long?>("ItemId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("LinkAfiliado")
-                        .HasColumnType("text");
-
-                    b.Property<string>("LinkOriginal")
+                    b.Property<string>("Link")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
-                    b.Property<string>("MotivoSelecao")
-                        .HasColumnType("text");
+                    b.Property<string>("Nicho")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<string>("Nome")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
-                    b.Property<string>("NomeLoja")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Origem")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("OrigemDados")
-                        .HasColumnType("text");
+                    b.Property<DateTime?>("PostadoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal?>("Preco")
                         .HasColumnType("numeric");
 
-                    b.Property<long?>("ShopId")
-                        .HasColumnType("bigint");
+                    b.Property<string>("ProdutoTikTokId")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
-                    b.Property<DateTime?>("UltimaConsultaApi")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("Vendas")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "LinkOriginal")
-                        .IsUnique();
+                    b.HasIndex("EmpresaId", "Nicho");
 
-                    b.HasIndex("EmpresaId", "ShopId", "ItemId")
+                    b.HasIndex("EmpresaId", "ProdutoTikTokId")
                         .IsUnique()
-                        .HasFilter("\"ItemId\" IS NOT NULL");
+                        .HasFilter("\"ProdutoTikTokId\" IS NOT NULL");
 
                     b.ToTable("ProdutosAfiliados");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.ProdutoAfiliadoSnapshot", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<decimal?>("ComissaoPercentual")
-                        .HasColumnType("numeric");
-
-                    b.Property<decimal?>("ComissaoShopeePercentual")
-                        .HasColumnType("numeric");
-
-                    b.Property<decimal?>("ComissaoValor")
-                        .HasColumnType("numeric");
-
-                    b.Property<decimal?>("ComissaoVendedorPercentual")
-                        .HasColumnType("numeric");
-
-                    b.Property<DateTime>("DataConsulta")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("FimOferta")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Fonte")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("InicioOferta")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<decimal?>("Preco")
-                        .HasColumnType("numeric");
-
-                    b.Property<int>("ProdutoAfiliadoId")
-                        .HasColumnType("integer");
-
-                    b.Property<int?>("Vendas")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ProdutoAfiliadoId", "DataConsulta");
-
-                    b.ToTable("ProdutoAfiliadoSnapshots");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.PromocaoServico", b =>
@@ -1560,99 +1383,6 @@ namespace NexoGestao.Api.Migrations
                     b.HasIndex("EmpresaId", "Ativa", "FimEm");
 
                     b.ToTable("PromocoesServico");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.RadarConsulta", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("Ativa")
-                        .HasColumnType("boolean");
-
-                    b.Property<decimal?>("ComissaoMinimaPercentual")
-                        .HasColumnType("numeric");
-
-                    b.Property<DateTime>("CriadaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("MaximoProdutos")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Nome")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("Ordenacao")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("PalavraChave")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId");
-
-                    b.ToTable("RadarConsultas");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.RadarExecucao", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("AmostraBruta")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Atualizados")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Chamadas")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Consultados")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Consultas")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("Fim")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("Inicio")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Mensagem")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Novos")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Origem")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId", "Inicio");
-
-                    b.ToTable("RadarExecucoes");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.RefreshToken", b =>
@@ -1947,150 +1677,6 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("Vendas");
                 });
 
-            modelBuilder.Entity("NexoGestao.Api.Domain.VideoAfiliado", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("ArquivoLocal")
-                        .HasColumnType("text");
-
-                    b.Property<string>("ArquivoRelativo")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CategoriaDetectada")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<double?>("DuracaoSegundos")
-                        .HasColumnType("double precision");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Hashtags")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("LeaseAte")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Legenda")
-                        .HasColumnType("text");
-
-                    b.Property<string>("MateriaisJson")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("MateriaisLidosEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Mensagem")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Modo")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("MusicaCredito")
-                        .HasColumnType("text");
-
-                    b.Property<string>("ObservacaoRevisao")
-                        .HasColumnType("text");
-
-                    b.Property<int>("ProdutoAfiliadoId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("RoteiroJson")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<long?>("TamanhoBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<double?>("TempoProcessamentoSegundos")
-                        .HasColumnType("double precision");
-
-                    b.Property<int>("Tentativas")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("VersaoRoteiro")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ProdutoAfiliadoId");
-
-                    b.HasIndex("EmpresaId", "Status");
-
-                    b.ToTable("VideosAfiliados");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.WorkerCredencial", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CriadaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<long?>("EspacoLivreBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("EspacoUsadoBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Maquina")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Nome")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Pasta")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Prefixo")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("RevogadaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UltimoContato")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Versao")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
-
-                    b.ToTable("WorkerCredenciais");
-                });
-
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -2252,17 +1838,6 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Venda");
                 });
 
-            modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoAfiliados", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
-                        .WithMany()
-                        .HasForeignKey("EmpresaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Empresa");
-                });
-
             modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoAgenda", b =>
                 {
                     b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
@@ -2342,25 +1917,6 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Empresa");
 
                     b.Navigation("Venda");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.ConteudoAfiliado", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
-                        .WithMany()
-                        .HasForeignKey("EmpresaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("NexoGestao.Api.Domain.ProdutoAfiliado", "ProdutoAfiliado")
-                        .WithMany()
-                        .HasForeignKey("ProdutoAfiliadoId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Empresa");
-
-                    b.Navigation("ProdutoAfiliado");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.FotoAvaliacao", b =>
@@ -2596,17 +2152,6 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Empresa");
                 });
 
-            modelBuilder.Entity("NexoGestao.Api.Domain.ProdutoAfiliadoSnapshot", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.ProdutoAfiliado", "ProdutoAfiliado")
-                        .WithMany()
-                        .HasForeignKey("ProdutoAfiliadoId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("ProdutoAfiliado");
-                });
-
             modelBuilder.Entity("NexoGestao.Api.Domain.PromocaoServico", b =>
                 {
                     b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
@@ -2624,28 +2169,6 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Empresa");
 
                     b.Navigation("Servico");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.RadarConsulta", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
-                        .WithMany()
-                        .HasForeignKey("EmpresaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Empresa");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.RadarExecucao", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
-                        .WithMany()
-                        .HasForeignKey("EmpresaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Empresa");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.RegistroVendaSemEstoque", b =>
@@ -2733,36 +2256,6 @@ namespace NexoGestao.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Cliente");
-
-                    b.Navigation("Empresa");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.VideoAfiliado", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
-                        .WithMany()
-                        .HasForeignKey("EmpresaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("NexoGestao.Api.Domain.ProdutoAfiliado", "ProdutoAfiliado")
-                        .WithMany()
-                        .HasForeignKey("ProdutoAfiliadoId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Empresa");
-
-                    b.Navigation("ProdutoAfiliado");
-                });
-
-            modelBuilder.Entity("NexoGestao.Api.Domain.WorkerCredencial", b =>
-                {
-                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
-                        .WithMany()
-                        .HasForeignKey("EmpresaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
 
                     b.Navigation("Empresa");
                 });

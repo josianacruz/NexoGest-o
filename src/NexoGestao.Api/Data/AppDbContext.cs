@@ -35,13 +35,6 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<Interesse> Interesses => Set<Interesse>();
     public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
     public DbSet<ProdutoAfiliado> ProdutosAfiliados => Set<ProdutoAfiliado>();
-    public DbSet<ConfiguracaoAfiliados> ConfiguracoesAfiliados => Set<ConfiguracaoAfiliados>();
-    public DbSet<ConteudoAfiliado> ConteudosAfiliados => Set<ConteudoAfiliado>();
-    public DbSet<VideoAfiliado> VideosAfiliados => Set<VideoAfiliado>();
-    public DbSet<WorkerCredencial> WorkerCredenciais => Set<WorkerCredencial>();
-    public DbSet<RadarConsulta> RadarConsultas => Set<RadarConsulta>();
-    public DbSet<RadarExecucao> RadarExecucoes => Set<RadarExecucao>();
-    public DbSet<ProdutoAfiliadoSnapshot> ProdutoAfiliadoSnapshots => Set<ProdutoAfiliadoSnapshot>();
     public DbSet<StoryLoja> StoriesLoja => Set<StoryLoja>();
     public DbSet<MidiaLoja> MidiasLoja => Set<MidiaLoja>();
     public DbSet<PromocaoServico> PromocoesServico => Set<PromocaoServico>();
@@ -120,29 +113,18 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ItemCombo>().HasOne(i => i.Produto).WithMany().HasForeignKey(i => i.ProdutoId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<ItemCombo>().HasIndex(i => new { i.ComboId, i.ProdutoId }).IsUnique();
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
-        // Mesmo link não pode ser cadastrado duas vezes na mesma empresa (evita
-        // duplicação do item 1 dos requisitos); empresas diferentes podem
-        // divulgar o mesmo produto sem conflito.
-        builder.Entity<ProdutoAfiliado>().HasIndex(p => new { p.EmpresaId, p.LinkOriginal }).IsUnique();
-        // Mesmo anúncio (loja+item) nunca duas vezes na mesma empresa, mesmo que o link venha em formatos diferentes.
+        builder.Entity<ProdutoAfiliado>().Property(p => p.Nome).HasMaxLength(200);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.Link).HasMaxLength(500);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.ProdutoTikTokId).HasMaxLength(30);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.ImagemUrl).HasMaxLength(500);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.Nicho).HasMaxLength(40);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.Caracteristicas).HasMaxLength(2000);
+        // O mesmo produto do TikTok (pelo número) nunca duas vezes na mesma empresa; empresas diferentes podem divulgar o mesmo.
         builder.Entity<ProdutoAfiliado>()
-            .HasIndex(p => new { p.EmpresaId, p.ShopId, p.ItemId })
+            .HasIndex(p => new { p.EmpresaId, p.ProdutoTikTokId })
             .IsUnique()
-            .HasFilter("\"ItemId\" IS NOT NULL");
-        builder.Entity<ConfiguracaoAfiliados>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
-        builder.Entity<ConfiguracaoAfiliados>().HasIndex(c => c.EmpresaId).IsUnique();
-        builder.Entity<ConteudoAfiliado>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
-        builder.Entity<ConteudoAfiliado>().HasIndex(c => c.ProdutoAfiliadoId).IsUnique();
-        builder.Entity<VideoAfiliado>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
-        builder.Entity<VideoAfiliado>().HasIndex(v => new { v.EmpresaId, v.Status });
-        // Filtro por empresa nas telas; a autenticação do worker (pelo token) usa IgnoreQueryFilters só para achar a credencial.
-        builder.Entity<WorkerCredencial>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
-        builder.Entity<WorkerCredencial>().HasIndex(c => c.TokenHash).IsUnique();
-        builder.Entity<RadarConsulta>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
-        builder.Entity<RadarExecucao>().HasQueryFilter(e => EmpresaAtualId != null && e.EmpresaId == EmpresaAtualId);
-        builder.Entity<RadarExecucao>().HasIndex(e => new { e.EmpresaId, e.Inicio });
-        builder.Entity<ProdutoAfiliadoSnapshot>().HasQueryFilter(x => EmpresaAtualId != null && x.EmpresaId == EmpresaAtualId);
-        builder.Entity<ProdutoAfiliadoSnapshot>().HasIndex(x => new { x.ProdutoAfiliadoId, x.DataConsulta });
+            .HasFilter("\"ProdutoTikTokId\" IS NOT NULL");
+        builder.Entity<ProdutoAfiliado>().HasIndex(p => new { p.EmpresaId, p.Nicho });
         builder.Entity<Empresa>().Property(e => e.WhatsApp).HasMaxLength(20);
         builder.Entity<StoryLoja>().HasQueryFilter(s => EmpresaAtualId != null && s.EmpresaId == EmpresaAtualId);
         builder.Entity<StoryLoja>().Property(s => s.Texto).HasMaxLength(StoryLoja.MaxTexto);
