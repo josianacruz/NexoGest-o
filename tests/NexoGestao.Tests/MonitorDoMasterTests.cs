@@ -32,7 +32,7 @@ public class MonitorDoMasterTests
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, "u-teste") };
         if (email is not null)
-            claims.Add(new Claim(ClaimTypes.Email, email));
+            { claims.Add(new Claim(ClaimTypes.Email, email)); claims.Add(new Claim(NexoGestao.Api.Shared.AdminMaster.ClaimAutenticador, "1")); }
         var user = new ClaimsPrincipal(new ClaimsIdentity(claims, "teste"));
         return new MonitorController(db, Config(("Admin:Emails", Master)), monitor ?? new MonitorDoServidor())
         {

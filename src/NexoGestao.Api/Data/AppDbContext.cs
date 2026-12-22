@@ -171,6 +171,11 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<RegistroAcesso>().Property(r => r.Email).HasMaxLength(256);
         builder.Entity<RegistroAcesso>().Property(r => r.Nome).HasMaxLength(80);
         builder.Entity<RegistroAcesso>().Property(r => r.EmpresaNome).HasMaxLength(120);
+        builder.Entity<RegistroAcesso>().Property(r => r.Ip).HasMaxLength(45);
+        builder.Entity<RegistroAcesso>().Property(r => r.Aparelho).HasMaxLength(80);
+        builder.Entity<RegistroAcesso>().Property(r => r.Cidade).HasMaxLength(80);
+        builder.Entity<RegistroAcesso>().Property(r => r.Estado).HasMaxLength(80);
+        builder.Entity<RegistroAcesso>().Property(r => r.Pais).HasMaxLength(60);
 
         // Avaliação por foto: cada empresa só enxerga as suas (o mesmo "porteiro" das outras tabelas).
         builder.Entity<AvaliacaoServico>().HasQueryFilter(a => EmpresaAtualId != null && a.EmpresaId == EmpresaAtualId);

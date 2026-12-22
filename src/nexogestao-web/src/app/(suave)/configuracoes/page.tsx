@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
 import ThemeToggle from "../../_components/ThemeToggle";
@@ -331,6 +332,16 @@ export default function ConfiguracoesPage() {
             </p>
           )}
           {!ehDono && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Só o Dono da loja pode mudar o tipo da loja.</p>}
+        </section>
+
+        <section className={`${cardStyle} p-5`}>
+          <h2 className="font-semibold mb-1">Segurança da conta</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
+            Ligue o código do app autenticador para ninguém entrar na sua conta só com a senha. Em aparelho novo, o sistema já pede um código pelo e-mail.
+          </p>
+          <Link href="/seguranca" className={`${botaoPrimario} inline-flex`}>
+            Abrir segurança da conta
+          </Link>
         </section>
 
         <section className={`${cardStyle} p-5`}>

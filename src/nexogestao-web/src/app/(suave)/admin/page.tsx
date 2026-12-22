@@ -91,7 +91,7 @@ export default function AdminPage() {
   const carregar = useCallback(async () => {
     try {
       const res = await apiFetch(`${API_URL}/api/admin/empresas`, { headers: { Authorization: `Bearer ${token()}` } });
-      if (res.status === 403) return setErro("Esta área é só da administradora do sistema.");
+      if (res.status === 403) return setErro("Esta área é só da administradora, com o código do app autenticador ligado. Se for você, ligue em Configurações > Segurança da conta (endereço /seguranca) e entre de novo.");
       if (!res.ok) return setErro("Não consegui carregar as empresas. Tente de novo.");
       setLista(await res.json());
       setErro(null);

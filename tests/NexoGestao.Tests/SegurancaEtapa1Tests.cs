@@ -24,7 +24,7 @@ public class SegurancaEtapa1Tests
     private static readonly HashSet<string> RotasSemLoginPermitidas = new()
     {
         "AuthController.Registrar", "AuthController.Login", "AuthController.Refresh", "AuthController.Logout",
-        "AuthController.EsqueciSenha", "AuthController.NovaSenha",
+        "AuthController.EsqueciSenha", "AuthController.NovaSenha", "AuthController.VerificarEntrada",
         "AgendamentoPublicoController.*", "VagaPublicaController.*", "AvaliacaoPublicoController.*",
         "InteressePublicoController.*", "CardapioPublicoController.*", "StoriesPublicosController.*",
         "VisitaDoCadastroController.*",

@@ -73,7 +73,7 @@ export function linkBoasVindas(c: ContaNova): string | null {
 }
 
 // Aba "Acessos": cada cadastro e cada entrada, com dia e hora.
-export type TipoDeAcesso = "ContaCriada" | "LojaCadastrada" | "Login";
+export type TipoDeAcesso = "ContaCriada" | "LojaCadastrada" | "Login" | "AparelhoNovo" | "AcessoSuspeito";
 
 export interface RegistroDeAcesso {
   id: number;
@@ -84,6 +84,12 @@ export interface RegistroDeAcesso {
   empresaId: number | null;
   empresaNome: string | null;
   ehAdministradora: boolean;
+  // De onde veio (só a administradora vê). Cidade e estado são aproximados e podem vir vazios.
+  ip?: string | null;
+  aparelho?: string | null;
+  cidade?: string | null;
+  estado?: string | null;
+  pais?: string | null;
 }
 
 export interface Contador {
@@ -98,6 +104,8 @@ export interface Acessos {
   contasCriadas: Contador;
   lojasCadastradas: Contador;
   entradas: Contador;
+  aparelhosNovos?: Contador;
+  acessosSuspeitos?: Contador;
   registros: RegistroDeAcesso[];
 }
 
@@ -105,10 +113,39 @@ export const NOME_DO_ACESSO: Record<TipoDeAcesso, string> = {
   ContaCriada: "Criou a conta",
   LojaCadastrada: "Cadastrou a loja",
   Login: "Entrou",
+  AparelhoNovo: "Entrou num aparelho novo",
+  AcessoSuspeito: "Acesso suspeito",
 };
 
+// "Entradas" junta a entrada comum e a de aparelho novo. Acesso suspeito aparece sempre, mesmo escondendo a administradora.
 export function filtrarAcessos(registros: RegistroDeAcesso[], tipo: TipoDeAcesso | "todos", mostrarAdministradora = false): RegistroDeAcesso[] {
-  return registros.filter((r) => (mostrarAdministradora || !r.ehAdministradora) && (tipo === "todos" || r.tipo === tipo));
+  const doTipo = (r: RegistroDeAcesso) => tipo === "todos" || r.tipo === tipo || (tipo === "Login" && r.tipo === "AparelhoNovo");
+  return registros.filter((r) => (mostrarAdministradora || !r.ehAdministradora || r.tipo === "AcessoSuspeito") && doTipo(r));
+}
+
+const UF: Record<string, string> = {
+  acre: "AC", alagoas: "AL", amapa: "AP", amazonas: "AM", bahia: "BA", ceara: "CE", "distrito federal": "DF", "espirito santo": "ES",
+  goias: "GO", maranhao: "MA", "mato grosso": "MT", "mato grosso do sul": "MS", "minas gerais": "MG", para: "PA", paraiba: "PB",
+  parana: "PR", pernambuco: "PE", piaui: "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN", "rio grande do sul": "RS",
+  rondonia: "RO", roraima: "RR", "santa catarina": "SC", "sao paulo": "SP", sergipe: "SE", tocantins: "TO",
+};
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+// "Ribeirão Preto/SP" (Brasil) ou "Lisboa, Portugal". Vazio quando a cidade não é conhecida.
+export function cidadeDoAcesso(r: Pick<RegistroDeAcesso, "cidade" | "estado" | "pais">): string {
+  if (!r.cidade) return "";
+  const brasil = !r.pais || semAcento(r.pais) === "brazil" || semAcento(r.pais) === "brasil";
+  if (brasil) {
+    const uf = r.estado ? UF[semAcento(r.estado)] ?? r.estado : "";
+    return uf ? `${r.cidade}/${uf}` : r.cidade;
+  }
+  return `${r.cidade}, ${r.pais}`;
+}
+
+// Linha de "onde": cidade, aparelho e IP, o que houver.
+export function ondeFoiOAcesso(r: RegistroDeAcesso): string {
+  return [cidadeDoAcesso(r), r.aparelho ?? "", r.ip ? `IP ${r.ip}` : ""].filter((p) => p.length > 0).join(" · ");
 }
 
 // Quantos de quem abriu o cadastro chegaram a criar a conta (em %), para ver se a tela está espantando gente.

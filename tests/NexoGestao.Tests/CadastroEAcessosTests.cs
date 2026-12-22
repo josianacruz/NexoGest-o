@@ -59,7 +59,7 @@ public class CadastroEAcessosTests
         new(Usuarios(db), Config(), db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
     private static ClaimsPrincipal Pessoa(string id, string email) =>
-        new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Email, email) }, "teste"));
+        new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Email, email), new Claim(NexoGestao.Api.Shared.AdminMaster.ClaimAutenticador, "1") }, "teste"));
 
     private static EmpresasController Empresas(AppDbContext db, ClaimsPrincipal u, IEnvioDeEmail email)
     {

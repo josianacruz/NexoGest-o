@@ -40,7 +40,7 @@ public class PresencaOnlineTests
         presenca.Marcar("bia", DateTime.UtcNow.AddMinutes(-30));
 
         var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Admin:Emails"] = "josiana@x.com" }).Build();
-        var u = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "adm"), new Claim(ClaimTypes.Email, "josiana@x.com") }, "teste"));
+        var u = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "adm"), new Claim(ClaimTypes.Email, "josiana@x.com"), new Claim(NexoGestao.Api.Shared.AdminMaster.ClaimAutenticador, "1") }, "teste"));
         var admin = new AdminController(db, cfg, presenca) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = u } } };
 
         var json = System.Text.Json.JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await admin.NovosClientes()).Value);
