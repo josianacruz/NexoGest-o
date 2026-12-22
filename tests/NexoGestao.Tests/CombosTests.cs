@@ -300,7 +300,7 @@ public class CombosTests
     {
         var l = await Lojinha();
         // A tela abriu com 10 folhas; enquanto isso vendeu 2 (banco foi para 8); a dona deu entrada de 5 (tela: 15).
-        var folha = await l.Db.Produtos.FirstAsync(p => p.Id == l.Folha);
+        var folha = await l.Db.Produtos.IgnoreQueryFilters().FirstAsync(p => p.Id == l.Folha);
         folha.Estoque = 8;
         await l.Db.SaveChangesAsync();
 
