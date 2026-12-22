@@ -106,7 +106,7 @@ public class AdminController : ControllerBase
         var entradasPorUsuario = entradas.GroupBy(e => e.UsuarioId).ToDictionary(g => g.Key, g => g.Select(e => e.CriadoEm).ToList());
         var lojas = await _context.MembrosEmpresa.AsNoTracking()
             .Where(m => m.Papel == PapelUsuario.Dono)
-            .Select(m => new { m.UsuarioId, m.Empresa.Id, m.Empresa.Nome, m.Empresa.TipoNegocio, m.Empresa.DataCriacao })
+            .Select(m => new { m.UsuarioId, m.Empresa.Id, m.Empresa.Nome, m.Empresa.TipoNegocio, m.Empresa.DataCriacao, m.Empresa.TesteAte, m.Empresa.Bloqueada })
             .ToListAsync();
         var lojasPorUsuario = lojas.GroupBy(l => l.UsuarioId).ToDictionary(g => g.Key, g => g.OrderBy(l => l.DataCriacao).ToList());
 
@@ -129,7 +129,17 @@ public class AdminController : ControllerBase
                     OnlineAgora = _presenca.EstaOnline(u.Id, agora),
                     Entradas = logins.Count,
                     EntradasUltimos7Dias = logins.Count(d => d > agora.AddDays(-7)),
-                    Lojas = (suas ?? new()).Select(x => new { x.Id, x.Nome, Ramo = AvisoDeNovaEmpresa.NomeDoRamo(x.TipoNegocio), x.DataCriacao }).ToList(),
+                    Lojas = (suas ?? new()).Select(x => new
+                    {
+                        x.Id,
+                        x.Nome,
+                        Ramo = AvisoDeNovaEmpresa.NomeDoRamo(x.TipoNegocio),
+                        x.DataCriacao,
+                        x.TesteAte,
+                        x.Bloqueada,
+                        Situacao = TesteGratis.Situacao(x.TesteAte, x.Bloqueada, agora).ToString(),
+                        DiasRestantes = TesteGratis.DiasRestantes(x.TesteAte, agora),
+                    }).ToList(),
                 };
             })
             .OrderByDescending(x => x.CadastroEm ?? DateTime.MinValue)
@@ -147,6 +157,51 @@ public class AdminController : ControllerBase
             OnlineAgora = clientes.Count(x => x.OnlineAgora),
             Total = clientes.Count,
             Contas = linhas,
+        });
+    }
+
+    // Teste grátis de uma loja, pela administradora: prorrogar N dias (conta a partir de hoje se já acabou),
+    // bloquear agora, liberar de vez (conta paga, sem prazo) ou voltar ao teste com N dias a partir de hoje.
+    public record AcessoDaEmpresaRequest(string Acao, int? Dias = null);
+
+    [HttpPut("empresas/{empresaId:int}/acesso")]
+    public async Task<IActionResult> AlterarAcesso(int empresaId, AcessoDaEmpresaRequest request)
+    {
+        if (!EhAdmin)
+            return Forbid();
+        var empresa = await _context.Empresas.FirstOrDefaultAsync(e => e.Id == empresaId);
+        if (empresa is null)
+            return NotFound(new { mensagem = "Loja não encontrada." });
+        var agora = DateTime.UtcNow;
+        var dias = request.Dias ?? 0;
+        switch ((request.Acao ?? "").Trim().ToLowerInvariant())
+        {
+            case "prorrogar":
+                if (dias is < 1 or > 365)
+                    return BadRequest(new { mensagem = "Escolha de 1 a 365 dias." });
+                var base_ = empresa.TesteAte is { } fim && fim > agora ? fim : agora;
+                empresa.TesteAte = base_.AddDays(dias);
+                empresa.Bloqueada = false;
+                empresa.AvisoFimTesteEm = null;
+                break;
+            case "bloquear":
+                empresa.Bloqueada = true;
+                break;
+            case "liberar":
+                empresa.TesteAte = null;
+                empresa.Bloqueada = false;
+                break;
+            default:
+                return BadRequest(new { mensagem = "Ação inválida. Use prorrogar, bloquear ou liberar." });
+        }
+        await _context.SaveChangesAsync();
+        return Ok(new
+        {
+            empresa.Id,
+            empresa.TesteAte,
+            empresa.Bloqueada,
+            Situacao = TesteGratis.Situacao(empresa.TesteAte, empresa.Bloqueada, agora).ToString(),
+            DiasRestantes = TesteGratis.DiasRestantes(empresa.TesteAte, agora),
         });
     }
 

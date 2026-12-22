@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
@@ -47,12 +47,26 @@ public class EmpresasController : ControllerBase
         if (request.TipoNegocio is { } tipoPedido && !Enum.IsDefined(tipoPedido))
             return BadRequest(new { mensagem = "Escolha o tipo do seu negócio." });
 
+        // Teste grátis: a primeira loja da pessoa ganha 15 dias. Loja a mais segue a situação das que ela já tem
+        // (não dá para ganhar um teste novo abrindo outra loja). A administradora não entra no teste.
+        var lojasQueJaTem = await _context.MembrosEmpresa.AsNoTracking()
+            .Where(m => m.UsuarioId == UsuarioId && m.Papel == PapelUsuario.Dono)
+            .Select(m => new { m.Empresa.TesteAte, m.Empresa.Bloqueada })
+            .ToListAsync();
+        var admin = EhAdminMaster;
+        DateTime? testeAte = admin ? null
+            : lojasQueJaTem.Count == 0 ? DateTime.UtcNow.AddDays(TesteGratis.Dias)
+            : lojasQueJaTem.Any(l => l.TesteAte is null) ? null
+            : lojasQueJaTem.Min(l => l.TesteAte);
+
         var empresa = new Empresa
         {
             Nome = nome,
             Segmento = request.Segmento,
             ComandasHabilitadas = request.ComandasHabilitadas,
             TipoNegocio = request.TipoNegocio,
+            TesteAte = testeAte,
+            Bloqueada = !admin && lojasQueJaTem.Any(l => l.Bloqueada),
         };
         _context.Empresas.Add(empresa);
 
@@ -82,6 +96,8 @@ public class EmpresasController : ControllerBase
         await RegistroDeAcessos.GravarAsync(_context, TipoAcesso.LojaCadastrada, UsuarioId, dono, nomePessoa, empresa.Id, empresa.Nome);
 
         await AvisarAdministradoraAsync(empresa, nomePessoa);
+        if (!admin && lojasQueJaTem.Count == 0)
+            MandarBoasVindas(empresa, nomePessoa, dono);
 
         return Ok(new { empresa.Id, empresa.Nome });
     }
@@ -119,6 +135,22 @@ public class EmpresasController : ControllerBase
         }
     }
 
+    // E-mail de boas-vindas para quem acabou de cadastrar a primeira loja: primeiros passos, dias de teste e o
+    // WhatsApp para contratar. Em segundo plano; nunca atrapalha o cadastro.
+    private void MandarBoasVindas(Empresa empresa, string? nomePessoa, string? emailDono)
+    {
+        if (emailDono is null || TesteGratis.EmailDeTeste(emailDono))
+            return;
+        var servicos = HttpContext?.RequestServices;
+        var email = servicos?.GetService<IEnvioDeEmail>();
+        if (email is null || !email.Configurado)
+            return;
+        var configuracao = servicos?.GetService<IConfiguration>();
+        var site = configuracao?["Site:Url"]?.Trim().TrimEnd('/') is { Length: > 0 } u ? u : OrigensPermitidas.Producao[0];
+        var msg = TesteGratis.BoasVindas(nomePessoa, empresa.Nome, empresa.TipoNegocio, empresa.TesteAte, site, TesteGratis.WhatsAppDoSuporte(configuracao));
+        _ = Task.Run(() => email.EnviarAsync(emailDono, msg.Assunto, msg.Texto, msg.Html));
+    }
+
     [HttpGet("minhas")]
     public async Task<IActionResult> Minhas()
     {
@@ -138,6 +170,8 @@ public class EmpresasController : ControllerBase
                     e.Nicho,
                     e.WhatsApp,
                     e.DataCriacao,
+                    e.TesteAte,
+                    e.Bloqueada,
                     Papel = _context.MembrosEmpresa.Where(m => m.EmpresaId == e.Id && m.UsuarioId == usuarioId).Select(m => m.Papel.ToString()).FirstOrDefault() ?? "Admin",
                     ModulosHabilitados = e.Modulos.Where(mo => mo.Habilitado).Select(mo => mo.Modulo).ToList(),
                     TemConfiguracaoDeModulos = e.Modulos.Any(),
@@ -155,6 +189,8 @@ public class EmpresasController : ControllerBase
                     m.Empresa.Nicho,
                     m.Empresa.WhatsApp,
                     m.Empresa.DataCriacao,
+                    m.Empresa.TesteAte,
+                    m.Empresa.Bloqueada,
                     Papel = m.Papel.ToString(),
                     ModulosHabilitados = m.Empresa.Modulos.Where(mo => mo.Habilitado).Select(mo => mo.Modulo).ToList(),
                     TemConfiguracaoDeModulos = m.Empresa.Modulos.Any(),
@@ -164,6 +200,8 @@ public class EmpresasController : ControllerBase
         // Empresa sem nenhuma linha em ModulosEmpresa (criada antes desse recurso, ou
         // criada sem TipoNegocio) mantém tudo liberado — não quebra o que já existia.
         var todosOsModulos = ModulosPadrao.TodosOsModulos.Select(m => m.ToString()).ToList();
+        var agoraAcesso = DateTime.UtcNow;
+        var whatsAppSuporte = TesteGratis.WhatsAppDoSuporte(HttpContext?.RequestServices?.GetService<IConfiguration>());
         var resultado = empresas.Select(e =>
         {
             var reais = (e.TemConfiguracaoDeModulos ? e.ModulosHabilitados : ModulosPadrao.LiberadosSemConfiguracao.ToList()).ToList();
@@ -177,6 +215,15 @@ public class EmpresasController : ControllerBase
                 e.WhatsApp,
                 e.Papel,
                 EhAdmin = admin,
+                // Teste grátis: a tela mostra quantos dias faltam e, se acabou, a tela de contratar (a administradora entra sempre).
+                Acesso = new
+                {
+                    Situacao = TesteGratis.Situacao(e.TesteAte, e.Bloqueada, agoraAcesso).ToString(),
+                    e.TesteAte,
+                    DiasRestantes = TesteGratis.DiasRestantes(e.TesteAte, agoraAcesso),
+                    Bloqueia = !admin && TesteGratis.Bloqueia(TesteGratis.Situacao(e.TesteAte, e.Bloqueada, agoraAcesso)),
+                    WhatsAppSuporte = whatsAppSuporte,
+                },
                 // Empresa nova, sem tipo de negócio e sem módulos definidos: o painel pergunta o tipo no primeiro acesso.
                 PrecisaEscolherTipo = e.Papel == "Dono" && e.TipoNegocio is null && !e.TemConfiguracaoDeModulos && e.DataCriacao > DateTime.UtcNow.AddDays(-3),
                 // O que a empresa realmente tem ligado (é o que a cliente enxerga)…

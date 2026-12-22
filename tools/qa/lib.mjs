@@ -24,3 +24,11 @@ export async function contaComEmpresa(tipoNegocio, nome = "Loja QA") {
   r = await req("POST", "/api/empresas", { nome, tipoNegocio }, token);
   return { email, senha, token, empresaId: r.j.id };
 }
+// Administradora do teste local (Admin__Emails=admin@qa.dev). Cria na primeira vez e entra.
+export async function tokenDaAdmin() {
+  const ip = novoIp();
+  await req("POST", "/api/auth/registrar", { email: "admin@qa.dev", senha: "Teste@12345", telefone: "16 99999-0000" }, null, ip);
+  const r = await req("POST", "/api/auth/login", { email: "admin@qa.dev", senha: "Teste@12345" }, null, ip);
+  if (r.s !== 200) throw new Error("login da administradora " + JSON.stringify(r));
+  return r.j.token;
+}

@@ -15,9 +15,11 @@ import {
   textoEntradas,
   type Acessos,
   type FiltroNovos,
+  type LojaDaConta,
   type NovosClientes,
   type TipoDeAcesso,
 } from "../../../../lib/novosClientes";
+import { situacaoParaAdmin } from "../../../../lib/testeGratis";
 import { useEmpresa } from "../../../_suave/EmpresaContext";
 import { SUAVE } from "../../../_suave/tokens";
 
@@ -159,6 +161,9 @@ export default function NovosClientesPage() {
                       Cadastrou em {dataHora(c.cadastroEm)} · entrou {haQuantoTempo(c.ultimoAcesso, agora)} · {textoEntradas(c.entradas)}
                       {c.entradasUltimos7Dias > 0 ? ` (${c.entradasUltimos7Dias} nesta semana)` : ""}
                     </p>
+                    {c.lojas.map((l) => (
+                      <AcessoDaLoja key={l.id} loja={l} aoMudar={carregar} />
+                    ))}
                     {c.telefone && (
                       <p className="flex flex-wrap items-center gap-2">
                         <span className={`text-xs ${SUAVE.textoSuave}`}>{c.telefone}</span>
@@ -226,5 +231,73 @@ function Filtro({ ativo, onClick, children }: { ativo: boolean; onClick: () => v
     <button type="button" aria-pressed={ativo} onClick={onClick} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${ativo ? "border-violet-300 bg-violet-100 text-violet-900 dark:border-violet-300/40 dark:bg-violet-300/20 dark:text-violet-100" : "border-slate-200 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"}`}>
       {children}
     </button>
+  );
+}
+
+// Teste grátis de uma loja: situação e os botões Prorrogar, Bloquear agora e Liberar (conta paga).
+function AcessoDaLoja({ loja, aoMudar }: { loja: LojaDaConta; aoMudar: () => void }) {
+  const [dias, setDias] = useState(7);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const s = situacaoParaAdmin(loja.situacao, loja.diasRestantes);
+
+  async function mudar(acao: "prorrogar" | "bloquear" | "liberar") {
+    if (salvando) return;
+    if (acao === "bloquear" && !window.confirm(`Bloquear o acesso de ${loja.nome} agora? Nada é apagado, e você pode liberar depois.`)) return;
+    setSalvando(true);
+    setErro(null);
+    try {
+      const r = await apiFetch(`${API_URL}/api/admin/empresas/${loja.id}/acesso`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("nexo_token") ?? ""}` },
+        body: JSON.stringify({ acao, dias: acao === "prorrogar" ? dias : null }),
+      });
+      if (!r.ok) {
+        const corpo = await r.json().catch(() => null);
+        setErro(corpo?.mensagem ?? "Não consegui mudar o acesso. Tente de novo.");
+        return;
+      }
+      aoMudar();
+    } catch (e) {
+      setErro(textoDoErro(e, "Não consegui falar com o servidor."));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{loja.nome}</span>
+        <span className={`${SUAVE.selo} ${COR_TOM[s.tom]}`}>{s.texto}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Dias para prorrogar" className={`${SUAVE.campo} !w-auto !py-1.5`} value={dias} onChange={(e) => setDias(Number(e.target.value))} disabled={salvando}>
+          {[3, 7, 15, 30].map((d) => (
+            <option key={d} value={d}>
+              {d} dias
+            </option>
+          ))}
+        </select>
+        <button type="button" onClick={() => mudar("prorrogar")} disabled={salvando} className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
+          Prorrogar
+        </button>
+        {loja.situacao !== "Bloqueada" && (
+          <button type="button" onClick={() => mudar("bloquear")} disabled={salvando} className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
+            Bloquear agora
+          </button>
+        )}
+        {loja.situacao !== "Liberada" && (
+          <button type="button" onClick={() => mudar("liberar")} disabled={salvando} className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
+            Liberar (conta paga)
+          </button>
+        )}
+      </div>
+      {erro && (
+        <p role="alert" className={`rounded-xl p-2 text-xs ${SUAVE.seloErro}`}>
+          {erro}
+        </p>
+      )}
+    </div>
   );
 }
