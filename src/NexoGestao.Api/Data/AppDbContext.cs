@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Domain;
@@ -84,6 +84,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         base.OnModelCreating(builder);
 
         builder.Entity<Cliente>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        builder.Entity<Cliente>().Property(c => c.Documento).HasMaxLength(14);
+        builder.Entity<Cliente>().HasIndex(c => new { c.EmpresaId, c.Documento });
         builder.Entity<Produto>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<Venda>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
         builder.Entity<ContaAtendimento>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);

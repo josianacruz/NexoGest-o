@@ -50,3 +50,11 @@ test("taxa de quem abriu e criou a conta", () => {
   assert.equal(taxaDeCadastro(10, 3), 30);
   assert.equal(taxaDeCadastro(2, 5), 100);
 });
+
+test("online agora: aparece primeiro e tem filtro", () => {
+  const lista = [conta({ onlineAgora: true }), conta(), conta({ onlineAgora: true, lojas: [] })];
+  assert.equal(filtrarContas(lista, "online", agora).length, 2);
+  assert.equal(situacaoDaConta(conta({ onlineAgora: true }), agora).texto, "● Online agora");
+  assert.equal(situacaoDaConta(conta({ onlineAgora: true, lojas: [] }), agora).texto, "● Online agora");
+  assert.equal(situacaoDaConta(conta(), agora).texto, "Usando");
+});

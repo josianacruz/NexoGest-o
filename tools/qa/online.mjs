@@ -1,0 +1,14 @@
+import { req, check, contaComEmpresa, achados, novoIp } from "./lib.mjs";
+const a = await contaComEmpresa(0, "Loja Online");
+let r = await req("POST", "/api/presenca", undefined, a.token);
+check("sinal de presença -> 204", r.s === 204, r);
+r = await req("POST", "/api/presenca", undefined, null);
+check("sinal sem login -> 401", r.s === 401, r);
+const ip = novoIp();
+await req("POST", "/api/auth/registrar", { email: "admin@qa.dev", senha: "Teste@123", telefone: "16 99999-0000" }, null, ip);
+const adm = (await req("POST", "/api/auth/login", { email: "admin@qa.dev", senha: "Teste@123" }, null, ip)).j.token;
+r = await req("GET", "/api/admin/novos-clientes", undefined, adm);
+const eu = r.j.contas?.find(c => c.email === a.email);
+check("novos clientes mostra a conta como online agora", eu?.onlineAgora === true, eu);
+check("contador de online agora >= 1", r.j.onlineAgora >= 1, r.j.onlineAgora);
+console.log(achados.length ? `\n${achados.length} falha(s)` : "\nTudo certo");
