@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
     public DbSet<Comanda> Comandas => Set<Comanda>();
     public DbSet<ItemComanda> ItensComanda => Set<ItemComanda>();
+    public DbSet<ConfiguracaoPedidoOnline> ConfiguracoesPedidoOnline => Set<ConfiguracaoPedidoOnline>();
     public DbSet<ContaReceber> ContasReceber => Set<ContaReceber>();
     public DbSet<RegistroVendaSemEstoque> RegistrosVendaSemEstoque => Set<RegistroVendaSemEstoque>();
     public DbSet<ModuloEmpresa> ModulosEmpresa => Set<ModuloEmpresa>();
@@ -84,6 +85,20 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ContaAtendimento>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<ItemConta>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
         builder.Entity<Comanda>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        // Pedido pelo site: o link do cliente acompanhar procura pelo código (único). Textos com tamanho máximo.
+        builder.Entity<Comanda>().HasIndex(c => c.CodigoPublico).IsUnique();
+        builder.Entity<Comanda>().Property(c => c.CodigoPublico).HasMaxLength(40);
+        builder.Entity<Comanda>().Property(c => c.Celular).HasMaxLength(20);
+        builder.Entity<Comanda>().Property(c => c.Mesa).HasMaxLength(10);
+        builder.Entity<Comanda>().Property(c => c.Endereco).HasMaxLength(200);
+        builder.Entity<Comanda>().Property(c => c.Observacao).HasMaxLength(200);
+        // Uma configuração por empresa; sem filtro de empresa porque a página pública lê antes de saber se a loja está aberta.
+        builder.Entity<ConfiguracaoPedidoOnline>().HasIndex(c => c.EmpresaId).IsUnique();
+        builder.Entity<ConfiguracaoPedidoOnline>().Ignore(c => c.TemPix);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.ChavePix).HasMaxLength(80);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.NomeRecebedor).HasMaxLength(25);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.CidadeRecebedor).HasMaxLength(15);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.Aviso).HasMaxLength(200);
         builder.Entity<ContaReceber>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<RegistroVendaSemEstoque>().HasQueryFilter(r => EmpresaAtualId != null && r.EmpresaId == EmpresaAtualId);
         builder.Entity<Servico>().HasQueryFilter(s => EmpresaAtualId != null && s.EmpresaId == EmpresaAtualId);
