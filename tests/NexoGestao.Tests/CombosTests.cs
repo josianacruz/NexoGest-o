@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -293,5 +293,22 @@ public class CombosTests
         var resumo = await NexoGestao.Api.Caixas.CaixaUtil.ResumoAsync(l.Db, caixa);
         Assert.Equal(37.5m, resumo.TotalVendas);
         Assert.Equal(7.5m, resumo.Descontos);
+    }
+
+    [Fact]
+    public async Task Editar_estoque_soma_so_a_diferenca_e_nao_desfaz_venda_feita_com_a_tela_aberta()
+    {
+        var l = await Lojinha();
+        // A tela abriu com 10 folhas; enquanto isso vendeu 2 (banco foi para 8); a dona deu entrada de 5 (tela: 15).
+        var folha = await l.Db.Produtos.FirstAsync(p => p.Id == l.Folha);
+        folha.Estoque = 8;
+        await l.Db.SaveChangesAsync();
+
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, l.Folha, new AtualizarProdutoRequest("Folha", null, 1.8m, 0m, 15, 0, EstoqueAnterior: 10)));
+        Assert.Equal(13, (await l.Db.Produtos.FirstAsync(p => p.Id == l.Folha)).Estoque);
+
+        // Tela antiga, sem EstoqueAnterior: grava o número que veio.
+        Assert.IsType<OkObjectResult>(await Produtos(l.Db).Atualizar(1, l.Folha, new AtualizarProdutoRequest("Folha", null, 1.8m, 0m, 30, 0)));
+        Assert.Equal(30, (await l.Db.Produtos.FirstAsync(p => p.Id == l.Folha)).Estoque);
     }
 }

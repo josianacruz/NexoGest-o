@@ -11,7 +11,7 @@ namespace NexoGestao.Api.Produtos;
 public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null);
 // ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
 // CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null);
 // FaixasPreco na edição: null mantém, lista vazia apaga.
 // Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
@@ -184,6 +184,7 @@ public class ProdutosController : TenantControllerBase
         var produto = await Context.Produtos.Include(p => p.ItensCombo).FirstOrDefaultAsync(p => p.Id == produtoId);
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
+        var eraCombo = produto.EhCombo;
 
         // Nome e categoria: só confere quando mudou (produto antigo com símbolo continua editável no resto).
         if (Campos.Limpar(request.Nome) != Campos.Limpar(produto.Nome) && Campos.NomeDeItem(request.Nome, "o nome do produto", TamanhoNome) is { } erroNome)
@@ -249,7 +250,14 @@ public class ProdutosController : TenantControllerBase
             produto.EhCombo = false;
         }
         // Combo não guarda estoque próprio; a tela manda o "disponível" calculado e ele é ignorado.
-        produto.Estoque = produto.EhCombo ? 0 : request.Estoque;
+        // Com EstoqueAnterior (o número que estava na tela ao abrir), soma só a diferença: uma venda feita
+        // enquanto a tela estava aberta não é desfeita pelo "Salvar".
+        if (produto.EhCombo)
+            produto.Estoque = 0;
+        else if (request.EstoqueAnterior is { } anterior && !eraCombo)
+            produto.Estoque += request.Estoque - anterior;
+        else
+            produto.Estoque = request.Estoque;
         // Quem ainda não manda "atributos" (versões antigas da tela) não apaga o que já estava cadastrado.
         if (request.Atributos is not null)
             produto.AtributosJson = atributosJson;
