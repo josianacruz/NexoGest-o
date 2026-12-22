@@ -136,6 +136,10 @@ REL="$SAIDA/$DIA.md"
 } > "$REL"
 echo "Relatório: $REL ($aprov aprovados, $reprov reprovados)"
 # No GitHub, o relatório também aparece na página da execução.
-[ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$REL" >> "$GITHUB_STEP_SUMMARY"
+# No GitHub, o relatório também sai no registro da execução (é de lá que a rotina diária lê) e no resumo da página.
+if [ "${CI:-}" = "true" ]; then
+  echo "===== RELATORIO-QA ====="; cat "$REL"; echo "===== FIM-RELATORIO-QA ====="
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$REL" >> "$GITHUB_STEP_SUMMARY"
+fi
 rm -rf "$TMP"
 [ "$reprov" -eq 0 ]
