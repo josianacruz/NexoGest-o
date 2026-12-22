@@ -253,6 +253,8 @@ public class AgendamentoPublicoController : ControllerBase
     {
         if (!await EmpresaComAgendaHabilitadaAsync(empresaId))
             return NotFound(new { mensagem = "Empresa não encontrada ou agendamento indisponível." });
+        if (await TesteGratis.EmpresaParadaAsync(Context, empresaId))
+            return Conflict(new { mensagem = TesteGratis.MensagemLinkParado });
 
         if (string.IsNullOrWhiteSpace(request.NomeCliente))
             return BadRequest(new { mensagem = "Informe seu nome." });
