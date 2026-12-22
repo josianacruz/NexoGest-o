@@ -162,9 +162,8 @@ public class CadastroEAcessosTests
         var r = Assert.IsType<OkObjectResult>(await Empresas(db, Pessoa("joao", "joao@x.com"), email).Criar(new CriarEmpresaRequest("  Doces do João ", null, true, TipoNegocio.Comercio)));
         Assert.Contains("\"Nome\":\"Doces do João\"", Json(r.Value));
 
-        for (var i = 0; i < 50 && email.Enviados.Count == 0; i++) await Task.Delay(20);
-        var aviso = Assert.Single(email.Enviados);
-        Assert.Equal("josiana@x.com", aviso.Para);
+        for (var i = 0; i < 50 && email.Enviados.Count < 2; i++) await Task.Delay(20);
+        var aviso = Assert.Single(email.Enviados, e => e.Para == "josiana@x.com"); // o outro é o de boas-vindas para o João
         Assert.Contains("Doces do João", aviso.Assunto);
         Assert.Contains("Varejo (loja)", aviso.Texto);
         Assert.Contains("João", aviso.Texto);

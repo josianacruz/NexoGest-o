@@ -7,6 +7,7 @@ import { definirEmpresaAtiva, escolherEmpresa } from "../../lib/empresaAtiva";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
 import { UM_MINUTO, iniciarAtualizacao } from "../../lib/atualizarSozinho";
+import type { AcessoDaLoja } from "../../lib/testeGratis";
 
 export interface EmpresaAtual {
   id: number;
@@ -19,6 +20,7 @@ export interface EmpresaAtual {
   nicho: "Alimentos" | "Moda" | "BelezaServicos" | "Outros";
   tipoNegocio: string | null; // Beleza, Alimentacao, Comercio, Saude, Servicos (ou null em empresa antiga)
   precisaEscolherTipo: boolean; // empresa nova que ainda não escolheu o tipo de negócio (primeiro acesso)
+  acesso: AcessoDaLoja | null; // teste grátis: quantos dias faltam e se a loja está parada
 }
 
 export interface EmpresaDaLista {
@@ -74,6 +76,7 @@ interface EmpresaApi {
   nicho?: EmpresaAtual["nicho"];
   tipoNegocio?: string | null;
   precisaEscolherTipo?: boolean;
+  acesso?: AcessoDaLoja | null;
 }
 
 // Carrega a empresa em uso uma vez para todo o painel (menu, stories, agenda e clientes usam o mesmo contexto).
@@ -179,6 +182,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
       nicho: e.nicho ?? "Outros",
       tipoNegocio: e.tipoNegocio ?? null,
       precisaEscolherTipo: !!e.precisaEscolherTipo && e.papel === "Dono",
+      acesso: e.acesso ?? null,
     };
   }, [brutas, ativaId, verComoCliente]);
 

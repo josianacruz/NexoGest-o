@@ -12,6 +12,8 @@ public class Produto
     public int Estoque { get; set; }
     public int EstoqueMinimo { get; set; }
     public bool Ativo { get; set; } = true;
+    // Excluído pela dona: some das listas e do link, mas as vendas antigas continuam com ele no histórico.
+    public bool Excluido { get; set; }
 
     // Código de barras (EAN/GTIN ou código interno da loja). Único dentro da empresa; nulo quando não tem.
     public const int MaxCodigoBarras = 32;

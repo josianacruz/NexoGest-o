@@ -96,7 +96,7 @@ public static class Combos
 
         var ids = pedidos.Select(p => p.ProdutoId).ToList();
         var produtos = await context.Produtos
-            .Where(p => ids.Contains(p.Id))
+            .Where(p => ids.Contains(p.Id) && !p.Excluido)
             .Select(p => new { p.Id, p.Nome, p.EhCombo, p.Custo })
             .ToListAsync();
         if (produtos.Count != ids.Count)

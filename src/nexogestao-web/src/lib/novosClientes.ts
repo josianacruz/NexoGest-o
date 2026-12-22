@@ -5,6 +5,11 @@ export interface LojaDaConta {
   nome: string;
   ramo: string;
   dataCriacao: string;
+  // Teste grátis (lojas antigas vêm como Liberada).
+  testeAte?: string | null;
+  bloqueada?: boolean;
+  situacao?: "Liberada" | "EmTeste" | "TesteAcabou" | "Bloqueada";
+  diasRestantes?: number | null;
 }
 
 export interface ContaNova {
