@@ -1,0 +1,9 @@
+{
+  "name": "nexogestao-qa",
+  "private": true,
+  "type": "module",
+  "description": "Roteiros de ponta a ponta (API local) e o teste de telas por ramo no navegador.",
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}

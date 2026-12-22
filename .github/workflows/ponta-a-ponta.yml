@@ -1,0 +1,69 @@
+# Verificação completa do NexoGestão numa cópia montada aqui no GitHub, com banco vazio. Nunca toca na produção e não
+# precisa de nenhuma senha: cria as lojas de teste na hora, entra nelas de verdade e apaga tudo no fim.
+# - Roteiros de ponta a ponta (isolamento entre lojas em todas as rotas, login, dinheiro, estoque, salão, lanchonete…)
+# - Telas por ramo no navegador: cada ramo só mostra o que é dele, também no modo suporte com "Ver como a cliente".
+# - Pacotes com falha de segurança conhecida.
+# Roda em todo pedido (pull request), em toda mudança na main e todo dia às 05:00 de Brasília (08:00 UTC).
+# O relatório aparece no resumo da execução e fica guardado 14 dias como artefato "relatorio-qa".
+name: Verificação completa (ponta a ponta)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ponta-a-ponta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/nexogestao-web/package-lock.json
+      - name: Instalar o site e montar apontando para a API local
+        working-directory: src/nexogestao-web
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5104
+        run: |
+          npm ci
+          npm run build
+      - name: Instalar o navegador de teste
+        working-directory: tools/qa
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Rodar a verificação
+        run: tools/qa/diario.sh "$RUNNER_TEMP/relatorio-qa"
+      - name: Guardar o relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-qa
+          path: ${{ runner.temp }}/relatorio-qa
+          retention-days: 14
+          if-no-files-found: ignore
