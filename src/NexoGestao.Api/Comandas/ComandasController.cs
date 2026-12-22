@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Caixas;
@@ -106,10 +106,15 @@ public class ComandasController : TenantControllerBase
         var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == request.ProdutoId);
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
+        if (!produto.Ativo)
+            return BadRequest(new { mensagem = $"{produto.Nome} foi desativado em Produtos. Ative de novo para vender." });
 
         // Mesmo produto já está na comanda: soma na mesma linha em vez de duplicar.
         var itemExistente = await Context.ItensComanda
             .FirstOrDefaultAsync(i => i.ComandaId == comanda.Id && i.ProdutoId == produto.Id);
+
+        if (ConferirQuantidade(produto, (itemExistente?.Quantidade ?? 0) + request.Quantidade) is { } erroQuantidade)
+            return BadRequest(new { mensagem = erroQuantidade });
 
         if (itemExistente is not null)
         {
@@ -152,10 +157,28 @@ public class ComandasController : TenantControllerBase
             return Ok(new { removido = true });
         }
 
+        var produtoDoItem = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == item.ProdutoId);
+        // Diminuir sempre pode (é como tirar da mesa); aumentar confere o estoque e o limite.
+        if (produtoDoItem is not null && request.Quantidade > item.Quantidade && ConferirQuantidade(produtoDoItem, request.Quantidade) is { } erroQuantidade)
+            return BadRequest(new { mensagem = erroQuantidade });
+
         item.Quantidade = request.Quantidade;
         await Context.SaveChangesAsync();
 
         return Ok(new { item.Id, item.Quantidade });
+    }
+
+    // Avisa na hora de anotar, e não só no fechamento, quando a quantidade passa do estoque (combo depende dos itens,
+    // então só é conferido ao fechar).
+    private static string? ConferirQuantidade(Produto produto, int quantidade)
+    {
+        if (quantidade > Campos.QuantidadeMaximaPorLinha)
+            return $"Coloque no máximo {Campos.QuantidadeMaximaPorLinha} unidades de um item.";
+        if (produto.EhCombo || quantidade <= produto.Estoque)
+            return null;
+        return produto.Estoque <= 0
+            ? $"{produto.Nome} está sem estoque. Ajuste o estoque em Produtos para vender."
+            : $"Só tem {produto.Estoque} de {produto.Nome} no estoque.";
     }
 
     [HttpDelete("{comandaId:int}/itens/{itemId:int}")]

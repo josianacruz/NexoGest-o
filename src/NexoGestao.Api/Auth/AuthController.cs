@@ -100,9 +100,22 @@ public class AuthController : ControllerBase
         if (usuario is null || string.IsNullOrEmpty(request.Senha))
             return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
 
+        if (await _userManager.IsLockedOutAsync(usuario))
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
+
         var senhaValida = await _userManager.CheckPasswordAsync(usuario, request.Senha);
         if (!senhaValida)
+        {
+            // Conta antiga criada sem a trava ligada: liga agora, para valer também para ela.
+            if (!await _userManager.GetLockoutEnabledAsync(usuario))
+                await _userManager.SetLockoutEnabledAsync(usuario, true);
+            await _userManager.AccessFailedAsync(usuario);
+            if (await _userManager.IsLockedOutAsync(usuario))
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { mensagem = MensagemContaTravada });
             return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
+        }
+        if (await _userManager.GetAccessFailedCountAsync(usuario) > 0)
+            await _userManager.ResetAccessFailedCountAsync(usuario);
 
         var token = GerarToken(usuario);
         var refreshToken = await CriarRefreshTokenAsync(usuario.Id);
@@ -160,6 +173,10 @@ public class AuthController : ControllerBase
     // "Esqueci minha senha": manda por e-mail um link para criar uma senha nova. A resposta é sempre a mesma, exista a
     // conta ou não, para ninguém usar esta tela para descobrir quem tem cadastro. O link aponta só para os endereços
     // do próprio site (lista de CORS), nunca para um endereço que venha no pedido.
+    public const int TentativasAntesDeTravar = 8;
+    public const int MinutosTravada = 15;
+    public const string MensagemContaTravada = "Muitas senhas erradas seguidas nesta conta. Por segurança, espere 15 minutos ou toque em \"Esqueci minha senha\" para criar uma nova.";
+
     public const string RespostaEsqueci = "Se esse e-mail tiver conta no NexoGestão, mandamos um link para criar uma senha nova. Confira a caixa de entrada e o spam. O link vale 30 minutos.";
 
     [HttpPost("esqueci-senha")]
@@ -214,6 +231,10 @@ public class AuthController : ControllerBase
         var resultado = await _userManager.AddPasswordAsync(usuario, novaSenha);
         if (!resultado.Succeeded)
             return BadRequest(new { mensagem = "Não consegui trocar a senha. Peça um link novo e tente de novo." });
+
+        // Senha nova destrava a conta que ficou presa por senha errada.
+        await _userManager.SetLockoutEndDateAsync(usuario, null);
+        await _userManager.ResetAccessFailedCountAsync(usuario);
 
         // Encerra as sessões abertas dessa conta em todos os aparelhos.
         var agora = DateTime.UtcNow;

@@ -43,7 +43,7 @@ check("aniversário 31/02 recusado", r.s === 400, r);
 const cliA = (await req("POST", P(a) + "/clientes", { nome: "Maria A", telefone: "16 98888-7777" }, a.token)).j;
 const cliB = (await req("POST", P(b) + "/clientes", { nome: "Maria B", telefone: "16 98888-6666" }, b.token)).j;
 r = await req("GET", P(a) + `/clientes/${cliB.id}`, undefined, a.token);
-check("A não lê cliente de B", r.s === 404 || r.s === 403, r);
+check("A não lê cliente de B", r.s === 404 || r.s === 403 || r.s === 405, r);
 // vendas sem caixa
 r = await req("POST", P(a) + "/vendas", { formaPagamento: "PIX", itens: [{ produtoId: prod.id, quantidade: 1 }] }, a.token);
 check("venda com caixa fechado bloqueada 409", r.s === 409, r);

@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -155,7 +155,7 @@ public class CaixaController : TenantControllerBase
         {
             var resumo = await CaixaUtil.ResumoAsync(Context, caixa);
             if (valor > resumo.DinheiroEsperado)
-                return BadRequest(new { mensagem = $"Só tem R$ {resumo.DinheiroEsperado:N2} em dinheiro no caixa.", dinheiroNoCaixa = resumo.DinheiroEsperado });
+                return BadRequest(new { mensagem = $"Só tem R$ {Campos.Reais(resumo.DinheiroEsperado)} em dinheiro no caixa.", dinheiroNoCaixa = resumo.DinheiroEsperado });
         }
 
         Context.MovimentosCaixa.Add(new MovimentoCaixa

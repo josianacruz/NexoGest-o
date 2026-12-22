@@ -41,8 +41,15 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), senha }),
       });
-      if (res.status === 429) throw new Error("Muitas tentativas. Aguarde um instante e tente de novo.");
-      if (!res.ok) throw new Error("E-mail ou senha inválidos.");
+      if (!res.ok) {
+        // Mostra a explicação do servidor (conta travada, servidor reconectando ao banco...). Sem ela, o padrão de cada caso.
+        const corpo = await res.json().catch(() => null);
+        const doServidor = corpo && typeof corpo.mensagem === "string" ? corpo.mensagem : null;
+        if (doServidor) throw new Error(doServidor);
+        if (res.status === 429) throw new Error("Muitas tentativas. Aguarde um instante e tente de novo.");
+        if (res.status >= 500) throw new Error("O servidor teve um problema agora. Tente de novo em alguns segundos.");
+        throw new Error("E-mail ou senha inválidos.");
+      }
       const data = await res.json();
       salvarSessao(data.token, data.refreshToken);
       try {

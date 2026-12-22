@@ -65,7 +65,14 @@ builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = Compre
 var conexaoPadrao = ConexaoBanco.Ajustar(builder.Configuration.GetConnectionString("DefaultConnection"));
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(conexaoPadrao));
 
-builder.Services.AddIdentity<IdentityUser, IdentityRole>()
+builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
+    {
+        // Senha errada muitas vezes seguidas na mesma conta trava só essa conta por 15 minutos (o limite por IP
+        // sozinho não segura quem tenta de vários endereços). "Esqueci minha senha" destrava na hora.
+        o.Lockout.AllowedForNewUsers = true;
+        o.Lockout.MaxFailedAccessAttempts = NexoGestao.Api.Auth.AuthController.TentativasAntesDeTravar;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(NexoGestao.Api.Auth.AuthController.MinutosTravada);
+    })
     .AddEntityFrameworkStores<AppDbContext>();
 
 // Usada pra criptografar credenciais de API de afiliados (App Id/App Secret)

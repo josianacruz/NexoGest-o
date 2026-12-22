@@ -317,7 +317,7 @@ public class AgendamentosController : TenantControllerBase
                     valorCobrado: agendamento.Valor, observacao: $"Cancelamento fora do prazo: {agendamento.ServicoNome}");
                 avisoCobranca = new
                 {
-                    mensagem = $"Cancelamento fora do prazo ({horasMinimas}h de antecedência exigidas) — cobrança de R$ {agendamento.Valor:F2} gerada.",
+                    mensagem = $"Cancelamento fora do prazo ({horasMinimas}h de antecedência exigidas) — cobrança de R$ {Campos.Reais(agendamento.Valor)} gerada.",
                     valor = agendamento.Valor,
                 };
             }
@@ -343,7 +343,7 @@ public class AgendamentosController : TenantControllerBase
             {
                 avisoCobranca = new
                 {
-                    mensagem = $"Ficou faltando R$ {saldo:F2} — cobrança gerada.",
+                    mensagem = $"Ficou faltando R$ {Campos.Reais(saldo)} — cobrança gerada.",
                     valor = saldo,
                 };
             }
@@ -390,6 +390,9 @@ public class AgendamentosController : TenantControllerBase
         var cobranca = await Context.CobrancasAgendamento.FirstOrDefaultAsync(c => c.Id == cobrancaId);
         if (cobranca is null)
             return NotFound(new { mensagem = "Cobrança não encontrada." });
+        // Segundo toque em "Pago" não troca a data do primeiro pagamento.
+        if (cobranca.Status == StatusCobrancaAgendamento.Paga)
+            return Ok(new { cobranca.Id, Status = cobranca.Status.ToString() });
 
         cobranca.Status = StatusCobrancaAgendamento.Paga;
         cobranca.DataPagamento = DateTime.UtcNow;
