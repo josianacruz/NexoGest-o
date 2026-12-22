@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { textoDoErro } from "../../lib/api";
-import { TIPOS_DE_NEGOCIO, type TipoDeNegocio } from "../../lib/tiposDeNegocio";
+import { type TipoDeNegocio } from "../../lib/tiposDeNegocio";
+import { CartoesDeRamo } from "./CartoesDeRamo";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 
@@ -61,34 +62,13 @@ export default function EscolherTipoDeNegocio() {
       <div className={`${SUAVE.cartao} flex max-h-[94vh] w-full max-w-lg flex-col overflow-hidden rounded-b-none sm:rounded-b-2xl`}>
         <div className="px-5 pt-5">
           <h2 id="titulo-tipo" className="text-xl font-bold">
-            Qual é o seu tipo de negócio?
+            O que você faz no seu negócio?
           </h2>
-          <p className={`mt-1 text-sm ${SUAVE.textoSuave}`}>Assim o menu mostra só o que você usa. Nenhum dado é apagado e a administradora pode mudar depois.</p>
+          <p className={`mt-1 text-sm ${SUAVE.textoSuave}`}>Assim o menu mostra só o que você usa. Nenhum dado é apagado, e você pode trocar depois em Configurações.</p>
         </div>
 
-        <div role="radiogroup" aria-label="Tipo de negócio" className="grid gap-2 overflow-y-auto px-5 py-4">
-          {TIPOS_DE_NEGOCIO.map((t) => {
-            const ativo = escolhido?.perfil === t.perfil;
-            return (
-              <button
-                key={t.perfil}
-                type="button"
-                role="radio"
-                aria-checked={ativo}
-                onClick={() => setEscolhido(t)}
-                className={`flex min-h-16 items-center gap-3 rounded-2xl border p-3 text-left transition ${ativo ? "border-violet-300 bg-violet-100 ring-2 ring-violet-300 dark:border-violet-300/40 dark:bg-violet-300/20" : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"}`}
-              >
-                <span className="text-3xl" aria-hidden="true">
-                  {t.icone}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{t.nome}</span>
-                  <span className={`block text-xs ${SUAVE.textoSuave}`}>{t.exemplos}</span>
-                  {ativo && <span className={`mt-1 block text-xs ${SUAVE.textoFraco}`}>Vai mostrar: {t.mostra}.</span>}
-                </span>
-              </button>
-            );
-          })}
+        <div className="overflow-y-auto px-5 py-4">
+          <CartoesDeRamo escolhido={escolhido?.perfil} aoEscolher={setEscolhido} />
         </div>
 
         {erro && (

@@ -174,9 +174,14 @@ export default function AdminPage() {
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold tracking-tight">Administração</h1>
-          <Link href="/admin/monitor" className={SUAVE.botaoSecundario}>
-            📈 Monitor
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/novos-clientes" className={SUAVE.botaoSecundario}>
+              🆕 Novos clientes
+            </Link>
+            <Link href="/admin/monitor" className={SUAVE.botaoSecundario}>
+              📈 Monitor
+            </Link>
+          </div>
         </div>
         <p className={`text-sm ${SUAVE.textoSuave}`}>Todas as empresas do sistema. Escolha o perfil de acesso de cada uma ou entre no ambiente dela para testar e dar suporte.</p>
       </div>

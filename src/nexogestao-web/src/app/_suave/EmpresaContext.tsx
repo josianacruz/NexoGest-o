@@ -106,7 +106,8 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
         }
         const lista: EmpresaApi[] = await res.json();
         if (lista.length === 0) {
-          setErro("Você ainda não tem nenhuma empresa cadastrada.");
+          // Criou a conta mas não terminou o cadastro do negócio (internet caiu, fechou a tela): termina agora.
+          router.replace("/cadastro?continuar=1");
           return;
         }
         const e = escolherEmpresa(lista);
