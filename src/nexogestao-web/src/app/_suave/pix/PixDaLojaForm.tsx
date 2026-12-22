@@ -70,9 +70,21 @@ export default function PixDaLojaForm() {
   return (
     <section id="pix" className={`${cardStyle} p-5 scroll-mt-20`}>
       <h2 className="font-semibold mb-1">Pix da loja</h2>
-      <p className="text-sm text-black/60 dark:text-white/60 mb-4">
-        Cadastre uma vez e o QR Code do Pix com o valor certo aparece nas vendas, comandas, contas, agenda, cobranças e no pedido pelo site. O dinheiro cai direto na sua conta, sem taxa. O sistema não fica sabendo sozinho que caiu: confira no app do banco.
-      </p>
+      <p className="text-sm text-black/60 dark:text-white/60 mb-3">Cadastre uma vez e o cliente passa a poder pagar por Pix lendo um QR Code, já com o valor certo.</p>
+      <ul className="mb-4 grid gap-2 text-sm text-black/70 dark:text-white/70">
+        <li>
+          <strong>O que é a chave Pix:</strong> é como o endereço da conta da loja no banco. Pode ser o celular, o CPF, o CNPJ, o e-mail ou a chave aleatória. Você encontra no app do seu banco, em Pix, na parte de chaves.
+        </li>
+        <li>
+          <strong>Para onde vai o dinheiro:</strong> direto para a conta da loja, na hora, sem taxa. Ele não passa pelo NexoGestão.
+        </li>
+        <li>
+          <strong>Onde o QR Code aparece:</strong> ao receber em Vendas, fiado, Comandas, Contas, Agenda e Cobranças, escolha Pix e toque em &quot;Mostrar QR Code do Pix&quot;. Ele também vai no pedido pelo site e na cobrança pelo WhatsApp.
+        </li>
+        <li>
+          <strong>Importante:</strong> o sistema não fica sabendo sozinho que o Pix caiu. Confira no app do banco antes de confirmar o pagamento.
+        </li>
+      </ul>
       {carregando ? (
         <p className="text-sm">Carregando…</p>
       ) : (
@@ -94,13 +106,14 @@ export default function PixDaLojaForm() {
               <label htmlFor="pix-chave" className={labelStyle}>
                 Chave Pix
               </label>
-              <input id="pix-chave" value={c.chavePix} onChange={escrever("chavePix")} maxLength={80} disabled={!ehDono} autoComplete="off" className={inputStyle} />
+              <input id="pix-chave" value={c.chavePix} onChange={escrever("chavePix")} maxLength={80} disabled={!ehDono} autoComplete="off" placeholder={c.tipoChavePix === "Celular" ? "(16) 99123-4567" : ""} className={inputStyle} />
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor="pix-nome" className={labelStyle}>
                 Nome de quem recebe
               </label>
               <input id="pix-nome" value={c.nomeRecebedor} onChange={escrever("nomeRecebedor")} maxLength={25} disabled={!ehDono} placeholder="Como aparece no banco" className={inputStyle} />
+              <span className="text-xs text-black/50 dark:text-white/50">O cliente vê esse nome antes de pagar, para ter certeza de que é a sua loja.</span>
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor="pix-cidade" className={labelStyle}>
