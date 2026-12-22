@@ -40,8 +40,8 @@ public class UsoDoServidorTests
     public async Task Uso_conta_por_empresa_sem_misturar_e_sem_expor_dados_de_clientes()
     {
         var db = Banco();
-        db.Empresas.Add(new Empresa { Id = 1, Nome = "Studio Um", DataCriacao = DateTime.UtcNow.AddDays(-3) });
-        db.Empresas.Add(new Empresa { Id = 2, Nome = "Loja Dois", DataCriacao = DateTime.UtcNow.AddDays(-40) });
+        db.Empresas.Add(new Empresa { Id = 1, Nome = "Studio Um", DataCriacao = DateTime.UtcNow.AddDays(-3), TesteAte = DateTime.UtcNow.AddDays(-3 + TesteGratis.Dias) });
+        db.Empresas.Add(new Empresa { Id = 2, Nome = "Loja Dois", DataCriacao = DateTime.UtcNow.AddDays(-40), TesteAte = DateTime.UtcNow.AddDays(-40 + TesteGratis.Dias) });
         db.Clientes.AddRange(
             new Cliente { EmpresaId = 1, Nome = "Maria Segredo", Telefone = "11999990001" },
             new Cliente { EmpresaId = 1, Nome = "Ana Segredo", Telefone = "11999990002" },
@@ -59,7 +59,7 @@ public class UsoDoServidorTests
         Assert.Contains("\"MaxUsuarios\":100", j);
         Assert.Contains("\"BancoLimiteBytes\":536870912", j);
         Assert.Contains("\"FotosBytes\":1500", j);
-        Assert.Contains("\"DiasDeTesteRestantes\":11", j);   // criada há 3 dias
+        Assert.Contains("\"DiasDeTesteRestantes\":12", j);   // criada há 3 dias, teste de 15
         Assert.Contains("\"DiasDeTesteRestantes\":0", j);    // criada há 40 dias
         Assert.DoesNotContain("Segredo", j);                  // nome de clientes finais nunca aparece
         Assert.DoesNotContain("11999990001", j);
