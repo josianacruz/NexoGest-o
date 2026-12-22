@@ -28,6 +28,10 @@ public class EmpresasController : ControllerBase
     }
 
     private bool EhAdminMaster => AdminMaster.Eh(User, HttpContext?.RequestServices?.GetService<IConfiguration>());
+    // Quem é a administradora (para não entrar no teste grátis), mesmo antes de ligar o app autenticador.
+    private bool EhContaDaAdministradora => AdminMaster.EstaNaLista(
+        User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Email),
+        HttpContext?.RequestServices?.GetService<IConfiguration>());
 
     private string UsuarioId =>
         User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -53,7 +57,7 @@ public class EmpresasController : ControllerBase
             .Where(m => m.UsuarioId == UsuarioId && m.Papel == PapelUsuario.Dono)
             .Select(m => new { m.Empresa.TesteAte, m.Empresa.Bloqueada })
             .ToListAsync();
-        var admin = EhAdminMaster;
+        var admin = EhContaDaAdministradora;
         DateTime? testeAte = admin ? null
             : lojasQueJaTem.Count == 0 ? DateTime.UtcNow.AddDays(TesteGratis.Dias)
             : lojasQueJaTem.Any(l => l.TesteAte is null) ? null
@@ -108,7 +112,7 @@ public class EmpresasController : ControllerBase
     // Nunca atrapalha o cadastro: qualquer falha no aviso fica só no log.
     private async Task AvisarAdministradoraAsync(Empresa empresa, string? nomePessoa)
     {
-        if (EhAdminMaster)
+        if (EhContaDaAdministradora)
             return;
         var servicos = HttpContext?.RequestServices;
         var configuracao = servicos?.GetService<IConfiguration>();

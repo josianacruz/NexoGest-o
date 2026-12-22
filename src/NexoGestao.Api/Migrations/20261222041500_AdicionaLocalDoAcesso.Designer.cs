@@ -20,7 +20,7 @@ namespace NexoGestao.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -798,6 +798,12 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AvisoFimTesteEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Bloqueada")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("ComandasHabilitadas")
                         .HasColumnType("boolean");
 
@@ -816,6 +822,9 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<string>("Segmento")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("TesteAte")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("TipoNegocio")
                         .HasColumnType("integer");
@@ -1307,6 +1316,9 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int>("EstoqueMinimo")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("FaixasPrecoJson")
                         .HasColumnType("text");

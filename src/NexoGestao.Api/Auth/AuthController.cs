@@ -96,7 +96,7 @@ public class AuthController : ControllerBase
 
         // O aparelho em que a conta acabou de ser criada já fica confiável (não há o que proteger ainda). O e-mail é
         // confirmado na primeira entrada por outro aparelho, quando o código chega nele.
-        var selo = SegundaEtapa.GerarSeloDoAparelho(usuario.Id, usuario.SecurityStamp, _configuration["Jwt:Key"]!, DateTime.UtcNow);
+        var selo = _configuration["Jwt:Key"] is { Length: > 0 } chaveJwt ? SegundaEtapa.GerarSeloDoAparelho(usuario.Id, usuario.SecurityStamp, chaveJwt, DateTime.UtcNow) : null;
         return Ok(new { mensagem = "Usuário criado com sucesso.", aparelho = selo });
     }
 
