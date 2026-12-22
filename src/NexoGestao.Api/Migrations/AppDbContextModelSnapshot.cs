@@ -1305,6 +1305,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("EstoqueMinimo")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("FaixasPrecoJson")
                         .HasColumnType("text");
 
