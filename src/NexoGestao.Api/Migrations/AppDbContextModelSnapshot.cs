@@ -655,22 +655,7 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<string>("ChavePix")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
-
-                    b.Property<string>("CidadeRecebedor")
-                        .HasMaxLength(15)
-                        .HasColumnType("character varying(15)");
-
                     b.Property<int>("EmpresaId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("NomeRecebedor")
-                        .HasMaxLength(25)
-                        .HasColumnType("character varying(25)");
-
-                    b.Property<int?>("TipoChavePix")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -679,6 +664,43 @@ namespace NexoGestao.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("ConfiguracoesPedidoOnline");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoPix", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ChavePix")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("CidadeRecebedor")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NomeRecebedor")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)");
+
+                    b.Property<int>("TipoChavePix")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId")
+                        .IsUnique();
+
+                    b.ToTable("ConfiguracoesPix");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.ContaAtendimento", b =>
@@ -1946,6 +1968,17 @@ namespace NexoGestao.Api.Migrations
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoPedidoOnline", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Empresa");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.ConfiguracaoPix", b =>
                 {
                     b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
                         .WithMany()

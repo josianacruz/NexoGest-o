@@ -9,7 +9,8 @@ import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle } fro
 import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
-import { NOMES_DAS_CHAVES, linkDoCardapio, type TipoChavePix } from "../../../lib/pedidoOnline";
+import { linkDoCardapio } from "../../../lib/pedidoOnline";
+import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
 
 interface Config {
   ativo: boolean;
@@ -17,16 +18,13 @@ interface Config {
   aceitaRetirar: boolean;
   aceitaEntrega: boolean;
   aviso: string | null;
-  tipoChavePix: TipoChavePix | null;
-  chavePix: string | null;
-  nomeRecebedor: string | null;
-  cidadeRecebedor: string | null;
   temPix: boolean;
 }
 
-const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", tipoChavePix: "Celular", chavePix: "", nomeRecebedor: "", cidadeRecebedor: "", temPix: false };
+const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", temPix: false };
 
-// Pedidos pelo site (lanchonete, restaurante, bar): a dona liga, escolhe como o cliente recebe e cadastra a chave Pix.
+// Pedidos pelo site (lanchonete, restaurante, bar): a dona liga e escolhe como o cliente recebe.
+// O Pix usa a chave Pix da loja (a mesma das outras telas de pagamento), que dá para mudar aqui ou em Configurações.
 // O cliente abre o link (ou o QR Code da mesa), pede, e o pedido aparece em Comandas.
 export default function PedidosOnlinePage() {
   const router = useRouter();
@@ -61,7 +59,7 @@ export default function PedidosOnlinePage() {
         if (r.status === 403) return setErro(`${MODULO_INDISPONIVEL_MSG} Só a dona da loja mexe aqui.`);
         if (r.ok) {
           const d = (await r.json()) as Config;
-          setC({ ...d, aviso: d.aviso ?? "", chavePix: d.chavePix ?? "", nomeRecebedor: d.nomeRecebedor ?? "", cidadeRecebedor: d.cidadeRecebedor ?? "", tipoChavePix: d.tipoChavePix ?? "Celular" });
+          setC({ ...d, aviso: d.aviso ?? "" });
         }
       } finally {
         setCarregando(false);
@@ -89,11 +87,11 @@ export default function PedidosOnlinePage() {
       const r = await fetch(`${API_URL}/api/empresas/${empresaId}/pedido-online`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
-        body: JSON.stringify({ ...c, chavePix: c.chavePix?.trim() || null }),
+        body: JSON.stringify(c),
       });
       const d = await r.json().catch(() => null);
       if (!r.ok) return setErro(d?.mensagem ?? "Não foi possível salvar.");
-      setC({ ...d, aviso: d.aviso ?? "", chavePix: d.chavePix ?? "", nomeRecebedor: d.nomeRecebedor ?? "", cidadeRecebedor: d.cidadeRecebedor ?? "", tipoChavePix: d.tipoChavePix ?? "Celular" });
+      setC({ ...d, aviso: d.aviso ?? "" });
       setOk(d.ativo ? "Salvo. Os clientes já podem pedir pelo link." : "Salvo. O pedido pelo site está desligado.");
     } finally {
       setSalvando(false);
@@ -147,41 +145,14 @@ export default function PedidosOnlinePage() {
               </div>
             </section>
 
-            <section className={`${cardStyle} p-4 space-y-3`}>
-              <h2 className="font-semibold">Pix da loja (opcional)</h2>
-              <p className="text-sm text-black/70 dark:text-white/70">
-                Com a chave aqui, o cliente vê um QR Code do Pix com o valor certo do pedido. O dinheiro cai direto na sua conta, sem taxa. O sistema não fica sabendo sozinho que caiu: confira no app do banco antes de fechar a comanda.
-              </p>
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className={labelStyle}>Tipo da chave</label>
-                  <select value={c.tipoChavePix ?? "Celular"} onChange={escrever("tipoChavePix")} className={inputStyle}>
-                    {(Object.keys(NOMES_DAS_CHAVES) as TipoChavePix[]).map((t) => (
-                      <option key={t} value={t}>
-                        {NOMES_DAS_CHAVES[t]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className={labelStyle}>Chave Pix</label>
-                  <input value={c.chavePix ?? ""} onChange={escrever("chavePix")} maxLength={80} className={inputStyle} />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className={labelStyle}>Nome de quem recebe</label>
-                  <input value={c.nomeRecebedor ?? ""} onChange={escrever("nomeRecebedor")} maxLength={25} placeholder="Como aparece no banco" className={inputStyle} />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className={labelStyle}>Cidade</label>
-                  <input value={c.cidadeRecebedor ?? ""} onChange={escrever("cidadeRecebedor")} maxLength={15} className={inputStyle} />
-                </div>
-              </div>
-              <p className="text-xs text-black/60 dark:text-white/60">Para não usar Pix pelo site, deixe a chave vazia: o cliente paga na hora.</p>
-            </section>
-
             <button onClick={salvar} disabled={salvando} className={botaoPrimario}>
               {salvando ? "Salvando…" : "Salvar"}
             </button>
+
+            <p className="text-sm text-black/70 dark:text-white/70">
+              Com o Pix da loja cadastrado abaixo, o cliente que pede pelo site vê o QR Code com o valor certo do pedido. Sem chave, ele paga na hora.
+            </p>
+            <PixDaLojaForm />
 
             {c.ativo && (
               <section className={`${cardStyle} p-4 space-y-3`}>

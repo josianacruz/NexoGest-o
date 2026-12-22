@@ -11,6 +11,7 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../l
 import { abrirWhatsApp, mensagemAgendamentoConfirmacao } from "../../../lib/whatsapp";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import PixNaHora from "../../_suave/pix/PixNaHora";
 
 interface Cliente {
   id: number;
@@ -767,6 +768,7 @@ export default function AgendaPage() {
                 </select>
               </div>
             </div>
+            {formaPagamentoConclusao === "PIX" && <PixNaHora valor={Number(valorRecebidoConclusao || "0")} referencia={`ATEND${a.id}`} />}
             {Number(valorRecebidoConclusao || "0") < a.valor && (
               <p className="text-xs text-amber-600 dark:text-amber-500">
                 Restante de R$ {(a.valor - Number(valorRecebidoConclusao || "0")).toFixed(2)} vira cobrança pendente.

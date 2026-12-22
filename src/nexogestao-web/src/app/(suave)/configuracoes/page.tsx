@@ -10,6 +10,7 @@ import { API_URL } from "../../../lib/api";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
+import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
 import RamoDoNegocio from "../../_suave/RamoDoNegocio";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas, esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
@@ -294,6 +295,8 @@ export default function ConfiguracoesPage() {
             </button>
           </form>
         </section>
+
+        <PixDaLojaForm />
 
         {empresaId && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
 
