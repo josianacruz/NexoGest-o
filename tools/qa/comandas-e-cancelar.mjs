@@ -48,10 +48,11 @@ console.log("cobranças depois:", r.s, JSON.stringify(r.j).slice(0,300));
 // fiado na venda
 const vf = await req("POST", P + "/vendas", { formaPagamento: "Fiado", clienteId: cli.id, dataVencimento: "2027-01-10", itens: [{ produtoId: coca.id, quantidade: 1 }] }, a.token);
 console.log("fiado com cliente excluído:", vf.s, JSON.stringify(vf.j).slice(0,200));
-// caixa fechar e venda depois
+// caixa fechar e venda depois (a venda fiado acima é recusada de propósito; esta é uma venda normal)
+const vPix = await req("POST", P + "/vendas", { formaPagamento: "PIX", itens: [{ produtoId: coca.id, quantidade: 1 }] }, a.token);
 r = await req("POST", P + "/caixa/fechar", { valorContado: 10 }, a.token);
 check("fechar caixa", r.s === 200, r);
-r = await req("POST", P + `/vendas/${vf.j.id}/cancelar`, undefined, a.token);
+r = await req("POST", P + `/vendas/${vPix.j.id}/cancelar`, undefined, a.token);
 check("cancelar venda de caixa fechado recusa", r.s === 400, r);
 // relatorios
 r = await req("GET", P + "/relatorios/resumo", undefined, a.token);

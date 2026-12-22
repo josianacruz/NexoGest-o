@@ -1,5 +1,5 @@
 export const API = "http://127.0.0.1:5104";
-let ipN = 1;
+let ipN = Math.floor(Math.random() * 60000);
 export function novoIp() { return `10.9.${Math.floor(ipN/250)}.${(ipN++%250)+1}`; }
 export async function req(method, path, body, token, ip) {
   const h = { "Content-Type": "application/json", "X-Forwarded-For": ip ?? novoIp() };

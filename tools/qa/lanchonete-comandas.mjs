@@ -1,0 +1,62 @@
+import { req, check, contaComEmpresa, achados } from "./lib.mjs";
+const L = await contaComEmpresa(1, "Lanchonete QA");
+const P = `/api/empresas/${L.empresaId}`, t = L.token;
+const g = (p) => req("GET", P + p, undefined, t), po = (p, b) => req("POST", P + p, b, t), pu = (p, b) => req("PUT", P + p, b, t), de = (p) => req("DELETE", P + p, undefined, t);
+const lanche = (await po("/produtos", { nome: "X-Burguer", categoria: "Lanches", preco: 20, custo: 8, estoque: 5, estoqueMinimo: 1 })).j;
+const suco = (await po("/produtos", { nome: "Suco de laranja", categoria: "Bebidas", preco: 8, custo: 2, estoque: 2, estoqueMinimo: 0 })).j;
+const estoque = async (id) => { const l = (await g("/produtos")).j; return (l.itens ?? l).find(p => p.id === id)?.estoque; };
+let r = await po("/comandas", { nomeCliente: "Mesa 1" });
+check("abre comanda", r.s === 200, r); const c1 = r.j;
+r = await po(`/comandas/${c1.id}/fechar`, { formaPagamento: "PIX" });
+check("fechar comanda vazia -> 400", r.s === 400, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: lanche.id, quantidade: 2 });
+check("põe 2 lanches", r.s === 200, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: lanche.id, quantidade: 1 });
+check("mesmo lanche de novo soma na mesma linha (3)", r.j?.quantidade === 3, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: suco.id, quantidade: 0 });
+check("quantidade 0 -> 400", r.s === 400, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: suco.id, quantidade: -2 });
+check("quantidade negativa -> 400", r.s === 400, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: 999999, quantidade: 1 });
+check("produto que não existe -> 404", r.s === 404, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: suco.id, quantidade: 5 });
+check("pôr 5 sucos com 2 no estoque -> 400 na hora", r.s === 400, r); console.log("     ", r.j?.mensagem);
+const item = (await po(`/comandas/${c1.id}/itens`, { produtoId: suco.id, quantidade: 1 })).j;
+r = await pu(`/comandas/${c1.id}/itens/${item.id}`, { quantidade: 3 });
+check("aumentar o suco para 3 com 2 no estoque -> 400", r.s === 400, r);
+r = await pu(`/comandas/${c1.id}/itens/${item.id}`, { quantidade: 2 });
+check("aumentar para 2 -> ok", r.s === 200, r);
+check("estoque só baixa ao fechar (lanche ainda 5)", (await estoque(lanche.id)) === 5);
+r = await po(`/comandas/${c1.id}/fechar`, { formaPagamento: "PIX" });
+const caixaFechado = r.s;
+console.log("      fechar sem caixa aberto ->", r.s, r.j?.mensagem ?? "");
+if (r.s !== 200) { await po("/caixa/abrir", { valorAbertura: 50 }); r = await po(`/comandas/${c1.id}/fechar`, { formaPagamento: "PIX" }); }
+check("fecha comanda", r.s === 200, r);
+check("estoque baixou: lanche 2, suco 0", (await estoque(lanche.id)) === 2 && (await estoque(suco.id)) === 0, [await estoque(lanche.id), await estoque(suco.id)]);
+r = await po(`/comandas/${c1.id}/fechar`, { formaPagamento: "PIX" });
+check("fechar de novo -> 404", r.s === 404, r);
+r = await po(`/comandas/${c1.id}/itens`, { produtoId: lanche.id, quantidade: 1 });
+check("pôr item em comanda fechada -> 404", r.s === 404, r);
+// Duas comandas brigando pelo último estoque
+const ca = (await po("/comandas", { nomeCliente: "Mesa 2" })).j, cb = (await po("/comandas", { nomeCliente: "Mesa 3" })).j;
+await po(`/comandas/${ca.id}/itens`, { produtoId: lanche.id, quantidade: 2 });
+await po(`/comandas/${cb.id}/itens`, { produtoId: lanche.id, quantidade: 2 });
+const [ra, rb] = await Promise.all([po(`/comandas/${ca.id}/fechar`, { formaPagamento: "Dinheiro" }), po(`/comandas/${cb.id}/fechar`, { formaPagamento: "Dinheiro" })]);
+check("duas mesas fecham juntas com estoque para uma: só uma passa", [ra.s, rb.s].filter(s => s === 200).length === 1, [ra.s, rb.s, ra.j?.mensagem, rb.j?.mensagem]);
+check("estoque do lanche não ficou negativo", (await estoque(lanche.id)) === 0, await estoque(lanche.id));
+// Cancelar comanda aberta
+const cc = (await po("/comandas", { nomeCliente: "Mesa 4" })).j;
+r = await de(`/comandas/${cc.id}`);
+check("cancelar comanda aberta", r.s === 200, r);
+r = await g("/comandas");
+check("cancelada some da lista de abertas", !(r.j ?? []).some(c => c.id === cc.id && c.status !== "Fechada"), r.j);
+// Produto com estoque 0 no cardápio público? (lanchonete não usa o cardápio do salão)
+r = await req("GET", `/api/publico/empresas/${L.empresaId}/cardapio`);
+console.log("      cardápio público da lanchonete:", r.s, JSON.stringify(r.j).slice(0, 100));
+// Relatório do dia mostra as vendas
+r = await g("/relatorios/resumo");
+console.log("      relatório resumo:", r.s, JSON.stringify(r.j).slice(0, 200));
+r = await g("/vendas");
+const vendas = r.j.itens ?? r.j;
+check("vendas do dia: 2 (mesa 1 e a mesa que passou)", Array.isArray(vendas) && vendas.length === 2, vendas?.length);
+console.log(achados.length ? `\n${achados.length} falha(s)` : "\nTudo certo");

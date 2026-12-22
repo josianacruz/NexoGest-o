@@ -77,6 +77,9 @@ public static partial class Campos
         return ok ? null : "Confira o e-mail: ele precisa ser como nome@gmail.com.";
     }
 
+    // Valor em reais no jeito brasileiro (1.234,50). O servidor roda sem idioma definido e escreveria 1234.50.
+    public static string Reais(decimal valor) => valor.ToString("N2", CultureInfo.GetCultureInfo("pt-BR"));
+
     public static string SoDigitos(string? texto) => new((texto ?? "").Where(char.IsAsciiDigit).ToArray());
 
     // CPF (11 números) ou CNPJ (14), com ou sem pontos. Vazio é aceito. Devolve a mensagem de erro, ou null se está certo.
