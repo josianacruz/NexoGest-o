@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { copiarTexto } from "../../../lib/copiar";
 import { gerarPix } from "../../../lib/pix";
 import { useEmpresa } from "../EmpresaContext";
 import { SUAVE, brl } from "../tokens";
@@ -47,12 +48,7 @@ export default function PixNaHora({ valor, referencia, abertoDeInicio = false }:
   if (!codigo) return null; // valor ainda zerado
 
   async function copiar() {
-    try {
-      await navigator.clipboard.writeText(codigo!);
-      setCopiadoDe(codigo);
-    } catch {
-      setCopiadoDe(null);
-    }
+    setCopiadoDe((await copiarTexto(codigo!)) ? codigo : null); // no iPhone cai no jeito antigo se o novo falhar
   }
 
   if (!aberto)
