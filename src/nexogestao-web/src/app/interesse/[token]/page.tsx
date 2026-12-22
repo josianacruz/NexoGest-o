@@ -208,6 +208,18 @@ export default function InteressePage() {
               </button>
             ) : (
               <form onSubmit={enviarInteresse} className="flex flex-col gap-3 rounded-3xl bg-white/10 p-5 text-left">
+                {/* Voltar: a cliente desiste do formulário e volta a ver o botão do WhatsApp (e pode trocar a opção) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarForm(false);
+                    setErro(null);
+                  }}
+                  className="-ml-1 flex min-h-11 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-semibold"
+                  style={{ color: p.textoSuave }}
+                >
+                  ← Voltar
+                </button>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="int-nome" className="text-xs font-semibold" style={{ color: p.textoSuave }}>
                     Seu nome

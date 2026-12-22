@@ -57,7 +57,7 @@ public static class CaixaUtil
     public static async Task<ResumoDoCaixa> ResumoAsync(AppDbContext context, Caixa caixa)
     {
         var vendas = await context.Vendas.IgnoreQueryFilters()
-            .Where(v => v.EmpresaId == caixa.EmpresaId && v.CaixaId == caixa.Id)
+            .Where(v => v.EmpresaId == caixa.EmpresaId && v.CaixaId == caixa.Id && !v.Cancelada)
             .Select(v => new { v.Id, v.Total, v.Desconto })
             .ToListAsync();
         var pagamentos = await context.Pagamentos.IgnoreQueryFilters()

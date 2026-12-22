@@ -63,6 +63,7 @@ export default function ClientesPage() {
   const [form, setForm] = useState(formVazio);
   const [erroForm, setErroForm] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false);
 
   const [zapDe, setZapDe] = useState<Cliente | null>(null);
   const [promocao, setPromocao] = useState<string | null>(null);
@@ -123,7 +124,29 @@ export default function ClientesPage() {
     const r = lerRascunho<typeof formVazio>(c === "novo" ? "cliente-novo" : `cliente-${c.id}`);
     setForm(r ?? (c === "novo" ? formVazio : dosDados(c)));
     setRecuperado(!!r);
+    setConfirmarExcluir(false);
     setFormAberto(c);
+  }
+
+  // Excluir: a cliente some da lista, mas vendas, horários e contas dela continuam no histórico.
+  async function excluir() {
+    if (salvando || !formAberto || formAberto === "novo") return;
+    setSalvando(true);
+    setErroForm(null);
+    try {
+      const res = await api(`/clientes/${formAberto.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setErroForm(await mensagemDeErro(res, "Não consegui excluir o cliente."));
+        return;
+      }
+      apagarRascunho(chaveRascunho);
+      setFormAberto(null);
+      await carregar();
+    } catch (err) {
+      setErroForm(textoDoErro(err, "Não consegui excluir o cliente. Tente de novo."));
+    } finally {
+      setSalvando(false);
+    }
   }
 
   function descartarRascunho() {
@@ -341,6 +364,25 @@ export default function ClientesPage() {
             <button type="submit" disabled={salvando || form.nome.trim().length < 2} className={SUAVE.botaoPrimario}>
               {salvando ? "Salvando…" : formAberto === "novo" && temAgenda ? "Salvar e agendar" : "Salvar cliente"}
             </button>
+            {formAberto !== "novo" &&
+              (confirmarExcluir ? (
+                <div className={`grid gap-2 rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
+                  <p className="font-semibold">Excluir {formAberto.nome}?</p>
+                  <p>Ela sai da sua lista. As vendas e os horários dela continuam no histórico.</p>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => setConfirmarExcluir(false)} disabled={salvando} className={`${SUAVE.botaoSecundario} !py-2`}>
+                      Voltar
+                    </button>
+                    <button type="button" onClick={excluir} disabled={salvando} className="min-h-11 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">
+                      {salvando ? "Excluindo…" : "Sim, excluir"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirmarExcluir(true)} className="min-h-11 rounded-2xl text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-400/10">
+                  Excluir cliente
+                </button>
+              ))}
           </form>
         </Folha>
       )}

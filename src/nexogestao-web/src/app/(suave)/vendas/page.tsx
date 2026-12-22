@@ -61,6 +61,7 @@ interface Venda {
   clienteNome?: string | null;
   itens: ItemVenda[];
   data: string;
+  cancelada?: boolean;
 }
 
 interface ItemSemEstoque {
@@ -128,6 +129,9 @@ function VendasConteudo() {
   const [buscaProduto, setBuscaProduto] = useState("");
   const [filtroPagamento, setFiltroPagamento] = useState("");
   const [vendaDetalhe, setVendaDetalhe] = useState<Venda | null>(null);
+  // Cancelar ou excluir pede um segundo toque de confirmação dentro da própria janela da venda.
+  const [confirmarAcao, setConfirmarAcao] = useState<"cancelar" | "excluir" | null>(null);
+  const [erroDetalhe, setErroDetalhe] = useState<string | null>(null);
   const [itensSemEstoque, setItensSemEstoque] = useState<ItemSemEstoque[]>([]);
   const [periodoSemEstoque, setPeriodoSemEstoque] = useState<PeriodoSemEstoque>("dia");
 
@@ -472,6 +476,37 @@ function VendasConteudo() {
       avisarPagamento({ valor, forma: formaPagamentoQuitacao[vendaId] ?? "Pix", quem: vendas.find((v) => v.id === vendaId)?.clienteNome ?? undefined });
       setValorPagamento({ ...valorPagamento, [vendaId]: "" });
       await carregarTudo();
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  function abrirDetalhe(v: Venda | null) {
+    setConfirmarAcao(null);
+    setErroDetalhe(null);
+    setVendaDetalhe(v);
+  }
+
+  // Cancelar: a venda fica na lista marcada como cancelada. Excluir: some de vez. Nos dois o estoque volta.
+  async function desfazerVenda(acao: "cancelar" | "excluir") {
+    const token = getToken();
+    if (!token || !empresaId || !vendaDetalhe || salvando) return;
+    setSalvando(true);
+    setErroDetalhe(null);
+    try {
+      const base = `${API_URL}/api/empresas/${empresaId}/vendas/${vendaDetalhe.id}`;
+      const res = await fetch(acao === "cancelar" ? `${base}/cancelar` : base, {
+        method: acao === "cancelar" ? "POST" : "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        setErroDetalhe(await mensagemDeErro(res, acao === "cancelar" ? "Não consegui cancelar a venda." : "Não consegui excluir a venda."));
+        return;
+      }
+      abrirDetalhe(null);
+      await carregarTudo();
+    } catch {
+      setErroDetalhe("Sem conexão. Tente de novo.");
     } finally {
       setSalvando(false);
     }
@@ -1011,7 +1046,16 @@ function VendasConteudo() {
                   <td className="py-2.5 px-4">
                     {v.clienteNome ?? <span className="text-black/30 dark:text-white/30">—</span>}
                   </td>
-                  <td className="py-2.5 px-4">R$ {v.total.toFixed(2)}</td>
+                  <td className="py-2.5 px-4">
+                    {v.cancelada ? (
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="line-through text-black/45 dark:text-white/45">R$ {v.total.toFixed(2)}</span>
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-400/15 dark:text-rose-200">Cancelada</span>
+                      </span>
+                    ) : (
+                      <>R$ {v.total.toFixed(2)}</>
+                    )}
+                  </td>
                   <td className="py-2.5 px-4">
                     {v.formaPagamento}
                     {v.parcelas && v.parcelas > 1 ? ` ${v.parcelas}x` : ""}
@@ -1054,7 +1098,7 @@ function VendasConteudo() {
                     )}
                   </td>
                   <td className="py-2.5 px-4 text-center">
-                    <button onClick={() => setVendaDetalhe(v)} className={botaoTexto}>
+                    <button onClick={() => abrirDetalhe(v)} className={botaoTexto}>
                       Ver detalhes
                     </button>
                   </td>
@@ -1077,7 +1121,7 @@ function VendasConteudo() {
       </main>
 
       {vendaDetalhe && (
-        <Modal titulo={`Venda #${vendaDetalhe.id}`} onFechar={() => setVendaDetalhe(null)}>
+        <Modal titulo={`Venda #${vendaDetalhe.id}`} onFechar={() => abrirDetalhe(null)}>
           <div className="flex flex-col gap-3 text-sm">
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -1135,11 +1179,55 @@ function VendasConteudo() {
               <p className="text-amber-600 font-medium">Saldo devedor: R$ {vendaDetalhe.saldoDevedor.toFixed(2)}</p>
             )}
 
-            <div className="flex justify-end mt-1">
-              <button onClick={() => setVendaDetalhe(null)} className={botaoSecundario}>
-                Fechar
-              </button>
-            </div>
+            {vendaDetalhe.cancelada && (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 font-medium text-rose-700 dark:bg-rose-400/10 dark:text-rose-200">
+                Venda cancelada. O estoque já voltou e ela não conta nos totais.
+              </p>
+            )}
+
+            {erroDetalhe && (
+              <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-rose-700 dark:bg-rose-400/10 dark:text-rose-200">
+                {erroDetalhe}
+              </p>
+            )}
+
+            {confirmarAcao ? (
+              <div className="flex flex-col gap-2 rounded-lg border border-rose-200 p-3 dark:border-rose-400/30">
+                <p className="font-medium">
+                  {confirmarAcao === "cancelar"
+                    ? "Cancelar esta venda? Os produtos voltam para o estoque e ela sai dos totais."
+                    : "Excluir esta venda de vez? Os produtos voltam para o estoque e ela some da lista."}
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button onClick={() => setConfirmarAcao(null)} disabled={salvando} className={botaoSecundario}>
+                    Voltar
+                  </button>
+                  <button
+                    onClick={() => desfazerVenda(confirmarAcao)}
+                    disabled={salvando}
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                  >
+                    {salvando ? "Aguarde…" : confirmarAcao === "cancelar" ? "Sim, cancelar venda" : "Sim, excluir venda"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
+                <div className="flex flex-wrap gap-2">
+                  {!vendaDetalhe.cancelada && (
+                    <button onClick={() => setConfirmarAcao("cancelar")} className={`${botaoTexto} text-rose-700 dark:text-rose-300`}>
+                      Cancelar venda
+                    </button>
+                  )}
+                  <button onClick={() => setConfirmarAcao("excluir")} className={`${botaoTexto} text-rose-700 dark:text-rose-300`}>
+                    Excluir venda
+                  </button>
+                </div>
+                <button onClick={() => abrirDetalhe(null)} className={botaoSecundario}>
+                  Fechar
+                </button>
+              </div>
+            )}
           </div>
         </Modal>
       )}

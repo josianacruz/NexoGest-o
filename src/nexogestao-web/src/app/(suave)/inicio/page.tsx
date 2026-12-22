@@ -60,7 +60,8 @@ export default function InicioPage() {
         <p className={`text-sm ${SUAVE.textoSuave}`}>{dataHoje}</p>
       </div>
 
-      <Stories resumoHoje={resumo} criarAberto={criarStory} aoAbrirCriar={() => setCriarStory(true)} aoFecharCriar={() => setCriarStory(false)} />
+      {/* As novidades aparecem só na página de agendamento: loja e revenda (sem Agenda) não têm onde mostrar. */}
+      {tem("Agenda") && <Stories resumoHoje={resumo} criarAberto={criarStory} aoAbrirCriar={() => setCriarStory(true)} aoFecharCriar={() => setCriarStory(false)} />}
 
       <section aria-label="Atalhos" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {tem("Agenda") && (
@@ -72,7 +73,7 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>2 toques</span>
           </button>
         )}
-        {empresa.podeAdministrar && (
+        {empresa.podeAdministrar && tem("Agenda") && (
           <button data-ajuda="inicio-novidade" type="button" onClick={() => setCriarStory(true)} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4 text-left`}>
             <span className="text-2xl" aria-hidden="true">
               ✨

@@ -73,6 +73,7 @@ public class ClientesController : TenantControllerBase
         var hoje = DateTime.UtcNow.Date;
 
         var clientes = await Context.Clientes
+            .Where(c => c.Ativo)
             .OrderBy(c => c.Nome)
             .Select(c => new
             {
@@ -117,7 +118,7 @@ public class ClientesController : TenantControllerBase
         var corte = agora.AddDays(-dias);
 
         var linhas = await Context.Clientes
-            .Where(c => c.Telefone != null && c.Telefone != "")
+            .Where(c => c.Ativo && c.Telefone != null && c.Telefone != "")
             .Select(c => new
             {
                 c.Id,
@@ -129,7 +130,7 @@ public class ClientesController : TenantControllerBase
                 ProximaAgenda = Context.Agendamentos
                     .Where(a => a.ClienteId == c.Id && a.DataHora > agora && (a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Confirmado))
                     .Min(a => (DateTime?)a.DataHora),
-                UltimaVenda = Context.Vendas.Where(v => v.ClienteId == c.Id).Max(v => (DateTime?)v.Data),
+                UltimaVenda = Context.Vendas.Where(v => v.ClienteId == c.Id && !v.Cancelada).Max(v => (DateTime?)v.Data),
             })
             .ToListAsync();
 
@@ -197,7 +198,7 @@ public class ClientesController : TenantControllerBase
             return BadRequest(new { mensagem = "Mês inválido." });
 
         var lista = await Context.Clientes
-            .Where(c => c.AniversarioMes == m && c.AniversarioDia != null)
+            .Where(c => c.Ativo && c.AniversarioMes == m && c.AniversarioDia != null)
             .OrderBy(c => c.AniversarioDia).ThenBy(c => c.Nome)
             .Select(c => new { c.Id, c.Nome, c.Telefone, Dia = c.AniversarioDia!.Value, Mes = m })
             .ToListAsync();
@@ -235,5 +236,24 @@ public class ClientesController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { cliente.Id, cliente.Nome });
+    }
+
+    // Excluir cliente: some das listas, mas as vendas, horários e contas dela continuam no histórico
+    // (apagar de verdade quebraria relatórios e cobranças antigas). Se ela voltar pelo link com o mesmo celular, reaparece.
+    [HttpDelete("{clienteId:int}")]
+    public async Task<IActionResult> Excluir(int empresaId, int clienteId)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Clientes);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var cliente = await Context.Clientes.FirstOrDefaultAsync(c => c.Id == clienteId && c.Ativo);
+        if (cliente is null)
+            return NotFound(new { mensagem = "Cliente não encontrado." });
+
+        cliente.Ativo = false;
+        await Context.SaveChangesAsync();
+
+        return Ok(new { excluido = true });
     }
 }

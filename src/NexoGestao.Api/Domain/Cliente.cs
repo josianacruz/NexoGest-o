@@ -12,4 +12,6 @@ public class Cliente
     // Aniversário só com dia e mês (sem ano): basta para a mensagem do mês e ninguém precisa contar a idade.
     public int? AniversarioDia { get; set; }
     public int? AniversarioMes { get; set; }
+    // Excluir cliente = esconder (Ativo = false). Vendas, horários e contas antigas continuam no histórico com o nome dela.
+    public bool Ativo { get; set; } = true;
 }

@@ -420,6 +420,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int?>("AniversarioMes")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("DataCadastro")
                         .HasColumnType("timestamp with time zone");
 
@@ -1829,6 +1832,12 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int?>("CaixaId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("Cancelada")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("CanceladaEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("ClienteId")
                         .HasColumnType("integer");
