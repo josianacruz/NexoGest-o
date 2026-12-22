@@ -10,6 +10,7 @@ import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
 import { destinoSeFechada, separarNomeEslogan, temCaixa } from "../../lib/modulos";
 import { encerrarSessao } from "../../lib/auth";
+import { mostraCoisasDaDona, mostraMenuPlataforma, mostraSeletorDeEmpresa } from "../../lib/verComoCliente";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
@@ -68,7 +69,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
 
 function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => void }) {
   const pathname = usePathname();
-  const { empresa, avisos, ehAdmin } = useEmpresa();
+  const { empresa, avisos, ehAdmin, verComoCliente } = useEmpresa();
   const { destaque } = useTour();
   const modulos = empresa?.modulos ?? [];
 
@@ -117,7 +118,8 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
           </div>
         );
       })}
-      {ehAdmin && (
+      {/* Some em "Ver como a cliente": a dona da loja não tem estas abas. */}
+      {mostraMenuPlataforma({ ehAdmin, verComoCliente }) && (
         <div>
           {!recolhido && <p className={SUAVE.grupoMenu}>Plataforma</p>}
           {recolhido && <div className="my-2 h-px bg-slate-200 dark:bg-slate-700" />}
@@ -206,6 +208,9 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   }
 
   const nome = empresa ? separarNomeEslogan(empresa.nome) : null;
+  const visao = { ehAdmin, verComoCliente };
+  const comSeletor = mostraSeletorDeEmpresa({ ...visao, quantidadeDeEmpresas: empresas.length });
+  const comoDona = mostraCoisasDaDona(visao); // dona, ou administradora vendo como a cliente
 
   // Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço. Em vez de mostrar uma
   // tela trancada, vai direto para o Início (também quando a administradora marca "Ver como a cliente").
@@ -261,8 +266,8 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           >
             ☰
           </button>
-          <div className={`min-w-0 flex-1 ${empresas.length > 1 ? "order-last basis-full sm:order-none sm:basis-0" : ""}`}>
-            {empresas.length > 1 ? (
+          <div className={`min-w-0 flex-1 ${comSeletor ? "order-last basis-full sm:order-none sm:basis-0" : ""}`}>
+            {comSeletor ? (
               // Seletor de empresa/ambiente: aparece para a administradora (todas as empresas) e para quem tem mais de uma.
               <>
                 <label htmlFor="seletor-empresa" className="sr-only">
@@ -311,14 +316,14 @@ function Estrutura({ children }: { children: React.ReactNode }) {
             )}
           </div>
         )}
-        {empresa && !ehAdmin && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
+        {empresa && comoDona && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
           {carregando ? (
             <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main>
           ) : erro ? (
             <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main>
-          ) : empresa?.acesso?.bloqueia && !ehAdmin ? (
+          ) : empresa?.acesso?.bloqueia && comoDona ? (
             <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} aoSair={sair} />
           ) : destino ? (
             <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main>
