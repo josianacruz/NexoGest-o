@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
+import { artePng } from "../../../lib/exportarArte";
+import { separarNomeEslogan } from "../../../lib/modulos";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { NOMES_DAS_CHAVES, linkDoCardapio, type TipoChavePix } from "../../../lib/pedidoOnline";
-import { artePng, salvarImagem } from "../../../lib/exportarArte";
-import { separarNomeEslogan } from "../../../lib/modulos";
+import { salvarImagem } from "../../../lib/exportarArte";
 
 // Copia texto no celular também: no iPhone o jeito novo às vezes falha em silêncio, então cai no jeito antigo.
 async function copiarTexto(texto: string): Promise<boolean> {
@@ -183,7 +184,9 @@ export default function PedidosOnlinePage() {
             <li>O cliente aponta a câmera do celular para o QR Code. Abre o seu cardápio, ele escolhe e manda o pedido.</li>
             <li>O pedido aparece em <strong>Comandas</strong> com o selo “Pelo site”. Você prepara, recebe e fecha a comanda como sempre.</li>
           </ol>
-          <p className="text-xs text-black/60 dark:text-white/60">No cardápio só aparecem os produtos ativos que têm estoque.</p>
+          <p className="text-xs text-black/60 dark:text-white/60">
+            Se a loja tiver a chave Pix cadastrada, o cliente vê o QR Code de pagamento com o valor certo depois de mandar o pedido. No cardápio só aparecem os produtos ativos que têm estoque.
+          </p>
         </section>
 
         {carregando && <p className="text-sm">Carregando…</p>}
@@ -193,12 +196,12 @@ export default function PedidosOnlinePage() {
         {!carregando && empresaId && (
           <>
             <section className={`${cardStyle} p-4 space-y-3`}>
-              <h2 className="font-semibold">1. Ligar os pedidos</h2>
+              <h2 className="font-semibold">Ligar os pedidos</h2>
               <label className="flex items-center gap-2 font-medium">
                 <input type="checkbox" checked={c.ativo} onChange={marcar("ativo")} className="w-4 h-4" />
                 Receber pedidos pelo site
               </label>
-              <p className="text-xs text-black/60 dark:text-white/60">Desmarcado, o cardápio mostra “Pedidos fechados” e ninguém consegue pedir. Escolha abaixo como o cliente pode receber:</p>
+              <p className="text-xs text-black/60 dark:text-white/60">Desmarcado, o cardápio mostra “Pedidos fechados” e ninguém consegue pedir. Marcado e salvo, o link e o QR Code do cardápio aparecem no fim desta tela. Escolha abaixo como o cliente pode receber:</p>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={c.aceitaNoLocal} onChange={marcar("aceitaNoLocal")} /> Comer no local (mesa)
@@ -217,7 +220,7 @@ export default function PedidosOnlinePage() {
             </section>
 
             <section className={`${cardStyle} p-4 space-y-3`}>
-              <h2 className="font-semibold">2. Pix da loja (opcional)</h2>
+              <h2 className="font-semibold">Pix da loja (opcional)</h2>
               <p className="text-sm text-black/70 dark:text-white/70">
                 Com a chave aqui, o cliente vê um QR Code do Pix com o valor certo do pedido. O dinheiro cai direto na sua conta, sem taxa. O sistema não fica sabendo sozinho que caiu: confira no app do banco antes de fechar a comanda.
               </p>
@@ -252,14 +255,9 @@ export default function PedidosOnlinePage() {
               {salvando ? "Salvando…" : "Salvar"}
             </button>
 
-            {!c.ativo && (
-              <p className="text-sm text-black/70 dark:text-white/70">
-                Depois de marcar <strong>Receber pedidos pelo site</strong> e salvar, aparecem aqui o link e o QR Code do seu cardápio.
-              </p>
-            )}
             {c.ativo && (
               <section className={`${cardStyle} p-4 space-y-3`}>
-                <h2 className="font-semibold">3. QR Code do cardápio para os clientes</h2>
+                <h2 className="font-semibold">QR Code do cardápio para os clientes</h2>
                 <p className="text-sm text-black/70 dark:text-white/70">
                   Este QR Code e este link abrem o <strong>seu cardápio</strong> no celular do cliente, para ele fazer o pedido. Não é QR de pagamento: o Pix aparece para o cliente só depois que ele manda o pedido.
                 </p>
