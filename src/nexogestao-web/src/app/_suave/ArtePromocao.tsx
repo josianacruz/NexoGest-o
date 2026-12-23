@@ -2,7 +2,7 @@
 
 import { forwardRef } from "react";
 import { familiaCorpo, familiaScript, familiaTitulo, fonteCorpo, fonteScript, fonteTitulo } from "../../lib/chic";
-import { ladoDaFotoNoStory, precoBr, tamanhoDoNomePromo, textoDaOferta, type Oferta, type PaletaPromocao } from "../../lib/storyProduto";
+import { MARGEM_SEGURA_STORY, ladoDaFotoNoStory, precoBr, tamanhoDoNomePromo, textoDaOferta, type Oferta, type PaletaPromocao } from "../../lib/storyProduto";
 
 export interface DadosArtePromocao {
   formato: "quadrado" | "story";
@@ -99,12 +99,10 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
         fontFamily: familiaTitulo,
         fontWeight: 600,
         fontSize: tamanhoDoNomePromo(d.nome || "Nome do produto", d.formato),
-        lineHeight: 1.08,
+        // Sem corte: no iPhone, a imagem salva cortava a parte de baixo das letras.
+        lineHeight: 1.2,
+        paddingBottom: 2,
         overflowWrap: "anywhere",
-        display: "-webkit-box",
-        WebkitLineClamp: 2,
-        WebkitBoxOrient: "vertical",
-        overflow: "hidden",
       }}
     >
       {d.nome || "Nome do produto"}
@@ -122,8 +120,21 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: story ? "center" : "flex-start" }}>
       {desconto && d.precoDe ? (
         <div style={{ display: "flex", flexDirection: "column", alignItems: story ? "center" : "flex-start", lineHeight: 1.1 }}>
-          <span style={{ fontSize: story ? 15 : 12, color: p.textoSuave, textDecoration: "line-through", whiteSpace: "nowrap" }}>de {precoBr(d.precoDe)}</span>
-          <span style={{ fontSize: story ? 15 : 12, fontWeight: 600 }}>por</span>
+          {/* Preço antigo riscado, mas bem legível: na cor do texto, com o risco na cor do selo. */}
+          <span
+            style={{
+              fontSize: story ? 17 : 13,
+              fontWeight: 600,
+              color: p.texto,
+              textDecoration: "line-through",
+              textDecorationColor: p.faixa,
+              textDecorationThickness: 2,
+              whiteSpace: "nowrap",
+            }}
+          >
+            de {precoBr(d.precoDe)}
+          </span>
+          <span style={{ fontSize: story ? 15 : 12, fontWeight: 700, color: p.texto }}>por</span>
         </div>
       ) : null}
       <div
@@ -176,17 +187,33 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
       style={{ width: 360, height: story ? 640 : 360, position: "relative", overflow: "hidden", fontFamily: familiaCorpo, color: p.texto, background: fundo }}
     >
       {story ? (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", padding: "28px 26px 0", gap: 0 }}>
-          <div style={{ minHeight: 44, display: "flex", alignItems: "center" }}>{faixa}</div>
-          <div style={{ position: "relative", marginTop: 14 }}>
+        // Em cima e embaixo ficam os botões do Instagram e do WhatsApp: o conteúdo mora só no miolo.
+        <div
+          style={{
+            height: "100%",
+            boxSizing: "border-box",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            textAlign: "center",
+            padding: `${MARGEM_SEGURA_STORY.topo}px 26px ${MARGEM_SEGURA_STORY.base}px`,
+          }}
+        >
+          {faixa && <div style={{ display: "flex", alignItems: "center", paddingBottom: 2 }}>{faixa}</div>}
+          <div style={{ position: "relative", marginTop: 12 }}>
             {foto}
-            {selo && <div style={{ position: "absolute", top: -16, right: -22 }}>{selo}</div>}
+            {selo && (
+              <div data-por-cima-da-foto style={{ position: "absolute", top: -22, right: -28, padding: 6 }}>
+                {selo}
+              </div>
+            )}
           </div>
-          <div style={{ marginTop: 20 }}>{nome}</div>
-          {descricao && <div style={{ marginTop: 8, maxWidth: 290 }}>{descricao}</div>}
-          <div style={{ marginTop: 16 }}>{preco}</div>
-          {ofertas && <div style={{ marginTop: 14 }}>{ofertas}</div>}
-          <div style={{ marginTop: "auto", marginBottom: 80, fontSize: 14, color: p.textoSuave }}>Garanta o seu pelo link ↓</div>
+          <div style={{ marginTop: 10 }}>{nome}</div>
+          {descricao && <div style={{ marginTop: 4, maxWidth: 296 }}>{descricao}</div>}
+          <div style={{ marginTop: 12 }}>{preco}</div>
+          {ofertas && <div style={{ marginTop: 10 }}>{ofertas}</div>}
+          <div style={{ marginTop: 10, fontSize: 14, color: p.textoSuave }}>Garanta o seu pelo link{"\u00a0"}↓</div>
         </div>
       ) : (
         <div style={{ height: "100%", display: "flex", flexDirection: "column", padding: 22, gap: 12 }}>
@@ -196,7 +223,11 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
           <div style={{ display: "flex", gap: 16, alignItems: "center", flex: 1, minHeight: 0 }}>
             <div style={{ position: "relative" }}>
               {foto}
-              {selo && <div style={{ position: "absolute", top: -14, right: -16 }}>{selo}</div>}
+              {selo && (
+                <div data-por-cima-da-foto style={{ position: "absolute", top: -20, right: -22, padding: 6 }}>
+                  {selo}
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
               {nome}
