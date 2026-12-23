@@ -332,6 +332,31 @@ public class PermissoesTests
     }
 
     [Fact]
+    public async Task Loja_de_demonstracao_mantem_ramo_e_tipo_de_produto_fixos()
+    {
+        var db = await Cenario();
+        db.Empresas.Add(new Empresa { Id = 3, Nome = "Studio Demonstração", TipoNegocio = TipoNegocio.Beleza, Nicho = NichoLoja.BelezaServicos, Demonstracao = true });
+        db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "demo", EmpresaId = 3, Papel = PapelUsuario.Dono });
+        await db.SaveChangesAsync();
+        var dona = Empresas(db, Usuario("demo", "demo@x.com"), null);
+
+        // a tela sabe que é demonstração (e esconde a troca de ramo e o tipo de produto)
+        var lista = Json(Assert.IsType<OkObjectResult>(await dona.Minhas()).Value);
+        Assert.Contains("\"Demonstracao\":true", lista);
+
+        // trocar o ramo é recusado, e o tipo de produto não muda
+        Assert.IsType<ConflictObjectResult>(await dona.EscolherTipo(3, new EscolherTipoRequest("Loja")));
+        Assert.IsType<OkObjectResult>(await dona.Atualizar(3, new AtualizarEmpresaRequest(true, Nicho: "Moda")));
+        var empresa = await db.Empresas.IgnoreQueryFilters().SingleAsync(e => e.Id == 3);
+        Assert.Equal(TipoNegocio.Beleza, empresa.TipoNegocio);
+        Assert.Equal(NichoLoja.BelezaServicos, empresa.Nicho);
+
+        // a administradora continua podendo trocar
+        var admin = Empresas(db, Usuario("josiana-id", "josiana@x.com"), "josiana@x.com");
+        Assert.IsType<OkObjectResult>(await admin.EscolherTipo(3, new EscolherTipoRequest("Loja")));
+    }
+
+    [Fact]
     public async Task Minhas_so_pede_o_tipo_para_empresa_nova_sem_tipo_e_sem_modulos()
     {
         var db = await Cenario();

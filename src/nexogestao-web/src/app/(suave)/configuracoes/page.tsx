@@ -46,6 +46,8 @@ export default function ConfiguracoesPage() {
   const [slogan, setSlogan] = useState("");
   const [nicho, setNicho] = useState<Nicho>("Outros");
   const [tipoNegocio, setTipoNegocio] = useState<string | number | null>(null);
+  // Loja de demonstração: o ramo e o tipo de produto ficam fixos, então a tela não mostra essas escolhas.
+  const [demonstracao, setDemonstracao] = useState(false);
   const [whatsapp, setWhatsapp] = useState("");
   const [whatsappSalvo, setWhatsappSalvo] = useState("");
   const [salvandoZap, setSalvandoZap] = useState(false);
@@ -83,6 +85,7 @@ export default function ConfiguracoesPage() {
         setPapel(e.ehAdmin ? "Dono" : (e.papel ?? "")); // administradora máster edita como Dono
         setNicho((e.nicho as Nicho) ?? "Outros");
         setTipoNegocio(e.tipoNegocio ?? null);
+        setDemonstracao(e.demonstracao === true);
         const zapSalvo: string = e.whatsApp ?? e.whatsapp ?? "";
         setWhatsapp(formatarZap(zapSalvo));
         setWhatsappSalvo(zapSalvo);
@@ -300,43 +303,45 @@ export default function ConfiguracoesPage() {
 
         <PixDaLojaForm />
 
-        {empresaId && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
+        {empresaId && !demonstracao && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
 
-        <section className={`${cardStyle} p-5`}>
-          <h2 className="font-semibold mb-1">Tipo de produto que você vende</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-            Escolha o que mais combina com a sua loja. O cadastro de produtos mostra só os campos que fazem sentido para ela, para você cadastrar mais rápido.
-          </p>
-          <div role="radiogroup" aria-label="Tipo da loja" className="grid gap-2 sm:grid-cols-2">
-            {NICHOS.filter((n) => n.valor === nicho || nichosDoRamo(ramoDaLoja(tipoNegocio, modulosDaLoja)).includes(n.valor)).map((n) => (
-              <button
-                key={n.valor}
-                type="button"
-                role="radio"
-                aria-checked={nicho === n.valor}
-                disabled={!ehDono || salvandoNicho}
-                onClick={() => escolherNicho(n.valor)}
-                className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                  nicho === n.valor ? "border-violet-300 bg-violet-100 ring-2 ring-violet-300 dark:border-violet-300/40 dark:bg-violet-300/20" : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"
-                }`}
-              >
-                <span className="text-2xl" aria-hidden="true">
-                  {n.icone}
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold">{n.nome}</span>
-                  <span className="block text-xs text-slate-600 dark:text-slate-300">{n.descricao}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {avisoNicho && (
-            <p role="status" className="mt-3 text-sm text-slate-700 dark:text-slate-200">
-              {avisoNicho}
+        {!demonstracao && (
+          <section className={`${cardStyle} p-5`}>
+            <h2 className="font-semibold mb-1">Tipo de produto que você vende</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
+              Escolha o que mais combina com a sua loja. O cadastro de produtos mostra só os campos que fazem sentido para ela, para você cadastrar mais rápido.
             </p>
-          )}
-          {!ehDono && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Só o Dono da loja pode mudar o tipo da loja.</p>}
-        </section>
+            <div role="radiogroup" aria-label="Tipo da loja" className="grid gap-2 sm:grid-cols-2">
+              {NICHOS.filter((n) => n.valor === nicho || nichosDoRamo(ramoDaLoja(tipoNegocio, modulosDaLoja)).includes(n.valor)).map((n) => (
+                <button
+                  key={n.valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={nicho === n.valor}
+                  disabled={!ehDono || salvandoNicho}
+                  onClick={() => escolherNicho(n.valor)}
+                  className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    nicho === n.valor ? "border-violet-300 bg-violet-100 ring-2 ring-violet-300 dark:border-violet-300/40 dark:bg-violet-300/20" : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  <span className="text-2xl" aria-hidden="true">
+                    {n.icone}
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold">{n.nome}</span>
+                    <span className="block text-xs text-slate-600 dark:text-slate-300">{n.descricao}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {avisoNicho && (
+              <p role="status" className="mt-3 text-sm text-slate-700 dark:text-slate-200">
+                {avisoNicho}
+              </p>
+            )}
+            {!ehDono && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Só o Dono da loja pode mudar o tipo da loja.</p>}
+          </section>
+        )}
 
         <section className={`${cardStyle} p-5`}>
           <h2 data-ajuda="cfg-aparencia" className="font-semibold mb-1">Aparência</h2>
