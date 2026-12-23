@@ -11,7 +11,8 @@ namespace NexoGestao.Api.Agenda;
 
 public record NovaContaRequest(string? Nome);
 public record ItemContaRequest(int ProdutoId, int Quantidade);
-public record FecharContaRequest(string? FormaPagamento);
+// Desconto em reais no total da conta (a tela converte % e "valor final" em reais).
+public record FecharContaRequest(string? FormaPagamento, decimal? Desconto = null);
 
 // "Fechar conta" do salão. Cada horário do dia já tem a sua conta, sem a dona fazer nada; quem chega sem horário
 // ganha uma "Nova conta". Comidas e bebidas (inclusive as pedidas pelo celular) entram na conta. Ao fechar, a dona
@@ -146,23 +147,31 @@ public class ContasController : TenantControllerBase
 
         var servicoJaPago = conta.Agendamento?.Status == StatusAgendamento.Concluido;
         var valorServico = servicoJaPago ? 0 : conta.Agendamento?.Valor ?? 0;
-        var total = valorServico + conta.Itens.Sum(i => i.Quantidade * i.PrecoUnitario);
+        var semDesconto = valorServico + conta.Itens.Sum(i => i.Quantidade * i.PrecoUnitario);
+        var desconto = Math.Round(request.Desconto ?? 0, 2);
+        if (desconto < 0)
+            return BadRequest(new { mensagem = "O desconto não pode ser negativo." });
+        if (desconto > semDesconto)
+            return BadRequest(new { mensagem = "O desconto ficou maior que o valor da conta." });
+        var total = semDesconto - desconto;
         var clienteId = conta.Agendamento?.ClienteId ?? conta.ClienteId;
 
         if (conta.Agendamento is not null && !servicoJaPago)
         {
             conta.Agendamento.Status = StatusAgendamento.Concluido;
+            // Com desconto o serviço foi pago por inteiro (a dona deu o desconto), então não vira cobrança.
             conta.Agendamento.ValorRecebido = conta.Agendamento.Valor;
             conta.Agendamento.FormaPagamento = forma.Value.Rotulo;
         }
 
-        if (total > 0)
+        if (semDesconto > 0)
         {
             var venda = new Venda
             {
                 EmpresaId = empresa.Value,
                 ClienteId = clienteId,
                 Total = total,
+                Desconto = desconto,
                 FormaPagamento = forma.Value.Rotulo,
                 ServicoNome = valorServico > 0 ? conta.Agendamento!.ServicoNome : null,
                 ValorServico = valorServico > 0 ? valorServico : null,
@@ -170,7 +179,8 @@ public class ContasController : TenantControllerBase
             foreach (var i in conta.Itens)
                 venda.Itens.Add(new ItemVenda { ProdutoId = i.ProdutoId, Quantidade = i.Quantidade, PrecoUnitario = i.PrecoUnitario });
             Context.Vendas.Add(venda);
-            Context.Pagamentos.Add(new Pagamento { EmpresaId = empresa.Value, ClienteId = clienteId, Venda = venda, Valor = total, FormaPagamento = forma.Value.Recebida });
+            if (total > 0)
+                Context.Pagamentos.Add(new Pagamento { EmpresaId = empresa.Value, ClienteId = clienteId, Venda = venda, Valor = total, FormaPagamento = forma.Value.Recebida });
             conta.Venda = venda;
 
             // Baixa no estoque: o salão não controla estoque das comidas, então nunca fica negativo.

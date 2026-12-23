@@ -9,6 +9,9 @@ import Folha from "../../_suave/Folha";
 import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
 import { useCaixa } from "../../_suave/caixa/useCaixa";
 import { SUAVE, brl, horaDoAgendamento } from "../../_suave/tokens";
+import PixNaHora from "../../_suave/pix/PixNaHora";
+import CampoDesconto from "../../_components/CampoDesconto";
+import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
 
 // Contas de hoje do salão. Cada horário já tem a conta aberta; os pedidos do celular entram sozinhos.
 // "Fechar conta": um toque em como a cliente pagou e pronto, vai para os Relatórios e dá baixa no estoque.
@@ -21,6 +24,9 @@ export default function ContasPage() {
   const [novaAberta, setNovaAberta] = useState(false);
   const [nomeNova, setNomeNova] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  // Desconto na conta que está fechando: em R$, em % ou o valor final que vai cobrar.
+  const [descontoTexto, setDescontoTexto] = useState("");
+  const [tipoDesconto, setTipoDesconto] = useState<TipoDesconto>("R$");
   const [erro, setErro] = useState<string | null>(null);
   const temProdutos = !!empresa?.modulos.includes("Produtos");
   const { liberado: caixaLiberado } = useCaixa();
@@ -68,8 +74,25 @@ export default function ContasPage() {
     }
   }
 
+  const contaFechando = lista.find((c) => c.id === fechando) ?? null;
+  const descontoDaConta = calcularDescontoNoTotal(contaFechando?.total ?? 0, descontoTexto, tipoDesconto);
+  const totalComDesconto = Math.round(((contaFechando?.total ?? 0) - descontoDaConta.desconto) * 100) / 100;
+
+  function abrirFechamento(id: number | null) {
+    setFechando(id);
+    setDescontoTexto("");
+    setTipoDesconto("R$");
+  }
+
   const fechar = (c: ContaDoDia, forma: string) =>
-    acao(() => api(`/contas/${c.id}/fechar`, { method: "POST", body: JSON.stringify({ formaPagamento: forma }) }), "Não consegui fechar a conta. Tente de novo.").then((ok) => ok && setFechando(null));
+    acao(
+      () =>
+        api(`/contas/${c.id}/fechar`, {
+          method: "POST",
+          body: JSON.stringify({ formaPagamento: forma, desconto: descontoDaConta.desconto > 0 ? descontoDaConta.desconto : null }),
+        }),
+      "Não consegui fechar a conta. Tente de novo.",
+    ).then((ok) => ok && abrirFechamento(null));
 
   const somar = (c: ContaDoDia, produtoId: number) =>
     acao(() => api(`/contas/${c.id}/itens`, { method: "POST", body: JSON.stringify({ produtoId, quantidade: 1 }) }), "Não consegui pôr o item na conta.");
@@ -148,21 +171,37 @@ export default function ContasPage() {
               <p className={`mt-3 ${SUAVE.selo} ${SUAVE.seloOk}`}>Paga · {c.formaPagamento}</p>
             ) : fechando === c.id ? (
               <div className="mt-3">
-                <p className="mb-2 text-sm font-semibold">Como ela pagou {brl(c.total)}?</p>
+                <div className="mb-3">
+                  <CampoDesconto
+                    id={`conta-desconto-${c.id}`}
+                    texto={descontoTexto}
+                    tipo={tipoDesconto}
+                    erro={descontoDaConta.erro}
+                    desconto={descontoDaConta.desconto}
+                    aoMudarTexto={setDescontoTexto}
+                    aoMudarTipo={setTipoDesconto}
+                    classeBotao={SUAVE.chip}
+                    classeBotaoAtivo={SUAVE.chipAtivo}
+                  />
+                </div>
+                <p className="mb-2 text-sm font-semibold">Como ela pagou {brl(totalComDesconto)}?</p>
+                <div className="mb-2">
+                  <PixNaHora valor={totalComDesconto} referencia={`CONTA${c.id}`} />
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {FORMAS_DE_PAGAR.map((f) => (
-                    <button key={f.valor} type="button" disabled={ocupado} className={SUAVE.chip} onClick={() => fechar(c, f.valor)}>
+                    <button key={f.valor} type="button" disabled={ocupado || !!descontoDaConta.erro} className={SUAVE.chip} onClick={() => fechar(c, f.valor)}>
                       {f.rotulo}
                     </button>
                   ))}
-                  <button type="button" className={`${SUAVE.botaoPequeno} ${SUAVE.textoFraco}`} onClick={() => setFechando(null)}>
+                  <button type="button" className={`${SUAVE.botaoPequeno} ${SUAVE.textoFraco}`} onClick={() => abrirFechamento(null)}>
                     Voltar
                   </button>
                 </div>
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <button data-ajuda="conta-fechar" type="button" className={SUAVE.botaoSucesso} onClick={() => setFechando(c.id)}>
+                <button data-ajuda="conta-fechar" type="button" className={SUAVE.botaoSucesso} onClick={() => abrirFechamento(c.id)}>
                   Fechar conta
                 </button>
                 {cardapio.length > 0 && (

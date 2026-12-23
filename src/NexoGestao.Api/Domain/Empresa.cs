@@ -18,6 +18,9 @@ public class Empresa
     public bool Bloqueada { get; set; }
     // Quando foi mandado o aviso de "falta 1 dia" (para não mandar duas vezes).
     public DateTime? AvisoFimTesteEm { get; set; }
+    // Loja de demonstração (para mostrar o sistema a quem ainda não é cliente): o ramo e o tipo de produto ficam fixos,
+    // e Configurações não mostra essas escolhas. Só a administradora muda, pela Administração.
+    public bool Demonstracao { get; set; }
 
     public ICollection<MembroEmpresa> Membros { get; set; } = new List<MembroEmpresa>();
     public ICollection<ModuloEmpresa> Modulos { get; set; } = new List<ModuloEmpresa>();

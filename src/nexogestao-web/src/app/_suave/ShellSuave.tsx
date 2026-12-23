@@ -10,11 +10,14 @@ import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
 import { destinoSeFechada, separarNomeEslogan, temCaixa } from "../../lib/modulos";
 import { encerrarSessao } from "../../lib/auth";
+import { CHAVE_VER_COMO_CLIENTE, destinoDaAdministradora, mostraCoisasDaDona, mostraFaixaDeSuporte, mostraMenuPlataforma, mostraSeletorDeEmpresa, naAreaDaPlataforma } from "../../lib/verComoCliente";
+import { CHAVE_EMPRESA_ATIVA } from "../../lib/empresaAtiva";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
 import { AjudaProvider, BotaoAjudaDaTela } from "./AjudaDaTela";
+import { BotaoTirarDuvida } from "./TirarDuvida";
 
 interface Item {
   chave: string | null; // módulo exigido (null = sempre aparece)
@@ -68,7 +71,7 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
 
 function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => void }) {
   const pathname = usePathname();
-  const { empresa, avisos, ehAdmin } = useEmpresa();
+  const { empresa, avisos, ehAdmin, verComoCliente } = useEmpresa();
   const { destaque } = useTour();
   const modulos = empresa?.modulos ?? [];
 
@@ -117,7 +120,8 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
           </div>
         );
       })}
-      {ehAdmin && (
+      {/* Some em "Ver como a cliente": a dona da loja não tem estas abas. */}
+      {mostraMenuPlataforma({ ehAdmin, verComoCliente }) && (
         <div>
           {!recolhido && <p className={SUAVE.grupoMenu}>Plataforma</p>}
           {recolhido && <div className="my-2 h-px bg-slate-200 dark:bg-slate-700" />}
@@ -174,7 +178,7 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
 function Estrutura({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, carregando, erro } = useEmpresa();
+  const { empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, lojaEscolhida, sairDoModoSuporte, carregando, erro } = useEmpresa();
   const [recolhido, setRecolhido] = useState(false);
   const [gavetaAberta, setGavetaAberta] = useState(false);
 
@@ -201,11 +205,25 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   }
 
   function sair() {
+    if (ehAdmin) {
+      // A administradora sai da loja junto com a conta: o próximo login abre na Administração.
+      try {
+        localStorage.removeItem(CHAVE_EMPRESA_ATIVA);
+        localStorage.removeItem(CHAVE_VER_COMO_CLIENTE);
+      } catch {
+        /* ignora */
+      }
+    }
     encerrarSessao();
     router.push("/login");
   }
 
-  const nome = empresa ? separarNomeEslogan(empresa.nome) : null;
+  const naPlataforma = naAreaDaPlataforma(pathname);
+  const nome = empresa ? (ehAdmin && naPlataforma ? { nome: "Administração", slogan: null } : separarNomeEslogan(empresa.nome)) : null;
+  // Na Administração ela não está dentro de loja nenhuma: vale o menu da plataforma.
+  const visao = { ehAdmin, verComoCliente: verComoCliente && !naPlataforma };
+  const comSeletor = !(ehAdmin && naPlataforma) && mostraSeletorDeEmpresa({ ...visao, quantidadeDeEmpresas: empresas.length });
+  const comoDona = mostraCoisasDaDona(visao); // dona, ou administradora vendo como a cliente
 
   // Trava de porta: tela de um módulo que a empresa não tem não abre, nem digitando o endereço. Em vez de mostrar uma
   // tela trancada, vai direto para o Início (também quando a administradora marca "Ver como a cliente").
@@ -213,6 +231,12 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (destino) router.replace(destino);
   }, [destino, router]);
+
+  // Administradora que logou sem ter entrado numa loja: abre na Administração, não na primeira loja da lista.
+  const destinoAdmin = !carregando && empresa ? destinoDaAdministradora({ ehAdmin, lojaEscolhida, caminho: pathname }) : null;
+  useEffect(() => {
+    if (destinoAdmin) router.replace(destinoAdmin);
+  }, [destinoAdmin, router]);
 
   return (
     <div className={`flex min-h-screen ${SUAVE.pagina}`}>
@@ -261,8 +285,8 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           >
             ☰
           </button>
-          <div className={`min-w-0 flex-1 ${empresas.length > 1 ? "order-last basis-full sm:order-none sm:basis-0" : ""}`}>
-            {empresas.length > 1 ? (
+          <div className={`min-w-0 flex-1 ${comSeletor ? "order-last basis-full sm:order-none sm:basis-0" : ""}`}>
+            {comSeletor ? (
               // Seletor de empresa/ambiente: aparece para a administradora (todas as empresas) e para quem tem mais de uma.
               <>
                 <label htmlFor="seletor-empresa" className="sr-only">
@@ -289,6 +313,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
               </>
             )}
           </div>
+          <BotaoTirarDuvida />
           <BotaoAjudaDaTela />
           <BotaoTutorial />
           <ThemeToggle suave />
@@ -297,29 +322,30 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           </button>
         </header>
 
-        {ehAdmin && empresa && (
-          <div role="status" className={`flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-sm sm:px-6 ${modoSuporte ? "border-violet-300 bg-violet-100 text-violet-950 dark:border-violet-300/40 dark:bg-violet-300/20 dark:text-violet-50" : "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
-            <span className="font-semibold">{modoSuporte ? `Modo suporte: você está em “${nome?.nome}”` : "Administradora"}</span>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={verComoCliente} onChange={alternarVerComoCliente} />
-              Ver como a cliente (só os módulos dela)
+        {empresa && mostraFaixaDeSuporte({ modoSuporte, caminho: pathname }) && (
+          <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-violet-300 bg-violet-100 px-4 py-2 text-sm text-violet-950 sm:px-6 dark:border-violet-300/40 dark:bg-violet-300/20 dark:text-violet-50">
+            <span className="basis-full font-semibold">Você está dentro da loja “{nome?.nome}” como suporte.</span>
+            <label className="flex min-h-11 cursor-pointer items-start gap-2">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 accent-violet-500" checked={verComoCliente} onChange={alternarVerComoCliente} />
+              <span>
+                <span className="block font-medium">Mostrar só o que a cliente vê</span>
+                <span className="block text-xs opacity-80">{verComoCliente ? "A tela está igual à dela. Desmarque só para testar telas de outros ramos." : "Você está vendo todas as telas do sistema, inclusive as que a cliente não tem."}</span>
+              </span>
             </label>
-            {modoSuporte && (
-              <Link href="/admin" className="ml-auto inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
-                ← Voltar para Administração
-              </Link>
-            )}
+            <button type="button" onClick={sairDoModoSuporte} className="ml-auto inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
+              ← Sair da loja e voltar para a Administração
+            </button>
           </div>
         )}
-        {empresa && !ehAdmin && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
+        {empresa && comoDona && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
         <div className="w-full flex-1">
           {carregando ? (
             <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main>
           ) : erro ? (
             <main className="mx-auto max-w-5xl px-4 py-6 text-rose-700 dark:text-rose-300">{erro}</main>
-          ) : empresa?.acesso?.bloqueia && !ehAdmin ? (
-            <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} aoSair={sair} />
+          ) : empresa?.acesso?.bloqueia && comoDona ? (
+            <TelaDeContratar acesso={empresa.acesso} nomeLoja={empresa.nome} modulos={empresa.modulos} aoSair={sair} />
           ) : destino ? (
             <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Abrindo o início…</main>
           ) : (

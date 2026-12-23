@@ -47,6 +47,8 @@ export const ROTAS_DOS_MODULOS: { prefixo: string; modulo: string }[] = [
   { prefixo: "/interesses", modulo: "Interesses" },
   { prefixo: "/vendas", modulo: "Vendas" },
   { prefixo: "/comandas", modulo: "Comandas" },
+  { prefixo: "/pedidos-online", modulo: "Comandas" },
+  { prefixo: "/entregas", modulo: "Comandas" },
   { prefixo: "/agenda", modulo: "Agenda" },
   { prefixo: "/contas", modulo: "Agenda" },
   { prefixo: "/avaliacoes", modulo: "Agenda" },
@@ -72,7 +74,9 @@ export function temCaixa(modulos: string[]): boolean {
   return modulos.includes("Vendas") || modulos.includes("Comandas") || modulos.includes("Agenda");
 }
 
-export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }, acessoTotal = false): boolean {
+type EmpresaDaPorta = { modulos: string[]; comandasHabilitadas: boolean; nicho: string; tipoNegocio?: string | null };
+
+export function podeAbrirRota(caminho: string, empresa: EmpresaDaPorta, acessoTotal = false): boolean {
   if (acessoTotal) return true;
   if (caminho === "/caixa" || caminho.startsWith("/caixa/")) return temCaixa(empresa.modulos);
   const modulo = moduloDaRota(caminho);
@@ -80,13 +84,15 @@ export function podeAbrirRota(caminho: string, empresa: { modulos: string[]; com
   if (!empresa.modulos.includes(modulo)) return false;
   if (modulo === "Comandas" && !empresa.comandasHabilitadas) return false;
   if (caminho.startsWith("/marketing/cardapio") && empresa.nicho !== "Alimentos") return false;
+  // Aniversariantes é do salão (o aniversário só é pedido no cadastro da cliente do salão).
+  if (caminho.startsWith("/marketing/aniversariantes") && empresa.tipoNegocio && !["Beleza", "Saude"].includes(empresa.tipoNegocio)) return false;
   return true;
 }
 
 // Tela que a empresa não tem: em vez de mostrar uma tela trancada, volta para o Início (sempre aberto para todos).
 // Acontece ao digitar um endereço de outro tipo de negócio, ao abrir um link antigo ou quando a administradora marca
 // "Ver como a cliente" estando numa tela que a cliente não tem.
-export function destinoSeFechada(caminho: string, empresa: { modulos: string[]; comandasHabilitadas: boolean; nicho: string }, acessoTotal = false): string | null {
+export function destinoSeFechada(caminho: string, empresa: EmpresaDaPorta, acessoTotal = false): string | null {
   return podeAbrirRota(caminho, empresa, acessoTotal) ? null : "/inicio";
 }
 

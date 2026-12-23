@@ -19,7 +19,9 @@ public record FecharComandaRequest(
     decimal? ValorRecebido = null,
     int? Parcelas = null,
     DateTime? DataVencimento = null,
-    FormaPagamentoRecebido? FormaPagamentoRecebimento = null);
+    FormaPagamentoRecebido? FormaPagamentoRecebimento = null,
+    // Desconto em reais no total da comanda (a tela converte % e "valor final" em reais).
+    decimal? Desconto = null);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/comandas")]
@@ -68,6 +70,17 @@ public class ComandasController : TenantControllerBase
                 c.Numero,
                 c.NomeCliente,
                 c.DataAbertura,
+                c.Origem,
+                c.Celular,
+                c.Modo,
+                c.Mesa,
+                c.Endereco,
+                c.Observacao,
+                c.PagarPorPix,
+                c.ClienteAvisouPix,
+                c.Etapa,
+                c.Entregador,
+                c.CodigoEntregador,
                 Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
@@ -79,6 +92,17 @@ public class ComandasController : TenantControllerBase
             c.Numero,
             c.NomeCliente,
             c.DataAbertura,
+            c.Origem,
+            c.Celular,
+            c.Modo,
+            c.Mesa,
+            c.Endereco,
+            c.Observacao,
+            c.PagarPorPix,
+            c.ClienteAvisouPix,
+            c.Etapa,
+            c.Entregador,
+            c.CodigoEntregador,
             Itens = c.Itens.Select(i => new
             {
                 i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,
@@ -266,6 +290,9 @@ public class ComandasController : TenantControllerBase
         if (request.ValorRecebido is < 0)
             return BadRequest(new { mensagem = "O valor recebido não pode ser negativo." });
 
+        if (request.Desconto is < 0)
+            return BadRequest(new { mensagem = "O desconto não pode ser negativo." });
+
         if (await RegrasDaVenda.ValidarClienteAsync(Context, request.ClienteId) is { } erroCliente)
             return BadRequest(new { mensagem = erroCliente });
 
@@ -298,7 +325,13 @@ public class ComandasController : TenantControllerBase
                 total += unitario * qtd;
             }
         }
+        // Desconto no total, depois do preço por quantidade.
+        var desconto = Math.Round(request.Desconto ?? 0, 2);
+        if (desconto > total)
+            return BadRequest(new { mensagem = "O desconto ficou maior que o valor da comanda." });
+        total -= desconto;
         venda.Total = total;
+        venda.Desconto = desconto;
 
         // Combo baixa o estoque dos itens de dentro; produto comum baixa ele mesmo.
         var combos = await Combos.CarregarAsync(Context, comanda.Itens.Select(i => i.ProdutoId));

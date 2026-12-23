@@ -44,11 +44,28 @@ public abstract class TenantControllerBase : ControllerBase
     // Administrador máster (Admin:Emails): acesso a qualquer empresa, a todos os módulos, como Dono — para testes e suporte.
     protected bool EhAdminMaster => AdminMaster.Eh(User, HttpContext?.RequestServices?.GetService<IConfiguration>());
 
+    // Cabeçalho que o site manda quando a administradora está em "Ver como a cliente" (o padrão ao entrar numa loja).
+    // Com ele, a administradora passa pela MESMA trava de módulos da dona: o que a loja não tem é recusado também para ela.
+    public const string CabecalhoVerComoCliente = "X-Ver-Como-Cliente";
+
+    protected bool AdminVendoComoCliente =>
+        HttpContext?.Request?.Headers.TryGetValue(CabecalhoVerComoCliente, out var v) == true && v.ToString() == "1";
+
     private async Task<int?> AutorizarAsync(int empresaIdSolicitada, Modulo? moduloRequerido, bool soDono)
     {
         if (EhAdminMaster)
         {
-            if (!await Context.Empresas.AnyAsync(e => e.Id == empresaIdSolicitada))
+            var empresa = await Context.Empresas.AsNoTracking()
+                .Where(e => e.Id == empresaIdSolicitada)
+                .Select(e => new
+                {
+                    TemConfiguracao = Context.ModulosEmpresa.Any(mo => mo.EmpresaId == e.Id),
+                    Ligados = Context.ModulosEmpresa.Where(mo => mo.EmpresaId == e.Id && mo.Habilitado).Select(mo => mo.Modulo).ToList(),
+                })
+                .FirstOrDefaultAsync();
+            if (empresa is null)
+                return null;
+            if (moduloRequerido is { } m && AdminVendoComoCliente && !ModuloLiberado(m, empresa.TemConfiguracao, empresa.Ligados.Contains(m)))
                 return null;
             Context.EmpresaAtualId = empresaIdSolicitada;
             return empresaIdSolicitada;
@@ -84,17 +101,19 @@ public abstract class TenantControllerBase : ControllerBase
         if (soDono && !linha.EhDono)
             return null;
 
-        if (exigeModulo)
-        {
-            // Módulos de ligação explícita (Afiliados) não valem por padrão em empresa sem configuração de módulos.
-            if (!linha.TemConfiguracao && ModulosPadrao.SoComLigacaoExplicita.Contains(modulo))
-                return null;
-
-            if (linha.TemConfiguracao && !linha.Habilitado)
-                return null;
-        }
+        if (exigeModulo && !ModuloLiberado(modulo, linha.TemConfiguracao, linha.Habilitado))
+            return null;
 
         Context.EmpresaAtualId = empresaIdSolicitada;
         return empresaIdSolicitada;
+    }
+
+    // A regra única do módulo, igual para a dona e para a administradora em "Ver como a cliente".
+    // Módulos de ligação explícita (Afiliados) não valem por padrão em empresa sem configuração de módulos.
+    private static bool ModuloLiberado(Modulo modulo, bool temConfiguracao, bool habilitado)
+    {
+        if (!temConfiguracao)
+            return !ModulosPadrao.SoComLigacaoExplicita.Contains(modulo);
+        return habilitado;
     }
 }

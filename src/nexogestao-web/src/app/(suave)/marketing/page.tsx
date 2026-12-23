@@ -1,53 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
 import { cardStyle } from "../../_components/ui";
-import { API_URL } from "../../../lib/api";
 import { temModulo } from "../../../lib/modulos";
-import { escolherEmpresa } from "../../../lib/empresaAtiva";
-import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { useEmpresa } from "../../_suave/EmpresaContext";
 
 export default function MarketingPage() {
-  const [empresaNome, setEmpresaNome] = useState("");
-  const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
-  const [temCardapio, setTemCardapio] = useState(false);
-  const [temServicos, setTemServicos] = useState(false);
-  const [ehSalao, setEhSalao] = useState(false);
-  const [temClientes, setTemClientes] = useState(false);
-  const [temChamarDeVolta, setTemChamarDeVolta] = useState(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null;
-    if (!token) {
-      router.push("/login");
-      return;
-    }
-    (async () => {
-      const res = await buscarMinhasEmpresas(token);
-      if (res.status === 401) {
-        router.push("/login");
-        return;
-      }
-      const empresas = await res.json();
-      if (empresas.length > 0) {
-        setEmpresaNome(escolherEmpresa(empresas).nome);
-        setComandasHabilitadas(escolherEmpresa(empresas).comandasHabilitadas ?? true);
-        // Cardápio é do ramo de comida: precisa do estoque ligado e do nicho Alimentação.
-        const ativa = escolherEmpresa(empresas);
-        setTemCardapio(temModulo(ativa.modulos ?? [], "Produtos") && ativa.nicho === "Alimentos");
-        setTemServicos(temModulo(escolherEmpresa(empresas).modulos ?? [], "Servicos"));
-        // Aniversariantes e "Chamar de volta" são do salão (perfil Beleza).
-        setEhSalao(ativa.tipoNegocio === "Beleza");
-        setTemClientes(temModulo(ativa.modulos ?? [], "Clientes"));
-        setTemChamarDeVolta(temModulo(ativa.modulos ?? [], "ChamarDeVolta"));
-      }
-    })();
-  }, [router]);
+  // Tudo sai da empresa em uso (EmpresaContext), que já respeita o "Ver como a cliente" da administradora.
+  // Antes esta tela lia os módulos direto da API, e no modo suporte mostrava cartões de outros ramos.
+  const { empresa } = useEmpresa();
+  const modulos = empresa?.modulos ?? [];
+  const empresaNome = empresa?.nome ?? "";
+  const comandasHabilitadas = empresa?.comandasHabilitadas ?? true;
+  // Cardápio é do ramo de comida: precisa do estoque ligado e do nicho Alimentação.
+  const temCardapio = temModulo(modulos, "Produtos") && empresa?.nicho === "Alimentos";
+  const temServicos = temModulo(modulos, "Servicos");
+  // Aniversariantes e "Chamar de volta" são do salão (perfil Beleza).
+  const ehSalao = empresa?.tipoNegocio === "Beleza" || empresa?.tipoNegocio === "Saude";
+  const temClientes = temModulo(modulos, "Clientes");
+  const temChamarDeVolta = temModulo(modulos, "ChamarDeVolta");
 
   return (
     <>

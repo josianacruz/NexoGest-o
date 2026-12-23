@@ -26,10 +26,8 @@ public class SegurancaEtapa1Tests
         "AuthController.Registrar", "AuthController.Login", "AuthController.Refresh", "AuthController.Logout",
         "AuthController.EsqueciSenha", "AuthController.NovaSenha", "AuthController.VerificarEntrada",
         "AgendamentoPublicoController.*", "VagaPublicaController.*", "AvaliacaoPublicoController.*",
-        "InteressePublicoController.*", "CardapioPublicoController.*", "StoriesPublicosController.*",
+        "InteressePublicoController.*", "CardapioPublicoController.*", "PedidoOnlinePublicoController.*", "EntregaPublicaController.*", "StoriesPublicosController.*",
         "VisitaDoCadastroController.*",
-        // Autenticados por chave própria (token do worker / chave do agendador), conferida dentro da rota.
-        "WorkerController.*", "RadarGatilhoController.*",
     };
 
     private static IEnumerable<(Type Classe, MethodInfo Acao)> Acoes() =>

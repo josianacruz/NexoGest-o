@@ -176,6 +176,7 @@ public class EmpresasController : ControllerBase
                     e.DataCriacao,
                     e.TesteAte,
                     e.Bloqueada,
+                    e.Demonstracao,
                     Papel = _context.MembrosEmpresa.Where(m => m.EmpresaId == e.Id && m.UsuarioId == usuarioId).Select(m => m.Papel.ToString()).FirstOrDefault() ?? "Admin",
                     ModulosHabilitados = e.Modulos.Where(mo => mo.Habilitado).Select(mo => mo.Modulo).ToList(),
                     TemConfiguracaoDeModulos = e.Modulos.Any(),
@@ -195,6 +196,7 @@ public class EmpresasController : ControllerBase
                     m.Empresa.DataCriacao,
                     m.Empresa.TesteAte,
                     m.Empresa.Bloqueada,
+                    m.Empresa.Demonstracao,
                     Papel = m.Papel.ToString(),
                     ModulosHabilitados = m.Empresa.Modulos.Where(mo => mo.Habilitado).Select(mo => mo.Modulo).ToList(),
                     TemConfiguracaoDeModulos = m.Empresa.Modulos.Any(),
@@ -219,6 +221,8 @@ public class EmpresasController : ControllerBase
                 e.WhatsApp,
                 e.Papel,
                 EhAdmin = admin,
+                // Loja de demonstração: Configurações esconde a troca de ramo e o tipo de produto.
+                e.Demonstracao,
                 // Teste grátis: a tela mostra quantos dias faltam e, se acabou, a tela de contratar (a administradora entra sempre).
                 Acesso = new
                 {
@@ -253,7 +257,8 @@ public class EmpresasController : ControllerBase
         if (empresa is null)
             return NotFound();
 
-        if (!string.IsNullOrWhiteSpace(request.Nicho))
+        // Na loja de demonstração o tipo de produto fica fixo (a tela nem mostra a escolha).
+        if (!string.IsNullOrWhiteSpace(request.Nicho) && !empresa.Demonstracao)
         {
             if (!Enum.TryParse<NichoLoja>(request.Nicho, true, out var nicho) || !Enum.IsDefined(nicho))
                 return BadRequest(new { mensagem = "Nicho inválido." });
@@ -301,6 +306,9 @@ public class EmpresasController : ControllerBase
         var empresa = await _context.Empresas.FirstOrDefaultAsync(e => e.Id == empresaId);
         if (empresa is null)
             return NotFound();
+        // Loja de demonstração: o ramo fica fixo para quem está mostrando o sistema (só a administradora troca).
+        if (empresa.Demonstracao && !EhAdminMaster)
+            return Conflict(new { mensagem = "Na loja de demonstração o ramo fica fixo." });
         // A dona pode trocar o ramo depois (quem vende produtos e marcou "salão" no cadastro corrige sozinha em
         // Configurações). Só muda as telas ligadas; nada é apagado.
 

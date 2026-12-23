@@ -24,8 +24,6 @@ public class PermissoesTests
     private static readonly Dictionary<string, string> SemLoginPermitido = new()
     {
         ["AuthController"] = "login e cadastro",
-        ["WorkerController"] = "worker local: autentica por token próprio (X-Worker-Token)",
-        ["RadarGatilhoController"] = "gatilho diário: autentica por chave (X-Cron-Key)",
     };
 
     private static IEnumerable<Type> Controllers() =>
@@ -76,7 +74,7 @@ public class PermissoesTests
                     gravam.Add($"{t.Name}.{m.Name}");
             }
         }
-        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "InteressePublicoController.Criar", "VagaPublicaController.Confirmar",
+        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "EntregaPublicaController.Entreguei", "InteressePublicoController.Criar", "PedidoOnlinePublicoController.AvisarQuePagou", "PedidoOnlinePublicoController.Pedir", "VagaPublicaController.Confirmar",
             "VisitaDoCadastroController.AbriuCadastro" }.OrderBy(x => x),
             gravam.OrderBy(x => x));
     }
@@ -144,6 +142,38 @@ public class PermissoesTests
         Assert.Equal(2, await admin.Autorizada(2, Modulo.Agenda));      // loja não tem Agenda: admin passa
         Assert.Equal(2, await admin.ComoDono(2, Modulo.Afiliados));     // até o de ligação explícita
         Assert.Null(await admin.Autorizada(99, null));
+    }
+
+    private static ControllerContext ContextoVendoComoCliente(ClaimsPrincipal u, string? admins)
+    {
+        var cc = Contexto(u, admins);
+        cc.HttpContext.Request.Headers[TenantControllerBase.CabecalhoVerComoCliente] = "1";
+        return cc;
+    }
+
+    [Fact]
+    public async Task Administradora_em_ver_como_a_cliente_passa_pela_mesma_trava_de_modulos_da_dona()
+    {
+        var db = await Cenario();
+        var admin = new Probe(db, ContextoVendoComoCliente(Usuario("josiana-id", "josiana@x.com"), "josiana@x.com"));
+
+        Assert.Null(await admin.Autorizada(2, Modulo.Agenda));        // loja não tem Agenda: recusado também para ela
+        Assert.Null(await admin.Autorizada(1, Modulo.Vendas));        // salão não tem Vendas
+        Assert.Null(await admin.ComoDono(2, Modulo.Afiliados));
+        Assert.Equal(2, await admin.Autorizada(2, Modulo.Produtos));  // o que a loja tem continua abrindo
+        Assert.Equal(1, await admin.Autorizada(1, Modulo.Agenda));
+        Assert.Equal(2, await admin.Autorizada(2, null));             // telas sem módulo (Configurações) abrem
+        Assert.Null(await admin.Autorizada(99, null));
+    }
+
+    [Fact]
+    public async Task Cabecalho_de_ver_como_cliente_nao_da_nada_a_quem_nao_e_administradora()
+    {
+        var db = await Cenario();
+        var dona = new Probe(db, ContextoVendoComoCliente(Usuario("debora", "debora@x.com"), "josiana@x.com"));
+        Assert.Equal(2, await dona.Autorizada(2, Modulo.Produtos));
+        Assert.Null(await dona.Autorizada(2, Modulo.Agenda));
+        Assert.Null(await dona.Autorizada(1, null));
     }
 
     [Fact]
@@ -299,6 +329,31 @@ public class PermissoesTests
         Assert.Equal(TipoNegocio.Comercio, (await db.Empresas.IgnoreQueryFilters().SingleAsync(e => e.Id == 3)).TipoNegocio);
         // e continua sem poder virar "Completo"
         Assert.IsType<BadRequestObjectResult>(await dono.EscolherTipo(3, new EscolherTipoRequest("Completo")));
+    }
+
+    [Fact]
+    public async Task Loja_de_demonstracao_mantem_ramo_e_tipo_de_produto_fixos()
+    {
+        var db = await Cenario();
+        db.Empresas.Add(new Empresa { Id = 3, Nome = "Studio Demonstração", TipoNegocio = TipoNegocio.Beleza, Nicho = NichoLoja.BelezaServicos, Demonstracao = true });
+        db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "demo", EmpresaId = 3, Papel = PapelUsuario.Dono });
+        await db.SaveChangesAsync();
+        var dona = Empresas(db, Usuario("demo", "demo@x.com"), null);
+
+        // a tela sabe que é demonstração (e esconde a troca de ramo e o tipo de produto)
+        var lista = Json(Assert.IsType<OkObjectResult>(await dona.Minhas()).Value);
+        Assert.Contains("\"Demonstracao\":true", lista);
+
+        // trocar o ramo é recusado, e o tipo de produto não muda
+        Assert.IsType<ConflictObjectResult>(await dona.EscolherTipo(3, new EscolherTipoRequest("Loja")));
+        Assert.IsType<OkObjectResult>(await dona.Atualizar(3, new AtualizarEmpresaRequest(true, Nicho: "Moda")));
+        var empresa = await db.Empresas.IgnoreQueryFilters().SingleAsync(e => e.Id == 3);
+        Assert.Equal(TipoNegocio.Beleza, empresa.TipoNegocio);
+        Assert.Equal(NichoLoja.BelezaServicos, empresa.Nicho);
+
+        // a administradora continua podendo trocar
+        var admin = Empresas(db, Usuario("josiana-id", "josiana@x.com"), "josiana@x.com");
+        Assert.IsType<OkObjectResult>(await admin.EscolherTipo(3, new EscolherTipoRequest("Loja")));
     }
 
     [Fact]

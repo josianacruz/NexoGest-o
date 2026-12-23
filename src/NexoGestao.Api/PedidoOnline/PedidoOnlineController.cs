@@ -1,0 +1,74 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using NexoGestao.Api.Data;
+using NexoGestao.Api.Domain;
+using NexoGestao.Api.Pix;
+using NexoGestao.Api.Shared;
+
+namespace NexoGestao.Api.PedidoOnline;
+
+public record ConfigPedidoOnlineRequest(
+    bool Ativo,
+    bool AceitaNoLocal,
+    bool AceitaRetirar,
+    bool AceitaEntrega,
+    string? Aviso);
+
+// A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
+[ApiController]
+[Route("api/empresas/{empresaId:int}/pedido-online")]
+[Authorize]
+public class PedidoOnlineController : TenantControllerBase
+{
+    public PedidoOnlineController(AppDbContext context) : base(context) { }
+
+    [HttpGet]
+    public async Task<IActionResult> Obter(int empresaId)
+    {
+        var autorizada = await ObterEmpresaDonoAsync(empresaId, Modulo.Comandas);
+        if (autorizada is null)
+            return Forbid();
+        var config = await Context.ConfiguracoesPedidoOnline.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value)
+                     ?? new ConfiguracaoPedidoOnline { EmpresaId = autorizada.Value };
+        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
+    }
+
+    [HttpPut]
+    public async Task<IActionResult> Salvar(int empresaId, ConfigPedidoOnlineRequest request)
+    {
+        var autorizada = await ObterEmpresaDonoAsync(empresaId, Modulo.Comandas);
+        if (autorizada is null)
+            return Forbid();
+        var empresa = await Context.Empresas.FirstAsync(e => e.Id == autorizada.Value);
+        if (empresa.TipoNegocio == TipoNegocio.Beleza)
+            return BadRequest(new { mensagem = "No salão o pedido pelo celular fica na página de agendar." });
+        if (request.Ativo && !(request.AceitaNoLocal || request.AceitaRetirar || request.AceitaEntrega))
+            return BadRequest(new { mensagem = "Escolha pelo menos um jeito de o cliente receber o pedido." });
+
+        var config = await Context.ConfiguracoesPedidoOnline.FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value);
+        if (config is null)
+        {
+            config = new ConfiguracaoPedidoOnline { EmpresaId = autorizada.Value };
+            Context.ConfiguracoesPedidoOnline.Add(config);
+        }
+        config.Ativo = request.Ativo;
+        config.AceitaNoLocal = request.AceitaNoLocal;
+        config.AceitaRetirar = request.AceitaRetirar;
+        config.AceitaEntrega = request.AceitaEntrega;
+        var aviso = (request.Aviso ?? "").Trim();
+        config.Aviso = aviso.Length == 0 ? null : aviso.Length > 200 ? aviso[..200] : aviso;
+        await Context.SaveChangesAsync();
+        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
+    }
+
+    private static object Resposta(ConfiguracaoPedidoOnline c, bool temPix) => new
+    {
+        c.Ativo,
+        c.AceitaNoLocal,
+        c.AceitaRetirar,
+        c.AceitaEntrega,
+        c.Aviso,
+        TemPix = temPix,
+    };
+}

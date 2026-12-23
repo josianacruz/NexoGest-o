@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,9 +24,13 @@ public class RegrasDaVendaTests
         HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "dona") }, "teste")) },
     };
 
-    private static async Task<(AppDbContext Db, int ClienteDaOutra, int ClienteExcluido, int Produto)> Cenario()
+    // semAvisoDeTransacao: o banco de teste não tem transação; ligado só para testar o fechar comanda até o fim.
+    private static async Task<(AppDbContext Db, int ClienteDaOutra, int ClienteExcluido, int Produto)> Cenario(bool semAvisoDeTransacao = false)
     {
-        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var opcoes = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString());
+        if (semAvisoDeTransacao)
+            opcoes.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning));
+        var db = new AppDbContext(opcoes.Options);
         db.Empresas.AddRange(new Empresa { Id = 1, Nome = "Loja A", ExigirCaixaAberto = false }, new Empresa { Id = 2, Nome = "Loja B" });
         db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "dona", EmpresaId = 1, Papel = PapelUsuario.Dono });
         foreach (var m in new[] { Modulo.Vendas, Modulo.Clientes, Modulo.Produtos, Modulo.Comandas })
@@ -73,6 +77,23 @@ public class RegrasDaVendaTests
         Assert.Contains("não encontrado", Mensagem(await comandas.Fechar(1, comanda.Id, new FecharComandaRequest("Dinheiro", daOutra, 5))));
         Assert.Contains("negativo", Mensagem(await comandas.Fechar(1, comanda.Id, new FecharComandaRequest("Dinheiro", null, -1))));
         Assert.Contains("forma de pagamento", Mensagem(await comandas.Fechar(1, comanda.Id, new FecharComandaRequest("Cheque"))));
+    }
+
+    [Fact]
+    public async Task Fechar_comanda_recusa_desconto_negativo_ou_maior_que_a_comanda()
+    {
+        var (db, _, _, produto) = await Cenario(semAvisoDeTransacao: true);
+        var comanda = new Comanda { EmpresaId = 1, NomeCliente = "Mesa 2" };
+        comanda.Itens.Add(new ItemComanda { ProdutoId = produto, Quantidade = 2 }); // 2 x R$ 20
+        db.Comandas.Add(comanda);
+        await db.SaveChangesAsync();
+        var comandas = new ComandasController(db) { ControllerContext = Dona() };
+
+        Assert.Contains("negativo", Mensagem(await comandas.Fechar(1, comanda.Id, new FecharComandaRequest("PIX", Desconto: -1))));
+        Assert.Contains("maior que o valor", Mensagem(await comandas.Fechar(1, comanda.Id, new FecharComandaRequest("PIX", Desconto: 41))));
+
+        Assert.Empty(await db.Vendas.IgnoreQueryFilters().ToListAsync());
+        // O fechamento com desconto até o fim (R$ 40 cobrando R$ 35) precisa do Postgres: tools/qa/comandas-e-cancelar.mjs.
     }
 
     [Theory]

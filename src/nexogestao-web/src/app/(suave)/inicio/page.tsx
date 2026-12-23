@@ -8,6 +8,7 @@ import AgendaDia from "../../_suave/AgendaDia";
 import ClientesComSaudade from "../../_suave/ClientesComSaudade";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
 import ClientesSuave from "../../_suave/ClientesSuave";
+import { blocosDoInicio } from "../../../lib/inicioDoRamo";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Stories from "../../_suave/Stories";
 import { SUAVE, brl } from "../../_suave/tokens";
@@ -52,6 +53,7 @@ export default function InicioPage() {
   const dataBruta = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const dataHoje = dataBruta.charAt(0).toUpperCase() + dataBruta.slice(1);
   const tem = (m: string) => empresa.modulos.includes(m);
+  const blocos = blocosDoInicio(empresa.modulos, { podeAdministrar: empresa.podeAdministrar, comandasHabilitadas: empresa.comandasHabilitadas });
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 space-y-8">
@@ -64,7 +66,7 @@ export default function InicioPage() {
       {tem("Agenda") && <Stories resumoHoje={resumo} criarAberto={criarStory} aoAbrirCriar={() => setCriarStory(true)} aoFecharCriar={() => setCriarStory(false)} />}
 
       <section aria-label="Atalhos" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {tem("Agenda") && (
+        {blocos.agendarAgora && (
           <button data-ajuda="inicio-agendar" type="button" onClick={() => abrirAgendamento()} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 bg-violet-50 p-4 text-left dark:bg-violet-300/10`}>
             <span className="text-2xl" aria-hidden="true">
               📅
@@ -73,7 +75,7 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>2 toques</span>
           </button>
         )}
-        {empresa.podeAdministrar && tem("Agenda") && (
+        {blocos.enviarNovidade && (
           <button data-ajuda="inicio-novidade" type="button" onClick={() => setCriarStory(true)} className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4 text-left`}>
             <span className="text-2xl" aria-hidden="true">
               ✨
@@ -82,7 +84,16 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>Os clientes veem</span>
           </button>
         )}
-        {tem("Interesses") && (
+        {blocos.comandas && (
+          <Link href="/comandas" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
+            <span className="text-2xl" aria-hidden="true">
+              🧾
+            </span>
+            <span className="font-semibold">Comandas</span>
+            <span className={`text-xs ${SUAVE.textoFraco}`}>Mesas e pedidos abertos</span>
+          </Link>
+        )}
+        {blocos.interesses && (
           <Link href="/interesses" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4 ${interessesNovos > 0 ? "ring-2 ring-violet-300 dark:ring-violet-300/40" : ""}`}>
             <span className="text-2xl" aria-hidden="true">
               💎
@@ -93,7 +104,7 @@ export default function InicioPage() {
             </span>
           </Link>
         )}
-        {tem("Vendas") && (
+        {blocos.novaVenda && (
           <Link data-ajuda="inicio-venda" href="/vendas?nova=1" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
             <span className="text-2xl" aria-hidden="true">
               🛍️
@@ -103,7 +114,7 @@ export default function InicioPage() {
           </Link>
         )}
         {/* O Story do produto termina num pedido de interesse: só faz sentido com o módulo Interesses (loja). */}
-        {tem("Produtos") && tem("Interesses") && (
+        {blocos.divulgarProduto && (
           <Link href="/produtos" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
             <span className="text-2xl" aria-hidden="true">
               📸
@@ -112,7 +123,7 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>Criar o Story do produto</span>
           </Link>
         )}
-        {tem("Cobrancas") && (
+        {blocos.cobrancas && (
           <Link href="/cobrancas" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4`}>
             <span className="text-2xl" aria-hidden="true">
               💰
@@ -129,7 +140,8 @@ export default function InicioPage() {
 
       <AgendaDia atualizar={atualizar} aoAgendar={(dia, hora) => abrirAgendamento(null, { dia, hora })} aoCarregarHoje={(total, proximo) => setResumo(total === 0 ? "Hoje a agenda está livre. Que tal chamar clientes para marcar?" : `Hoje você tem ${total} ${total === 1 ? "atendimento" : "atendimentos"}${proximo ? `. O próximo é às ${proximo}.` : "."}`)} />
 
-      <ClientesSuave atualizar={atualizar} aoAgendar={(c) => abrirAgendamento(c)} />
+      {/* Lista de clientes no Início serve para marcar horário rápido: só em quem tem agenda. Os clientes da loja ficam em Clientes, no menu. */}
+      {blocos.listaDeClientes && <ClientesSuave atualizar={atualizar} aoAgendar={(c) => abrirAgendamento(c)} />}
 
       <AgendamentoRapido aberto={modal} aoFechar={() => setModal(false)} aoCriar={() => setAtualizar((n) => n + 1)} clienteInicial={cliente} horarioInicial={horario} />
     </main>

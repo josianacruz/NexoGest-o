@@ -11,7 +11,10 @@ import { API_URL } from "../../../lib/api";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
+import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
 import RamoDoNegocio from "../../_suave/RamoDoNegocio";
+import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
+import { avisoWhatsAppSalvo, exemplosDoNome, nichosDoRamo, ondeApareceONome, paraQueServeOWhatsApp, ramoDaLoja } from "../../../lib/textosDoRamo";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas, esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
 
@@ -34,6 +37,7 @@ function tirarBarra(texto: string) {
 
 export default function ConfiguracoesPage() {
   const router = useRouter();
+  const modulosDaLoja = useEmpresaOpcional()?.empresa?.modulos ?? [];
   const [carregando, setCarregando] = useState(true);
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -43,6 +47,8 @@ export default function ConfiguracoesPage() {
   const [slogan, setSlogan] = useState("");
   const [nicho, setNicho] = useState<Nicho>("Outros");
   const [tipoNegocio, setTipoNegocio] = useState<string | number | null>(null);
+  // Loja de demonstração: o ramo e o tipo de produto ficam fixos, então a tela não mostra essas escolhas.
+  const [demonstracao, setDemonstracao] = useState(false);
   const [whatsapp, setWhatsapp] = useState("");
   const [whatsappSalvo, setWhatsappSalvo] = useState("");
   const [salvandoZap, setSalvandoZap] = useState(false);
@@ -80,6 +86,7 @@ export default function ConfiguracoesPage() {
         setPapel(e.ehAdmin ? "Dono" : (e.papel ?? "")); // administradora máster edita como Dono
         setNicho((e.nicho as Nicho) ?? "Outros");
         setTipoNegocio(e.tipoNegocio ?? null);
+        setDemonstracao(e.demonstracao === true);
         const zapSalvo: string = e.whatsApp ?? e.whatsapp ?? "";
         setWhatsapp(formatarZap(zapSalvo));
         setWhatsappSalvo(zapSalvo);
@@ -157,7 +164,7 @@ export default function ConfiguracoesPage() {
       const zapNovo: string = dados.whatsApp ?? dados.whatsapp ?? "";
       setWhatsappSalvo(zapNovo);
       setWhatsapp(formatarZap(zapNovo));
-      setAvisoZap({ tipo: "ok", texto: zapNovo ? "Salvo. O botão de WhatsApp já aparece na página de agendamento das clientes." : "WhatsApp removido da página de agendamento." });
+      setAvisoZap({ tipo: "ok", texto: avisoWhatsAppSalvo(modulosDaLoja, !!zapNovo) });
     } finally {
       setSalvandoZap(false);
     }
@@ -210,8 +217,7 @@ export default function ConfiguracoesPage() {
         <section className={`${cardStyle} p-5`}>
           <h2 data-ajuda="cfg-nome" className="font-semibold mb-1">Nome da loja</h2>
           <p className="text-sm text-black/60 dark:text-white/60 mb-4">
-            Aparece no menu, na página onde seus clientes agendam, nas páginas de interesse e de vaga, e nas artes de divulgação que você criar a
-            partir de agora. Artes e links que você já baixou ou enviou não mudam.
+            {ondeApareceONome(modulosDaLoja)}
           </p>
 
           <form onSubmit={salvar} className="space-y-4 max-w-md">
@@ -226,7 +232,7 @@ export default function ConfiguracoesPage() {
                 maxLength={MAX_NOME}
                 disabled={!ehDono}
                 onChange={(e) => setNome(e.target.value)}
-                placeholder="Ex.: Studio da Débora"
+                placeholder={exemplosDoNome(ramoDaLoja(tipoNegocio, modulosDaLoja)).nome}
                 autoComplete="off"
               />
             </div>
@@ -241,7 +247,7 @@ export default function ConfiguracoesPage() {
                 maxLength={MAX_SLOGAN}
                 disabled={!ehDono}
                 onChange={(e) => setSlogan(e.target.value)}
-                placeholder="Ex.: Cabelo e unhas com carinho"
+                placeholder={exemplosDoNome(ramoDaLoja(tipoNegocio, modulosDaLoja)).frase}
                 autoComplete="off"
               />
             </div>
@@ -275,7 +281,7 @@ export default function ConfiguracoesPage() {
         <section className={`${cardStyle} p-5`}>
           <h2 data-ajuda="cfg-whatsapp" className="font-semibold mb-1">WhatsApp da loja</h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-            É o número que recebe a confirmação quando a cliente agenda pela sua página. Se ficar em branco, o botão de WhatsApp não aparece para ela.
+            {paraQueServeOWhatsApp(modulosDaLoja)}
           </p>
           <form onSubmit={salvarWhatsapp} className="grid max-w-md gap-3">
             <div>
@@ -296,43 +302,47 @@ export default function ConfiguracoesPage() {
           </form>
         </section>
 
-        {empresaId && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
+        <PixDaLojaForm />
 
-        <section className={`${cardStyle} p-5`}>
-          <h2 className="font-semibold mb-1">Tipo de produto que você vende</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-            Escolha o que mais combina com a sua loja. O cadastro de produtos mostra só os campos que fazem sentido para ela, para você cadastrar mais rápido.
-          </p>
-          <div role="radiogroup" aria-label="Tipo da loja" className="grid gap-2 sm:grid-cols-2">
-            {NICHOS.map((n) => (
-              <button
-                key={n.valor}
-                type="button"
-                role="radio"
-                aria-checked={nicho === n.valor}
-                disabled={!ehDono || salvandoNicho}
-                onClick={() => escolherNicho(n.valor)}
-                className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                  nicho === n.valor ? "border-violet-300 bg-violet-100 ring-2 ring-violet-300 dark:border-violet-300/40 dark:bg-violet-300/20" : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"
-                }`}
-              >
-                <span className="text-2xl" aria-hidden="true">
-                  {n.icone}
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold">{n.nome}</span>
-                  <span className="block text-xs text-slate-600 dark:text-slate-300">{n.descricao}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {avisoNicho && (
-            <p role="status" className="mt-3 text-sm text-slate-700 dark:text-slate-200">
-              {avisoNicho}
+        {empresaId && !demonstracao && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
+
+        {!demonstracao && (
+          <section className={`${cardStyle} p-5`}>
+            <h2 className="font-semibold mb-1">Tipo de produto que você vende</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
+              Escolha o que mais combina com a sua loja. O cadastro de produtos mostra só os campos que fazem sentido para ela, para você cadastrar mais rápido.
             </p>
-          )}
-          {!ehDono && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Só o Dono da loja pode mudar o tipo da loja.</p>}
-        </section>
+            <div role="radiogroup" aria-label="Tipo da loja" className="grid gap-2 sm:grid-cols-2">
+              {NICHOS.filter((n) => n.valor === nicho || nichosDoRamo(ramoDaLoja(tipoNegocio, modulosDaLoja)).includes(n.valor)).map((n) => (
+                <button
+                  key={n.valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={nicho === n.valor}
+                  disabled={!ehDono || salvandoNicho}
+                  onClick={() => escolherNicho(n.valor)}
+                  className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    nicho === n.valor ? "border-violet-300 bg-violet-100 ring-2 ring-violet-300 dark:border-violet-300/40 dark:bg-violet-300/20" : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  <span className="text-2xl" aria-hidden="true">
+                    {n.icone}
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold">{n.nome}</span>
+                    <span className="block text-xs text-slate-600 dark:text-slate-300">{n.descricao}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {avisoNicho && (
+              <p role="status" className="mt-3 text-sm text-slate-700 dark:text-slate-200">
+                {avisoNicho}
+              </p>
+            )}
+            {!ehDono && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Só o Dono da loja pode mudar o tipo da loja.</p>}
+          </section>
+        )}
 
         <section className={`${cardStyle} p-5`}>
           <h2 className="font-semibold mb-1">Segurança da conta</h2>

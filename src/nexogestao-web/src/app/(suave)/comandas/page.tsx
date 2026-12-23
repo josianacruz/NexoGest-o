@@ -13,12 +13,20 @@ import { avisarPagamento } from "../../../lib/pagamentoOk";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
+import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
+import { nomeDaEtapa, type Etapa } from "../../../lib/entregas";
+import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
+import Link from "next/link";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
+import PixNaHora from "../../_suave/pix/PixNaHora";
+import CampoDesconto from "../../_components/CampoDesconto";
+import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
 
 interface Produto {
   id: number;
@@ -53,6 +61,27 @@ interface Comanda {
   nomeCliente?: string | null;
   dataAbertura: string;
   itens: ItemComanda[];
+  // Pedido feito pelo cliente no site (Origem "Site"). Na comanda do balcão vêm vazios.
+  origem?: "Balcao" | "Site";
+  celular?: string | null;
+  modo?: Modo | null;
+  mesa?: string | null;
+  endereco?: string | null;
+  observacao?: string | null;
+  pagarPorPix?: boolean;
+  clienteAvisouPix?: boolean;
+  etapa?: Etapa | null;
+  entregador?: string | null;
+  codigoEntregador?: string | null;
+}
+
+// Uma linha curta sobre o pedido do site: como recebe, mesa e pagamento.
+function resumoDoSite(c: Comanda): string {
+  const partes: string[] = [];
+  if (c.modo) partes.push(NOMES_DOS_MODOS[c.modo] + (c.mesa ? ` · mesa ${c.mesa}` : ""));
+  if (c.etapa && c.etapa !== "Recebido") partes.push(nomeDaEtapa(c.etapa, c.modo));
+  if (c.pagarPorPix) partes.push(c.clienteAvisouPix ? "Pix: cliente diz que pagou" : "Pix pendente");
+  return partes.join(" · ");
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -89,6 +118,9 @@ export default function ComandasPage() {
   const [dataVencimento, setDataVencimento] = useState("");
   const [clienteSelecionado, setClienteSelecionado] = useState("");
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
+  // Desconto ao fechar: em R$, em % ou o valor final que vai cobrar.
+  const [descontoTexto, setDescontoTexto] = useState("");
+  const [tipoDesconto, setTipoDesconto] = useState<TipoDesconto>("R$");
 
   const router = useRouter();
 
@@ -146,6 +178,17 @@ export default function ComandasPage() {
     carregarTudo();
   }, []);
 
+  // Pedidos do site chegam sozinhos: a lista de comandas atualiza a cada 30 s com a tela à vista.
+  useEffect(() => {
+    if (!empresaId) return;
+    return iniciarAtualizacao(async () => {
+      const token = getToken();
+      if (!token) return;
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
+      if (res?.ok) setComandas(await res.json());
+    }, 30_000);
+  }, [empresaId]);
+
   async function abrirComanda() {
     if (salvando) return;
     setErro(null);
@@ -179,6 +222,8 @@ export default function ComandasPage() {
       setParcelas("1");
       setDataVencimento("");
       setClienteSelecionado("");
+      setDescontoTexto("");
+      setTipoDesconto("R$");
     } finally {
       setSalvando(false);
     }
@@ -193,6 +238,8 @@ export default function ComandasPage() {
     setValorRecebido("");
     setParcelas("1");
     setClienteSelecionado("");
+    setDescontoTexto("");
+    setTipoDesconto("R$");
   }
 
   function fecharDrawer() {
@@ -326,9 +373,12 @@ export default function ComandasPage() {
   }
 
   const comandaAberta = comandas.find((c) => c.id === comandaAbertaId) ?? null;
-  const totalAberta = comandaAberta
+  const subtotalAberta = comandaAberta
     ? comandaAberta.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0)
     : 0;
+  const descontoDaComanda = calcularDescontoNoTotal(subtotalAberta, descontoTexto, tipoDesconto);
+  // Total que a pessoa paga: já com o desconto (é o que vai para o Pix, o troco e o fiado).
+  const totalAberta = Math.round((subtotalAberta - descontoDaComanda.desconto) * 100) / 100;
   const valorPago = Number(valorRecebido || "0");
   const faltante =
     formaPagamento === "Dinheiro" || formaPagamento === "Fiado" ? totalAberta - valorPago : 0;
@@ -378,6 +428,7 @@ export default function ComandasPage() {
             parcelas: formaPagamento === "Crédito" ? Number(parcelas || "1") : null,
             dataVencimento: formaPagamento === "Fiado" ? dataVencimento : null,
             formaPagamentoRecebimento: formaPagamento === "Fiado" && valorPago > 0 ? formaPagamentoRecebimento : null,
+            desconto: descontoDaComanda.desconto > 0 ? descontoDaComanda.desconto : null,
           }),
         }
       );
@@ -471,7 +522,19 @@ export default function ComandasPage() {
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader titulo="Comandas" />
+        <PageHeader
+          titulo="Comandas"
+          acao={
+            <div className="flex flex-wrap gap-2">
+              <Link href="/entregas" className={botaoSecundario}>
+                🛵 Entregas
+              </Link>
+              <Link href="/pedidos-online" className={botaoSecundario}>
+                🌐 Pedidos pelo site
+              </Link>
+            </div>
+          }
+        />
         <AvisoCaixaFechado mostrar={!caixaLiberado} oQue="fechar comandas" />
 
         <div className={`${cardStyle} p-4 mb-4 flex flex-wrap gap-3 items-end`}>
@@ -550,6 +613,9 @@ export default function ComandasPage() {
                     #{c.numero}
                   </span>
                   <span className="text-sm truncate">{c.nomeCliente ?? "Sem nome"}</span>
+                  {c.origem === "Site" && (
+                    <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🌐 Pelo site{resumoDoSite(c) ? ` · ${resumoDoSite(c)}` : ""}</span>
+                  )}
                   <span className="text-xs text-black/60 dark:text-white/60">
                     {qtdItens} {qtdItens === 1 ? "item" : "itens"}
                   </span>
@@ -570,6 +636,23 @@ export default function ComandasPage() {
           onFechar={fecharDrawer}
         >
           <div className="flex flex-col gap-4">
+            {comandaAberta.origem === "Site" && (
+              <div className="rounded-lg border border-emerald-600/30 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-sm space-y-1">
+                <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>
+                {resumoDoSite(comandaAberta) && <p>{resumoDoSite(comandaAberta)}</p>}
+                {comandaAberta.endereco && <p>Entregar em: {comandaAberta.endereco}</p>}
+                {comandaAberta.celular && <p>WhatsApp: {comandaAberta.celular}</p>}
+                {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
+                {comandaAberta.pagarPorPix && (
+                  <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
+                )}
+                {empresaId && (
+                  <div className="pt-2">
+                    <EtapasDoPedido empresaId={empresaId} pedido={comandaAberta} aoMudar={carregarTudo} />
+                  </div>
+                )}
+              </div>
+            )}
             {comandaAberta.itens.length > 0 && (
               <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden">
                 <table className="w-full text-sm">
@@ -651,6 +734,18 @@ export default function ComandasPage() {
               </button>
             </div>
 
+            {comandaAberta.itens.length > 0 && (
+              <CampoDesconto
+                id="comanda-desconto"
+                texto={descontoTexto}
+                tipo={tipoDesconto}
+                erro={descontoDaComanda.erro}
+                desconto={descontoDaComanda.desconto}
+                aoMudarTexto={setDescontoTexto}
+                aoMudarTipo={setTipoDesconto}
+              />
+            )}
+
             <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3">
               <span className="text-sm font-medium text-black/70 dark:text-white/70">Total</span>
               <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
@@ -674,6 +769,8 @@ export default function ComandasPage() {
                     <option value="Fiado">Fiado</option>
                   </select>
                 </div>
+
+                {formaPagamento === "PIX" && <PixNaHora valor={totalAberta} referencia={`COMANDA${comandaAberta.numero}`} />}
 
                 {formaPagamento === "Crédito" && (
                   <div className="flex flex-col gap-1">
@@ -811,7 +908,8 @@ export default function ComandasPage() {
                     comandaAberta.itens.length === 0 ||
                     salvando ||
                     (precisaDeCliente && !clienteSelecionado) ||
-                    (formaPagamento === "Fiado" && !dataVencimento)
+                    (formaPagamento === "Fiado" && !dataVencimento) ||
+                    !!descontoDaComanda.erro
                   }
                   className={`${botaoPrimario} flex-1`}
                 >
