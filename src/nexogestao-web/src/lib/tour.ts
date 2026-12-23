@@ -79,14 +79,22 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       texto: "Cadastre o que você faz, com preço e quanto tempo leva. A agenda usa esse tempo para achar os horários livres.",
       dica: tipo === "Beleza" ? "Marque 📷 Foto antes no serviço em que a cliente precisa mandar foto do cabelo antes de saber o preço." : "Desmarque o agendamento pelo link nos serviços que só você marca.",
     },
+    tabela: {
+      id: "tabela",
+      href: "/tabela-de-servicos",
+      modulo: "Servicos",
+      icone: "📋",
+      titulo: "Tabela de serviços",
+      texto: `É a sua tabela de preços pronta para mandar para ${clientes}, pelo WhatsApp, como imagem, PDF ou link.`,
+      dica: "No Início, em Mandar para a cliente, você copia o link e a tabela com um toque.",
+    },
     cardapio: {
       id: "cardapio",
       href: "/cardapio",
       modulo: "Servicos",
-      icone: "📋",
+      icone: "🥤",
       titulo: "Cardápio",
-      texto: `É a sua tabela de preços pronta para mandar para ${clientes}, como imagem, PDF ou link.`,
-      dica: tipo === "Beleza" ? "Na parte Comidas e bebidas você monta o que oferece no salão, como café, água e lanchinhos." : undefined,
+      texto: "Monte as comidas e bebidas que você oferece no salão, como café, água e lanchinhos.",
     },
     avaliacoes: {
       id: "avaliacoes",
@@ -215,7 +223,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
 
 // Ordem das telas por tipo de negócio: primeiro o que a pessoa faz para começar a usar.
 const ORDEM: Record<Tipo, string[]> = {
-  Beleza: ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "caixa", "historicoCaixa", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
+  Beleza: ["inicio", "servicos", "agenda", "avaliacoes", "tabela", "cardapio", "caixa", "historicoCaixa", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
   Alimentacao: ["inicio", "produtos", "caixa", "historicoCaixa", "comandas", "vendas", "cobrancas", "clientes", "marketing", "relatorios", "configuracoes", "fim"],
   Comercio: ["inicio", "produtos", "caixa", "historicoCaixa", "vendas", "interesses", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
   Servicos: ["inicio", "servicos", "agenda", "clientes", "caixa", "historicoCaixa", "vendas", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"],
@@ -227,6 +235,8 @@ function telaLigada(passo: PassoDoTour, empresa: EmpresaDoTour, podeAbrir: (href
   const ehSalao = empresa.tipoNegocio === "Beleza" || empresa.tipoNegocio === "Saude";
   if (passo.href === "/produtos" && ehSalao) return false;
   if (passo.href === "/contas" && !ehSalao) return false;
+  // Cardápio de comidas e bebidas é só do salão de beleza (as outras lojas usam a Tabela de serviços).
+  if (passo.href === "/cardapio" && empresa.tipoNegocio !== "Beleza") return false;
   if (!podeAbrir(passo.href)) return false;
   if (passo.modulo === null) return true;
   // Caixa não é um módulo próprio: aparece para quem recebe no balcão (mesma regra de temCaixa em lib/modulos.ts).
@@ -260,6 +270,7 @@ const ROTULO_NO_MENU: Record<string, string> = {
   "/agenda": "Agenda",
   "/avaliacoes": "Avaliações",
   "/clientes": "Clientes",
+  "/tabela-de-servicos": "Tabela de serviços",
   "/cardapio": "Cardápio",
   "/vendas": "Vendas",
   "/comandas": "Comandas",

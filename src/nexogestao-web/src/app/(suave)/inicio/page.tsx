@@ -7,6 +7,7 @@ import AgendamentoRapido, { type ClienteResumo } from "../../_suave/AgendamentoR
 import AgendaDia from "../../_suave/AgendaDia";
 import ClientesComSaudade from "../../_suave/ClientesComSaudade";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
+import MandarParaCliente from "../../_suave/MandarParaCliente";
 import ClientesSuave from "../../_suave/ClientesSuave";
 import { blocosDoInicio } from "../../../lib/inicioDoRamo";
 import { useEmpresa } from "../../_suave/EmpresaContext";
@@ -133,6 +134,9 @@ export default function InicioPage() {
           </Link>
         )}
       </section>
+
+      {/* Link de agendar e tabela de serviços prontos para copiar ou mandar pelo WhatsApp: só para quem tem agenda e serviços. */}
+      {tem("Agenda") && tem("Servicos") && <MandarParaCliente />}
 
       <LembretesDeAmanha />
 

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// O Cardápio de serviços mora na aba Cardápio do menu (junto com o de comidas).
+// A tabela de serviços agora tem tela própria no menu: Tabela de serviços.
 export default function TabelaServicosPage() {
-  redirect("/cardapio");
+  redirect("/tabela-de-servicos");
 }
