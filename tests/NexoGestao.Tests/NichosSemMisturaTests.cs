@@ -33,7 +33,7 @@ public class NichosSemMisturaTests
     private static ControllerContext ContextoDe(string usuario, string? email = null, string? admins = null)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, usuario) };
-        if (email is not null) claims.Add(new Claim(ClaimTypes.Email, email));
+        if (email is not null) { claims.Add(new Claim(ClaimTypes.Email, email)); claims.Add(new Claim(NexoGestao.Api.Shared.AdminMaster.ClaimAutenticador, "1")); }
         var cfg = new ConfigurationBuilder().AddInMemoryCollection(admins is null ? new Dictionary<string, string?>() : new() { ["Admin:Emails"] = admins }).Build();
         return new ControllerContext
         {

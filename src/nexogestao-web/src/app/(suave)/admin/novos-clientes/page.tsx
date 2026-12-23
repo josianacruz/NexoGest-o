@@ -8,6 +8,7 @@ import { haQuantoTempo } from "../../../../lib/monitor";
 import {
   NOME_DO_ACESSO,
   filtrarAcessos,
+  ondeFoiOAcesso,
   filtrarContas,
   linkBoasVindas,
   situacaoDaConta,
@@ -49,7 +50,7 @@ export default function NovosClientesPage() {
         apiFetch(`${API_URL}/api/admin/acessos?dias=30`, cabecalho, { timeoutMs: 90_000, tentativas: 1 }),
       ]);
       if (rc.status === 403 || ra.status === 403) {
-        setErro("Esta área é só da administradora do sistema.");
+        setErro("Esta área é só da administradora, com o código do app autenticador ligado. Se for você, ligue em Configurações > Segurança da conta (endereço /seguranca) e entre de novo.");
         return;
       }
       if (!rc.ok || !ra.ok) {
@@ -83,7 +84,8 @@ export default function NovosClientesPage() {
 
   const agora = dados ? new Date(dados.agora) : new Date();
   const contas = dados ? filtrarContas(dados.contas, filtro, agora) : [];
-  const registros = acessos ? filtrarAcessos(acessos.registros, tipoAcesso) : [];
+  // A segurança da conta da administradora também importa: as entradas dela aparecem, marcadas com "(você)".
+  const registros = acessos ? filtrarAcessos(acessos.registros, tipoAcesso, true) : [];
   const taxa = acessos ? taxaDeCadastro(acessos.abriramCadastro.periodo, acessos.contasCriadas.periodo) : null;
 
   return (
@@ -185,7 +187,11 @@ export default function NovosClientesPage() {
                 <Filtro ativo={tipoAcesso === "Login"} onClick={() => setTipoAcesso("Login")}>Entradas</Filtro>
                 <Filtro ativo={tipoAcesso === "ContaCriada"} onClick={() => setTipoAcesso("ContaCriada")}>Contas criadas</Filtro>
                 <Filtro ativo={tipoAcesso === "LojaCadastrada"} onClick={() => setTipoAcesso("LojaCadastrada")}>Lojas cadastradas</Filtro>
+                <Filtro ativo={tipoAcesso === "AcessoSuspeito"} onClick={() => setTipoAcesso("AcessoSuspeito")}>
+                  Suspeitos{acessos.acessosSuspeitos?.periodo ? ` (${acessos.acessosSuspeitos.periodo})` : ""}
+                </Filtro>
               </div>
+              <p className={`text-xs ${SUAVE.textoSuave}`}>Cidade e estado são aproximados: em internet de celular, às vezes aparece a cidade da operadora.</p>
               {registros.length === 0 && <p className={`${SUAVE.cartao} p-4 text-sm ${SUAVE.textoSuave}`}>Nenhum registro nos últimos 30 dias. Os registros começam a contar a partir desta versão.</p>}
               <ul className={`${SUAVE.cartao} divide-y divide-slate-100 dark:divide-slate-700`}>
                 {registros.map((r) => (
@@ -196,6 +202,8 @@ export default function NovosClientesPage() {
                       {r.nome ? `${r.nome} · ` : ""}
                       {r.email ?? "—"}
                       {r.empresaNome ? <span className={SUAVE.textoSuave}> · {r.empresaNome}</span> : null}
+                      {r.ehAdministradora ? <span className={SUAVE.textoSuave}> (você)</span> : null}
+                      {ondeFoiOAcesso(r) ? <span className={`block text-xs ${r.tipo === "AcessoSuspeito" ? "text-rose-600 dark:text-rose-300" : SUAVE.textoSuave}`}>{ondeFoiOAcesso(r)}</span> : null}
                     </span>
                     <span className={`text-xs ${SUAVE.textoSuave}`}>{dataHora(r.data)}</span>
                   </li>

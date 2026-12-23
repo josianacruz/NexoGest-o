@@ -8,6 +8,10 @@ public enum TipoAcesso
     ContaCriada,
     LojaCadastrada,
     Login,
+    // Entrada que pediu código por ser num aparelho novo (o código foi conferido).
+    AparelhoNovo,
+    // Muitas senhas erradas seguidas vindas do mesmo IP (possível ataque). Guarda o IP, sem e-mail.
+    AcessoSuspeito,
 }
 
 public class RegistroAcesso
@@ -20,4 +24,10 @@ public class RegistroAcesso
     public string? Nome { get; set; }
     public int? EmpresaId { get; set; }
     public string? EmpresaNome { get; set; }
+    // De onde veio a entrada (auditoria de segurança, etapa 2). Só a administradora vê. Guardado 180 dias.
+    public string? Ip { get; set; }
+    public string? Aparelho { get; set; }
+    public string? Cidade { get; set; }
+    public string? Estado { get; set; }
+    public string? Pais { get; set; }
 }

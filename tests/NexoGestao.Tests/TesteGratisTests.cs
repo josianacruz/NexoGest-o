@@ -33,7 +33,7 @@ public class TesteGratisTests
     private static IConfiguration Config() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Admin:Emails"] = "josiana@x.com" }).Build();
 
     private static ClaimsPrincipal Pessoa(string id, string email) =>
-        new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Email, email) }, "teste"));
+        new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Email, email), new Claim(NexoGestao.Api.Shared.AdminMaster.ClaimAutenticador, "1") }, "teste"));
 
     private static HttpContext Http(ClaimsPrincipal u, IEnvioDeEmail? email = null)
     {

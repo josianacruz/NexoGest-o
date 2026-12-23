@@ -31,6 +31,15 @@ export default function PrivacidadePage() {
           <p>Enquanto você for cliente do estabelecimento ou até você pedir para apagar.</p>
         </section>
         <section>
+          <h2 className={`${E.titulo} text-lg font-semibold`}>Se você tem conta no NexoGestão</h2>
+          <p>
+            Para proteger a conta de quem é dona ou trabalha numa loja, guardamos por <strong>6 meses</strong> o dia, a hora, o endereço de internet (IP), o
+            tipo de aparelho e a cidade aproximada de cada entrada, como pede o Marco Civil da Internet. A cidade é calculada a partir do IP por um serviço
+            externo (ipgeolocation.io). Quando a entrada é num aparelho novo, mandamos um código para o e-mail da conta. Esses dados servem só para
+            segurança.
+          </p>
+        </section>
+        <section>
           <h2 className={`${E.titulo} text-lg font-semibold`}>Os seus direitos</h2>
           <p>Você pode pedir ao estabelecimento, a qualquer momento, para <strong>ver</strong>, <strong>corrigir</strong> ou <strong>apagar</strong> os seus dados, e para parar de receber mensagens. É só responder no WhatsApp do salão.</p>
         </section>

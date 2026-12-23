@@ -76,7 +76,7 @@ export default function MonitorPage() {
     try {
       const res = await apiFetch(`${API_URL}/api/admin/monitor`, { headers: { Authorization: `Bearer ${localStorage.getItem("nexo_token") ?? ""}` }, cache: "no-store" }, { timeoutMs: 90_000, tentativas: 1 });
       if (res.status === 403) {
-        setErro("Esta área é só da administradora do sistema.");
+        setErro("Esta área é só da administradora, com o código do app autenticador ligado. Se for você, ligue em Configurações > Segurança da conta (endereço /seguranca) e entre de novo.");
         return;
       }
       if (!res.ok) {
