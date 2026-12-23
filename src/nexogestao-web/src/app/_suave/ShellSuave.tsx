@@ -37,7 +37,8 @@ const GRUPOS: { titulo: string; itens: Item[] }[] = [
       { chave: "Agenda", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas" },
       { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
       { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
-      { chave: "Servicos", rotulo: "Cardápio", href: "/cardapio", icone: "📋" },
+      { chave: "Servicos", rotulo: "Tabela de serviços", href: "/tabela-de-servicos", icone: "📋" },
+      { chave: "Servicos", rotulo: "Cardápio", href: "/cardapio", icone: "🥤" },
     ],
   },
   {
@@ -82,7 +83,7 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
         // No salão, comidas e bebidas ficam na aba Cardápio: o item "Produtos" (estoque de loja) não aparece.
         // "Contas" (fechar a conta do atendimento) é só do salão.
         const ehSalao = empresa?.tipoNegocio === "Beleza";
-        const itens = g.itens.filter((i) => (i.chave === null || ((i.chave === "Caixa" ? temCaixa(modulos) : modulos.includes(i.chave)) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas"));
+        const itens = g.itens.filter((i) => (i.chave === null || ((i.chave === "Caixa" ? temCaixa(modulos) : modulos.includes(i.chave)) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas") && !(!ehSalao && i.href === "/cardapio"));
         if (itens.length === 0) return null;
         return (
           <div key={g.titulo}>

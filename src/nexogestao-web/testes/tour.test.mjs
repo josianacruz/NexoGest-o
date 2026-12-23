@@ -12,7 +12,7 @@ const SERVICOS = { modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobran
 const ids = (e) => passosDoTour(e).map((p) => p.id);
 
 test("salão: agenda, serviços, fotos e contas; sem produtos nem comandas", () => {
-  assert.deepEqual(ids(SALAO), ["inicio", "servicos", "agenda", "avaliacoes", "cardapio", "caixa", "historicoCaixa", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
+  assert.deepEqual(ids(SALAO), ["inicio", "servicos", "agenda", "avaliacoes", "tabela", "cardapio", "caixa", "historicoCaixa", "contas", "clientes", "cobrancas", "marketing", "relatorios", "configuracoes", "fim"]);
 });
 
 test("lanchonete: produtos, comandas e vendas; sem agenda nem contas do salão", () => {
@@ -95,7 +95,7 @@ test("o último passo resume as telas vistas", () => {
 test("treinamento: uma tela por item do menu, sem Início nem o passo final", () => {
   const telas = telasDoTreino(passosDoTour(SALAO)).map((p) => p.id);
   assert.ok(!telas.includes("inicio") && !telas.includes("fim"));
-  assert.equal(telas.length, 11);
+  assert.equal(telas.length, 12); // Tabela de serviços e Cardápio (comidas) são duas telas no menu do salão
   assert.ok(telas.includes("caixa") && !telas.includes("historicoCaixa"), "o histórico não tem ▶ no menu");
 });
 
