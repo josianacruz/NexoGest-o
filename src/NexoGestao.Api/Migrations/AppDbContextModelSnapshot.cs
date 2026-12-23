@@ -848,6 +848,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<DateTime>("DataCriacao")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("Demonstracao")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("ExigirCaixaAberto")
                         .HasColumnType("boolean");
 
