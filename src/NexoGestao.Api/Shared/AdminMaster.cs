@@ -18,10 +18,18 @@ public static class AdminMaster
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    // Marca no login de quem passou pelo código do app autenticador (AuthController.GerarToken).
+    public const string ClaimAutenticador = "nexo_autenticador";
+
+    public static bool EstaNaLista(string? email, IConfiguration? configuracao) =>
+        !string.IsNullOrWhiteSpace(email) && Lista(configuracao).Contains(email);
+
+    // Administradora = e-mail na lista E login feito com o app autenticador (auditoria A1). Sem o app, a mesma conta
+    // entra como pessoa comum (vê só as lojas de que é membro) até ligar o app na tela /seguranca.
     public static bool Eh(ClaimsPrincipal? usuario, IConfiguration? configuracao)
     {
         var email = usuario?.FindFirstValue(ClaimTypes.Email) ?? usuario?.FindFirstValue(JwtRegisteredClaimNames.Email);
-        return !string.IsNullOrWhiteSpace(email) && Lista(configuracao).Contains(email);
+        return EstaNaLista(email, configuracao) && usuario?.FindFirstValue(ClaimAutenticador) == "1";
     }
 }
 

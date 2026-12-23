@@ -21,7 +21,7 @@ public class UsoDoServidorTests
 
     private static AdminController Painel(AppDbContext db, string email, string admins)
     {
-        var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "u1"), new Claim(ClaimTypes.Email, email) }, "teste"));
+        var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "u1"), new Claim(ClaimTypes.Email, email), new Claim(NexoGestao.Api.Shared.AdminMaster.ClaimAutenticador, "1") }, "teste"));
         return new AdminController(db, Config(("Admin:Emails", admins))) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = user } } };
     }
 

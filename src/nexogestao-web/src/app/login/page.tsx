@@ -9,6 +9,8 @@ import { salvarSessao } from "../../lib/auth";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
+import SegundaEtapaDoLogin from "../_comum/SegundaEtapaDoLogin";
+import { guardarSeloDoAparelho, pedeCodigo, seloDoAparelho, type RespostaDoLogin } from "../../lib/aparelho";
 
 const CHAVE_EMAIL = "nexo_email_lembrado"; // só o e-mail fica neste aparelho; a senha nunca é guardada pelo sistema
 
@@ -19,7 +21,34 @@ export default function LoginPage() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
+  // Senha certa, mas falta o código (aparelho novo, outra cidade ou app autenticador).
+  const [segunda, setSegunda] = useState<Extract<RespostaDoLogin, { etapa: string }> | null>(null);
   const router = useRouter();
+
+  async function concluirEntrada(data: Extract<RespostaDoLogin, { token: string }>) {
+    salvarSessao(data.token, data.refreshToken);
+    guardarSeloDoAparelho(data.aparelho);
+    try {
+      if (lembrar) localStorage.setItem(CHAVE_EMAIL, email.trim());
+      else localStorage.removeItem(CHAVE_EMAIL);
+    } catch {
+      /* ignora */
+    }
+
+    // Pede ao navegador/gerenciador de senhas do aparelho para oferecer "Salvar senha?". O sistema não guarda a senha:
+    // quem guarda (e protege) é o próprio celular. Em navegadores sem essa função, o aviso normal do navegador aparece
+    // porque o formulário está identificado como login (autocomplete username/current-password).
+    try {
+      const W = window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name?: string }) => Credential };
+      if (W.PasswordCredential && navigator.credentials?.store) {
+        await navigator.credentials.store(new W.PasswordCredential({ id: email.trim(), password: senha, name: email.trim() }));
+      }
+    } catch {
+      /* a pessoa recusou ou o navegador não suporta: segue o login */
+    }
+    // Administradora sem o app autenticador: vai direto para a tela de ligar o app.
+    router.push(data.precisaLigarAutenticador ? "/seguranca?admin=1" : "/inicio");
+  }
 
   // Já preenche o e-mail de quem entrou antes neste aparelho.
   useEffect(() => {
@@ -42,7 +71,7 @@ export default function LoginPage() {
       const res = await apiFetch(`${API_URL}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), senha }),
+        body: JSON.stringify({ email: email.trim(), senha, aparelho: seloDoAparelho() }),
       });
       if (!res.ok) {
         // Mostra a explicação do servidor (conta travada, servidor reconectando ao banco...). Sem ela, o padrão de cada caso.
@@ -53,27 +82,12 @@ export default function LoginPage() {
         if (res.status >= 500) throw new Error("O servidor teve um problema agora. Tente de novo em alguns segundos.");
         throw new Error("E-mail ou senha inválidos.");
       }
-      const data = await res.json();
-      salvarSessao(data.token, data.refreshToken);
-      try {
-        if (lembrar) localStorage.setItem(CHAVE_EMAIL, email.trim());
-        else localStorage.removeItem(CHAVE_EMAIL);
-      } catch {
-        /* ignora */
+      const data = (await res.json()) as RespostaDoLogin;
+      if (pedeCodigo(data)) {
+        setSegunda(data);
+        return;
       }
-
-      // Pede ao navegador/gerenciador de senhas do aparelho para oferecer "Salvar senha?". O sistema não guarda a senha:
-      // quem guarda (e protege) é o próprio celular. Em navegadores sem essa função, o aviso normal do navegador aparece
-      // porque o formulário está identificado como login (autocomplete username/current-password).
-      try {
-        const W = window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name?: string }) => Credential };
-        if (W.PasswordCredential && navigator.credentials?.store) {
-          await navigator.credentials.store(new W.PasswordCredential({ id: email.trim(), password: senha, name: email.trim() }));
-        }
-      } catch {
-        /* a pessoa recusou ou o navegador não suporta: segue o login */
-      }
-      router.push("/inicio");
+      await concluirEntrada(data);
     } catch (err) {
       setErro(textoDoErro(err, err instanceof Error ? err.message : "Não foi possível entrar. Tente de novo."));
     } finally {
@@ -90,8 +104,18 @@ export default function LoginPage() {
           <h1 className="text-2xl font-bold tracking-tight">NexoGestão</h1>
           <p className={`mb-6 mt-1 text-sm ${SUAVE.textoSuave}`}>Entre para continuar</p>
 
+          {segunda && (
+            <SegundaEtapaDoLogin
+              etapa={segunda.etapa}
+              desafio={segunda.desafio}
+              email={"email" in segunda ? segunda.email : undefined}
+              motivo={"motivo" in segunda ? segunda.motivo : undefined}
+              aoEntrar={concluirEntrada}
+              aoVoltar={() => setSegunda(null)}
+            />
+          )}
           {/* name/id/autoComplete + method=post: é o que faz o navegador reconhecer o login e oferecer para guardar a senha */}
-          <form onSubmit={handleSubmit} method="post" action="#" className="grid gap-4" autoComplete="on">
+          <form onSubmit={handleSubmit} method="post" action="#" className={segunda ? "hidden" : "grid gap-4"} autoComplete="on">
             <div>
               <label htmlFor="email" className={SUAVE.rotulo}>
                 E-mail

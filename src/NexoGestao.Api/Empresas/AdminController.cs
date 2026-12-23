@@ -232,7 +232,7 @@ public class AdminController : ControllerBase
             .Where(r => r.Data >= desde && r.Tipo != TipoAcesso.AbriuCadastro)
             .OrderByDescending(r => r.Data)
             .Take(500)
-            .Select(r => new { r.Id, Tipo = r.Tipo.ToString(), r.Data, r.Email, r.Nome, r.EmpresaId, r.EmpresaNome })
+            .Select(r => new { r.Id, Tipo = r.Tipo.ToString(), r.Data, r.Email, r.Nome, r.EmpresaId, r.EmpresaNome, r.Ip, r.Aparelho, r.Cidade, r.Estado, r.Pais })
             .ToListAsync();
 
         return Ok(new
@@ -242,10 +242,12 @@ public class AdminController : ControllerBase
             AbriramCadastro = new { Hoje = Hoje(TipoAcesso.AbriuCadastro), Periodo = Total(TipoAcesso.AbriuCadastro) },
             ContasCriadas = new { Hoje = Hoje(TipoAcesso.ContaCriada), Periodo = Total(TipoAcesso.ContaCriada) },
             LojasCadastradas = new { Hoje = Hoje(TipoAcesso.LojaCadastrada), Periodo = Total(TipoAcesso.LojaCadastrada) },
-            Entradas = new { Hoje = Hoje(TipoAcesso.Login), Periodo = Total(TipoAcesso.Login) },
+            Entradas = new { Hoje = Hoje(TipoAcesso.Login) + Hoje(TipoAcesso.AparelhoNovo), Periodo = Total(TipoAcesso.Login) + Total(TipoAcesso.AparelhoNovo) },
+            AparelhosNovos = new { Hoje = Hoje(TipoAcesso.AparelhoNovo), Periodo = Total(TipoAcesso.AparelhoNovo) },
+            AcessosSuspeitos = new { Hoje = Hoje(TipoAcesso.AcessoSuspeito), Periodo = Total(TipoAcesso.AcessoSuspeito) },
             Registros = linhas.Select(r => new
             {
-                r.Id, r.Tipo, r.Data, r.Email, r.Nome, r.EmpresaId, r.EmpresaNome,
+                r.Id, r.Tipo, r.Data, r.Email, r.Nome, r.EmpresaId, r.EmpresaNome, r.Ip, r.Aparelho, r.Cidade, r.Estado, r.Pais,
                 EhAdministradora = r.Email is not null && admins.Contains(r.Email),
             }),
         });

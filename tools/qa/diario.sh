@@ -9,6 +9,7 @@ mkdir -p "$SAIDA"
 DIA=$(TZ=America/Sao_Paulo date +%F)
 HORA=$(TZ=America/Sao_Paulo date +%H:%M)
 TMP=$(mktemp -d)
+export QA_ADMIN_CHAVE="$TMP/admin-chave.json"   # chave do app autenticador da administradora de teste
 LINHAS="$TMP/linhas.txt"   # cada verificação: situacao|gravidade|nome|detalhe
 : > "$LINHAS"
 registrar() { printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >> "$LINHAS"; }

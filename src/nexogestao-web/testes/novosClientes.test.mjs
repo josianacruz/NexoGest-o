@@ -58,3 +58,19 @@ test("online agora: aparece primeiro e tem filtro", () => {
   assert.equal(situacaoDaConta(conta({ onlineAgora: true, lojas: [] }), agora).texto, "● Online agora");
   assert.equal(situacaoDaConta(conta(), agora).texto, "Usando");
 });
+
+import { cidadeDoAcesso, ondeFoiOAcesso } from "../src/lib/novosClientes.ts";
+
+test("cidade do acesso vira Cidade/UF no Brasil e Cidade, País fora", () => {
+  assert.equal(cidadeDoAcesso({ cidade: "Ribeirão Preto", estado: "São Paulo", pais: "Brazil" }), "Ribeirão Preto/SP");
+  assert.equal(cidadeDoAcesso({ cidade: "Lisboa", estado: "Lisboa", pais: "Portugal" }), "Lisboa, Portugal");
+  assert.equal(cidadeDoAcesso({ cidade: null, estado: null, pais: null }), "");
+});
+
+test("linha de onde junta cidade, aparelho e IP; suspeito aparece mesmo escondendo a administradora", () => {
+  const r = { id: 1, tipo: "AparelhoNovo", data: "2026-12-22T04:00:00Z", email: "a@b.com", nome: null, empresaId: null, empresaNome: null, ehAdministradora: false, ip: "200.1.2.3", aparelho: "iPhone · Safari", cidade: "Campinas", estado: "São Paulo", pais: "Brazil" };
+  assert.equal(ondeFoiOAcesso(r), "Campinas/SP · iPhone · Safari · IP 200.1.2.3");
+  const suspeito = { ...r, id: 2, tipo: "AcessoSuspeito", ehAdministradora: true };
+  assert.equal(filtrarAcessos([r, suspeito], "Login").length, 1);   // aparelho novo conta como entrada
+  assert.equal(filtrarAcessos([r, suspeito], "AcessoSuspeito").length, 1);
+});

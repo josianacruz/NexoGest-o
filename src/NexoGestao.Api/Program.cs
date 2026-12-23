@@ -92,6 +92,10 @@ builder.Services.AddSingleton<NexoGestao.Api.Shared.MonitorDoServidor>();
 builder.Services.AddSingleton<NexoGestao.Api.Shared.PresencaOnline>();
 // E-mail do "Esqueci minha senha": pelo Brevo (Brevo__ApiKey + Email__Remetente) ou, em servidor que libera, por SMTP.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.IEnvioDeEmail, NexoGestao.Api.Shared.SmtpEnvioDeEmail>(c => c.Timeout = TimeSpan.FromSeconds(15));
+// Cidade e estado aproximados de cada entrada, pelo IP (ipgeolocation.io): só consulta se existir Geo__IpGeolocationChave.
+builder.Services.AddHttpClient<NexoGestao.Api.Shared.GeoLocalizacao>(c => c.Timeout = TimeSpan.FromSeconds(4));
+// Pedido gigante é recusado antes de chegar nas rotas (a maior foto aceita tem bem menos que isso).
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 5 * 1024 * 1024);
 // Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoNeon>(c => c.Timeout = TimeSpan.FromSeconds(8));
 // Dados enviados pelo Render no mês: só consulta se existirem Render__ApiKey e Render__ServicoId.
@@ -148,6 +152,15 @@ builder.Services.AddHsts(o =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    // Limite geral por IP em TODA a API (auditoria, etapa 2): 300 pedidos por minuto. Uma pessoa usando o sistema fica
+    // bem abaixo disso; um robô disparando milhares de pedidos é barrado logo na entrada, sem chegar no banco.
+    // Não substitui uma proteção contra ataque grande (ver a proposta do Cloudflare): isso segura abuso de poucos IPs.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(contexto =>
+        contexto.Request.Path.StartsWithSegments("/health")
+            ? RateLimitPartition.GetNoLimiter("saude")
+            : RateLimitPartition.GetFixedWindowLimiter("ip:" + (contexto.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = LimiteGeralPorMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.OnRejected = async (context, cancellationToken) =>
     {
         context.HttpContext.Response.ContentType = "application/json";
@@ -310,3 +323,8 @@ app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.Run();
+
+public partial class Program
+{
+    public const int LimiteGeralPorMinuto = 300;
+}

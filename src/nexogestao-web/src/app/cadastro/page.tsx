@@ -17,6 +17,7 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
 import { filtrarNomeDeItem, filtrarNomeDePessoa, mascaraTelefone } from "../../lib/campos";
 import { DICA_DA_SENHA, SENHA_MINIMO } from "../../lib/senha";
+import { guardarSeloDoAparelho, seloDoAparelho } from "../../lib/aparelho";
 
 const DIAS_TESTE_GRATIS = 14;
 
@@ -133,6 +134,9 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
         const traduzido = primeiro?.code ? ERROS_SENHA[primeiro.code] : undefined;
         throw new Error(traduzido ?? primeiro?.description ?? "Não foi possível criar sua conta. Tente outro e-mail.");
       }
+      // O aparelho em que a conta nasceu já fica confiável: entra sem pedir código por e-mail.
+      const criado = await resRegistro.json().catch(() => null);
+      guardarSeloDoAparelho(criado?.aparelho);
       setContaCriadaPara(emailLimpo);
       }
 
@@ -140,10 +144,15 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
         const resLogin = await apiFetch(`${API_URL}/api/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: emailLimpo, senha }),
+          body: JSON.stringify({ email: emailLimpo, senha, aparelho: seloDoAparelho() }),
         });
         if (!resLogin.ok) throw new Error("Sua conta foi criada, mas não foi possível entrar agora. Toque em Criar minha conta de novo, ou entre pela tela de login.");
         const sessao = await resLogin.json();
+        if (sessao?.etapa) {
+          // Raro: o login pediu código (ex.: aparelho sem armazenamento). Termina pela tela de login, que pede o código.
+          router.push("/login");
+          return;
+        }
         salvarSessao(sessao.token, sessao.refreshToken);
         token = sessao.token;
       }
