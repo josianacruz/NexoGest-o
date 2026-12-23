@@ -5,7 +5,8 @@
 #    é publicado depois de criptografado (AES-256) com uma senha que fica em segredo. Sem a senha ele não abre.
 #    Use uma senha longa e aleatória (24+ caracteres) e guarde-a em lugar seguro: sem ela, o backup não restaura.
 #  - Só roda se a variável do repositório BACKUP_ATIVO for "true" (Settings > Secrets and variables > Actions > Variables).
-#  - Precisa de dois segredos do repositório: NEXO_PROD_CONNECTION (connection string URL do Neon, produção) e
+#  - Precisa de dois segredos do repositório: NEXO_PROD_CONNECTION (connection string URL do Neon, produção, com o
+#    usuário nexo_backup, que só lê: veja tools/dev/acesso-minimo.sql) e
 #    BACKUP_SENHA (a senha de criptografia). Nada disso fica neste arquivo.
 #  - Para restaurar: baixe o artefato, rode `gpg --decrypt backup.dump.gpg > backup.dump` e depois `pg_restore`.
 #  - 03:00 em Brasília = 06:00 UTC. O GitHub pode atrasar execuções agendadas por alguns minutos.
