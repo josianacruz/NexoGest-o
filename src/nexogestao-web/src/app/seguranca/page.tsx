@@ -109,6 +109,17 @@ export default function SegurancaPage() {
     await carregar();
   }
 
+  // A chave vai sem espaços: os apps aceitam assim e o colar não quebra no meio.
+  async function copiarChave() {
+    if (!chave) return;
+    try {
+      await navigator.clipboard.writeText(chave.chave.replace(/\s+/g, ""));
+      setAviso("Chave copiada. No app autenticador, toque em Inserir chave de configuração e cole.");
+    } catch {
+      setAviso("Não consegui copiar. Segure o dedo sobre a chave para copiar, ou digite ela no app.");
+    }
+  }
+
   async function copiar() {
     if (!codigosNovos) return;
     try {
@@ -190,15 +201,19 @@ export default function SegurancaPage() {
                 <ol className={`list-decimal space-y-2 pl-5 text-sm ${SUAVE.textoSuave}`}>
                   <li>Instale um app autenticador no celular: Google Authenticator ou Microsoft Authenticator (grátis, na loja de apps).</li>
                   <li>
-                    Neste celular, toque em <b>Abrir no app autenticador</b>. Se estiver no computador, abra o app no celular, toque em <b>+</b>, depois em
-                    <b> Inserir chave de configuração</b>, e digite a chave abaixo com o nome NexoGestão.
+                    Toque em <b>Copiar a chave</b>. No app, toque em <b>+</b> (ou <b>Adicionar um código</b>), depois em
+                    <b> Inserir chave de configuração</b>, cole a chave, dê o nome NexoGestão e deixe <b>Baseada no horário</b>.
                   </li>
-                  <li>Digite aqui os 6 números que o app mostrar.</li>
+                  <li>Volte aqui e digite os 6 números que o app mostrar.</li>
                 </ol>
+                <p className={SUAVE.rotulo}>Sua chave</p>
+                <p className="select-all break-all rounded-xl bg-slate-100 px-3 py-2 text-center font-mono text-base tracking-wider dark:bg-slate-700">{chave.chave}</p>
+                <button type="button" onClick={copiarChave} className={SUAVE.botaoPrimario}>
+                  Copiar a chave
+                </button>
                 <a href={chave.link} className={SUAVE.botaoSecundario}>
-                  Abrir no app autenticador
+                  Ou abrir direto no app autenticador
                 </a>
-                <p className="select-all rounded-xl bg-slate-100 px-3 py-2 text-center font-mono text-base tracking-wider dark:bg-slate-700">{chave.chave}</p>
                 <label htmlFor="codigo-app" className={SUAVE.rotulo}>
                   Código de 6 números do app
                 </label>
