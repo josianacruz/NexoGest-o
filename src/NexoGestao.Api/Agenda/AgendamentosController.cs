@@ -263,6 +263,7 @@ public class AgendamentosController : TenantControllerBase
             return BadRequest(new { mensagem = "Horário inválido. Use o formato 09:00." });
 
         var novoInicio = CombinarDataHora(request.Data, request.Hora);
+        var dataAntiga = agendamento.DataHora;
         await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
         if (transacao is not null)
             await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveAgenda(empresaAutorizada.Value, novoInicio));
@@ -275,6 +276,9 @@ public class AgendamentosController : TenantControllerBase
 
         agendamento.DataHora = novoInicio;
         agendamento.HoraChegada = null;
+        // Mudou de dia: o lembrete do dia anterior precisa sair de novo (o link continua o mesmo).
+        if (novoInicio.Date != dataAntiga.Date)
+            agendamento.LembreteEnviadoEm = null;
         await Context.SaveChangesAsync();
         if (transacao is not null) await transacao.CommitAsync();
 

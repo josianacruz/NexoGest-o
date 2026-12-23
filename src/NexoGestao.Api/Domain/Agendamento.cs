@@ -11,6 +11,9 @@ public enum StatusAgendamento
 
 public enum OrigemAgendamento { Manual, Autoagendamento, HorarioVago, Avaliacao }
 
+// O que a cliente fez pelo link do lembrete (a última resposta vale).
+public enum RespostaLembrete { Confirmou, Remarcou, Cancelou }
+
 public class Agendamento
 {
     public int Id { get; set; }
@@ -42,4 +45,12 @@ public class Agendamento
     public DateTime? HoraChegada { get; set; }
 
     public OrigemAgendamento Origem { get; set; } = OrigemAgendamento.Manual;
+
+    // Link do lembrete do dia anterior (a cliente confirma, remarca ou cancela sem login). Código secreto e aleatório,
+    // nunca o Id; nasce na primeira vez que a dona abre os lembretes de amanhã.
+    public string? TokenLembrete { get; set; }
+    // A dona tocou em "Avisar" e o WhatsApp abriu com a mensagem (o envio em si é ela quem confirma no celular).
+    public DateTime? LembreteEnviadoEm { get; set; }
+    public RespostaLembrete? RespostaCliente { get; set; }
+    public DateTime? RespostaClienteEm { get; set; }
 }
