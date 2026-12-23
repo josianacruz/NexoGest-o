@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { salvarSessao } from "../../lib/auth";
@@ -33,6 +34,8 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (carregando) return;
+    // Com "mostrar senha" ligado o campo vira texto e o celular não reconhece a senha para salvar: volta a esconder antes.
+    if (mostrarSenha) flushSync(() => setMostrarSenha(false));
     setErro(null);
     setCarregando(true);
     try {
