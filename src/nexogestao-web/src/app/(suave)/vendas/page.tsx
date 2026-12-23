@@ -20,6 +20,7 @@ import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somar
 import { conferirPrecoCombinado, descontoEmReais, descontoPorValorFinal, lerValor } from "../../../lib/desconto";
 import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
 
 interface Produto {
   id: number;
@@ -123,6 +124,8 @@ function VendasConteudo() {
   const [avisoEstoque, setAvisoEstoque] = useState<string | null>(null);
   const [valorPagamento, setValorPagamento] = useState<Record<number, string>>({});
   const [formaPagamentoQuitacao, setFormaPagamentoQuitacao] = useState<Record<number, string>>({});
+  // Aviso ao lado do "registrar" de cada venda fiado (valor vazio, zero, acima da dívida ou erro da API).
+  const [erroPagamento, setErroPagamento] = useState<Record<number, string>>({});
   const [salvando, setSalvando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
@@ -456,26 +459,51 @@ function VendasConteudo() {
     }
   }
 
+  function avisarNoPagamento(vendaId: number, texto: string | null) {
+    setErroPagamento((atual) => {
+      const novo = { ...atual };
+      if (texto) novo[vendaId] = texto;
+      else delete novo[vendaId];
+      return novo;
+    });
+  }
+
   async function registrarPagamentoFiado(vendaId: number) {
     if (salvando) return;
     setErro(null);
+    const saldo = vendas.find((v) => v.id === vendaId)?.saldoDevedor ?? 0;
+    const conferencia = conferirPagamentoFiado(valorPagamento[vendaId], saldo);
+    if (!conferencia.ok) {
+      avisarNoPagamento(vendaId, conferencia.erro);
+      return;
+    }
+    avisarNoPagamento(vendaId, null);
+    const valor = conferencia.valor;
     const token = getToken();
-    const valor = Number(valorPagamento[vendaId] || "0");
-    if (!token || !empresaId || valor <= 0) return;
+    if (!token || !empresaId) {
+      avisarNoPagamento(vendaId, "Sua sessão expirou. Entre de novo para registrar.");
+      return;
+    }
 
     setSalvando(true);
     try {
-      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${vendaId}/pagamentos`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ valor, formaPagamento: formaPagamentoQuitacao[vendaId] ?? "Pix" }),
-      });
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${vendaId}/pagamentos`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ valor, formaPagamento: formaPagamentoQuitacao[vendaId] ?? "Pix" }),
+        });
+      } catch {
+        avisarNoPagamento(vendaId, "Sem conexão. Tente de novo.");
+        return;
+      }
 
       if (!res.ok) {
-        setErro(await mensagemDeErro(res, "Não foi possível registrar o pagamento."));
+        avisarNoPagamento(vendaId, await mensagemDeErro(res, "Não foi possível registrar o pagamento."));
         return;
       }
 
@@ -1096,8 +1124,13 @@ function VendasConteudo() {
                           step="0.01"
                           placeholder="pagar"
                           value={valorPagamento[v.id] ?? ""}
-                          onChange={(e) => setValorPagamento({ ...valorPagamento, [v.id]: e.target.value })}
-                          className={`${inputStyle} h-8 w-20`}
+                          onChange={(e) => {
+                            setValorPagamento({ ...valorPagamento, [v.id]: e.target.value });
+                            if (erroPagamento[v.id]) avisarNoPagamento(v.id, null);
+                          }}
+                          aria-invalid={!!erroPagamento[v.id]}
+                          aria-describedby={erroPagamento[v.id] ? `erro-pagamento-${v.id}` : undefined}
+                          className={`${inputStyle} h-8 w-20 ${erroPagamento[v.id] ? "border-red-500" : ""}`}
                         />
                         <select
                           value={formaPagamentoQuitacao[v.id] ?? "Pix"}
@@ -1118,6 +1151,11 @@ function VendasConteudo() {
                         >
                           registrar
                         </button>
+                        {erroPagamento[v.id] && (
+                          <p id={`erro-pagamento-${v.id}`} role="alert" className="w-full text-sm text-red-600 dark:text-red-400">
+                            {erroPagamento[v.id]}
+                          </p>
+                        )}
                       </div>
                     )}
                   </td>
