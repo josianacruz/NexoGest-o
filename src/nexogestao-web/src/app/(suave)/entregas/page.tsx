@@ -6,7 +6,7 @@ import Link from "next/link";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
 import { botaoSecundario, cardStyle } from "../../_components/ui";
-import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
+import { API_URL, MODULO_INDISPONIVEL_MSG, tipoSemResposta } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
@@ -54,7 +54,7 @@ export default function EntregasPage() {
   const carregar = useCallback(async (id: number) => {
     const t = localStorage.getItem("nexo_token");
     const r = await fetch(`${API_URL}/api/empresas/${id}/entregas`, { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" }).catch(() => null);
-    if (!r) return setErro("Sem conexão. Tentando de novo em instantes.");
+    if (!r) return setErro(tipoSemResposta() === "sem-conexao" ? "Sem conexão com a internet. Tentando de novo em instantes." : "O sistema está acordando. Tentando de novo em instantes.");
     if (r.status === 403) return setErro(MODULO_INDISPONIVEL_MSG);
     if (r.ok) {
       setPainel(await r.json());

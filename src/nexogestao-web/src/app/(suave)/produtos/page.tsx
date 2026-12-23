@@ -7,7 +7,7 @@ import Modal from "../../_components/Modal";
 import PageHeader from "../../_components/PageHeader";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle, badgeEstoque } from "../../_components/ui";
-import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../../lib/api";
+import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro, textoSemResposta } from "../../../lib/api";
 import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho";
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
@@ -241,7 +241,7 @@ export default function ProdutosPage() {
       fecharModal();
       await carregarEmpresaEProdutos();
     } catch {
-      setErro("Sem conexão. Tente de novo.");
+      setErro(textoSemResposta());
     } finally {
       setSalvando(false);
     }
@@ -335,7 +335,7 @@ export default function ProdutosPage() {
       fecharModal();
       await carregarEmpresaEProdutos();
     } catch (e) {
-      setErro(textoDoErro(e, "Sem conexão com o servidor. O que você digitou continua aqui; tente de novo."));
+      setErro(textoDoErro(e, textoSemResposta()));
     } finally {
       setSalvando(false);
     }

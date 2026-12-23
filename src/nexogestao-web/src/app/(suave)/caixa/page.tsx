@@ -37,7 +37,7 @@ export default function CaixaPage() {
       if (!r.ok) setErro("Não consegui mudar a regra. Só a dona do negócio pode mudar.");
       await recarregar();
     } catch {
-      setErro("Não consegui mudar a regra. Confira a internet.");
+      setErro("Não consegui mudar a regra. Tente de novo em alguns segundos.");
     }
   }
 
@@ -177,7 +177,7 @@ function MovimentoFolha({ tipo, naGaveta, aoFechar }: { tipo: "sangria" | "supri
       avisarMudancaNoCaixa();
       aoFechar();
     } catch {
-      setErro("Não consegui salvar. Confira a internet e tente de novo.");
+      setErro("Não consegui salvar. Tente de novo em alguns segundos.");
     } finally {
       setOcupado(false);
     }
@@ -235,7 +235,7 @@ function FecharFolha({ caixa, aoFechar, aoConcluir }: { caixa: DetalheDoCaixa; a
       avisarMudancaNoCaixa();
       aoConcluir(corpo as DetalheDoCaixa);
     } catch {
-      setErro("Não consegui fechar o caixa. Confira a internet e tente de novo.");
+      setErro("Não consegui fechar o caixa. Tente de novo em alguns segundos.");
     } finally {
       setOcupado(false);
     }

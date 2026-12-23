@@ -20,7 +20,7 @@ export default function HistoricoDoCaixaPage() {
     api("/caixa/historico")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setLista)
-      .catch(() => setErro("Não consegui carregar o histórico. Confira a internet."));
+      .catch(() => setErro("Não consegui carregar o histórico. Tente de novo em alguns segundos."));
   }, [empresa?.id]);
 
   async function ver(id: number) {

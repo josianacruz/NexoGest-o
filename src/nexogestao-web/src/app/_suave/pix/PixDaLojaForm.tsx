@@ -6,6 +6,7 @@ import { NOMES_DAS_CHAVES, type PixDaLoja, type TipoChavePix } from "../../../li
 import { useEmpresa } from "../EmpresaContext";
 import { esquecerPixDaLoja } from "./usePixDaLoja";
 import { ondeOPixAparece } from "../../../lib/textosDoRamo";
+import { textoSemResposta } from "../../../lib/api";
 
 interface Campos {
   tipoChavePix: TipoChavePix;
@@ -42,7 +43,7 @@ export default function PixDaLojaForm() {
         setTemPix(p.temPix);
         setC(p.temPix ? paraCampos(p) : VAZIO);
       })
-      .catch(() => setAviso({ tipo: "erro", texto: "Não consegui ler o Pix da loja. Confira a internet e abra a tela de novo." }))
+      .catch(() => setAviso({ tipo: "erro", texto: "Não consegui ler o Pix da loja. Abra a tela de novo em alguns segundos." }))
       .finally(() => setCarregando(false));
   }, [empresa?.id]);
 
@@ -60,7 +61,7 @@ export default function PixDaLojaForm() {
       esquecerPixDaLoja(empresa.id);
       setAviso({ tipo: "ok", texto: d.temPix ? "Pix salvo. O QR Code já aparece nas telas de pagamento." : "Pix tirado. O QR Code não aparece mais." });
     } catch {
-      setAviso({ tipo: "erro", texto: "Sem conexão. O que você digitou continua aqui; tente de novo." });
+      setAviso({ tipo: "erro", texto: textoSemResposta() });
     } finally {
       setSalvando(false);
     }

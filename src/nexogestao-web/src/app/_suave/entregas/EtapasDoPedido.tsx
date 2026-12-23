@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { API_URL } from "../../../lib/api";
+import { API_URL, textoSemResposta } from "../../../lib/api";
 import { copiarTexto } from "../../../lib/copiar";
 import { ORDEM_DAS_ETAPAS, linkDoMotoboy, mensagemParaOMotoboy, nomeDaEtapa, proximaEtapa, type Etapa } from "../../../lib/entregas";
 import type { Modo } from "../../../lib/pedidoOnline";
@@ -75,7 +75,7 @@ export default function EtapasDoPedido({
       if (nova === "Pronto" && entrega) setAviso("Pronto! Agora mande o link para o motoboy.");
       aoMudar();
     } catch {
-      setErro("Sem conexão. Tente de novo.");
+      setErro(textoSemResposta());
     } finally {
       setSalvando(false);
     }

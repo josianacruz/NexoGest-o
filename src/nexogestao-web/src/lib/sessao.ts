@@ -3,7 +3,7 @@
 // (de longa duração) e repete a chamada original — sem recarregar a tela e sem pedir senha de novo.
 // Só quando o refresh também falha (token revogado ou expirado de verdade, ex.: semanas sem abrir o
 // app) é que a sessão é encerrada e a pessoa volta pro login.
-import { API_URL } from "./api";
+import { API_URL, acordarEmSegundoPlano, garantirServidorAcordado, marcarServidorAcordado, precisaServidorAcordado } from "./api";
 import { CHAVE_TOKEN, CHAVE_REFRESH_TOKEN, obterRefreshToken } from "./auth";
 
 let renovacaoEmAndamento: Promise<string | null> | null = null;
@@ -69,9 +69,22 @@ export function configurarRenovacaoDeSessao(): void {
     // Guarda uma cópia intacta para poder repetir a chamada depois de renovar o token — uma vez
     // consumido pelo fetch, o corpo de um Request/stream não pode ser lido de novo.
     const copiaParaRetentativa = entrada instanceof Request ? entrada.clone() : null;
-    const resposta = await fetchOriginal(entrada, init);
-
     const url = entrada instanceof Request ? entrada.url : entrada.toString();
+
+    // Servidor dormindo (plano grátis do Render): espera ele acordar antes da chamada, com a faixa
+    // "Acordando o sistema", em vez de a tela falhar e parecer que a internet caiu.
+    const daApi = precisaServidorAcordado(url);
+    if (daApi) await garantirServidorAcordado(fetchOriginal);
+
+    let resposta: Response;
+    try {
+      resposta = await fetchOriginal(entrada, init);
+    } catch (e) {
+      if (daApi && !(e instanceof DOMException && e.name === "AbortError")) acordarEmSegundoPlano(fetchOriginal);
+      throw e;
+    }
+    if (daApi && ![502, 503, 504].includes(resposta.status)) marcarServidorAcordado();
+
     const chamouAutenticado = url.startsWith(API_URL) && !url.startsWith(`${API_URL}/api/auth/`);
     const tinhaAutorizacao = entrada instanceof Request ? entrada.headers.get("Authorization") : obterAutorizacao(init);
 
