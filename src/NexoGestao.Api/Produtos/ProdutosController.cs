@@ -341,7 +341,14 @@ public class ProdutosController : TenantControllerBase
             return NotFound(new { mensagem = "Produto não encontrado." });
 
         if (produto.LinkStoryToken is null)
-            produto.LinkStoryToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        {
+            // O começo do código vira o link curto, então ele não pode repetir entre produtos.
+            string novo;
+            do
+                novo = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+            while (await Context.Produtos.IgnoreQueryFilters().AnyAsync(p => p.LinkStoryToken != null && p.LinkStoryToken.StartsWith(novo.Substring(0, 8))));
+            produto.LinkStoryToken = novo;
+        }
         produto.LinkStoryAtivo = true;
 
         await Context.SaveChangesAsync();

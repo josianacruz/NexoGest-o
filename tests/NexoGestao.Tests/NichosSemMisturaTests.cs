@@ -257,6 +257,22 @@ public class NichosSemMisturaTests
     }
 
     [Fact]
+    public async Task Link_curto_abre_o_mesmo_produto_e_o_antigo_continua_valendo()
+    {
+        var db = await ProdutoComLink("Loja");
+        var produto = await db.Produtos.IgnoreQueryFilters().FirstAsync(p => p.LinkStoryToken == "tok123");
+        produto.LinkStoryToken = "92a29738f122c5ae7a0f86204cbcb056b418e0c6a7d3d631";
+        await db.SaveChangesAsync();
+        var c = new InteressePublicoController(db);
+
+        Assert.IsType<OkObjectResult>(await c.Obter("mini-jesus-92a29738"));
+        Assert.IsType<OkObjectResult>(await c.Obter("92a29738"));
+        Assert.IsType<OkObjectResult>(await c.Obter("92a29738f122c5ae7a0f86204cbcb056b418e0c6a7d3d631"));
+        Assert.IsNotType<OkObjectResult>(await c.Obter("mini-jesus-92a29739"));
+        Assert.Null(LinkCurto.Codigo("mini-jesus-xyz"));
+    }
+
+    [Fact]
     public async Task Link_de_interesse_traz_o_pix_com_o_total_de_cada_quantidade()
     {
         var db = await ProdutoComLink("Loja");

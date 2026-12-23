@@ -64,8 +64,9 @@ test("sem foto, usa a paleta padrão", () => {
 });
 
 test("a mensagem leva o produto, o preço e o link no fim", () => {
-  const link = linkDoProduto("https://nexo.vercel.app/", "abc123");
-  assert.equal(link, "https://nexo.vercel.app/interesse/abc123");
+  const link = linkDoProduto("https://nexo.vercel.app/", "92a29738f122c5ae", "Mini Jesus");
+  assert.equal(link, "https://nexo.vercel.app/p/mini-jesus-92a29738");
+  assert.equal(linkDoProduto("https://nexo.vercel.app", "92a29738f1", "Água & Pão!"), "https://nexo.vercel.app/p/agua-pao-92a29738");
   const msg = mensagemDoProduto(" Jesus ", 15, link);
   assert.match(msg, /^✨ Jesus por R\$\s15,00/);
   assert.ok(msg.trimEnd().endsWith(link), "o link fica no fim, para virar clicável");

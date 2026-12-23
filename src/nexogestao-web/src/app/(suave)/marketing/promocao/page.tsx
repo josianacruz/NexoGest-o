@@ -129,7 +129,7 @@ export default function CriarPromocaoPage() {
     () => ofertasValidas(ofertas.map((o) => ({ quantidade: Number(o.quantidade) || null, preco: lerPreco(o.preco) }))),
     [ofertas]
   );
-  const link = produto?.linkStoryToken && produto.linkStoryAtivo && origem ? linkDoProduto(origem, produto.linkStoryToken) : null;
+  const link = produto?.linkStoryToken && produto.linkStoryAtivo && origem ? linkDoProduto(origem, produto.linkStoryToken, produto.nome) : null;
   const pronto = !!nome.trim() && valorPor != null;
   const mensagem = pronto && valorPor != null ? mensagemDaPromocao({ nome, preco: valorPor, frase, ofertas: listaDeOfertas, link }) : "";
   const nomeArquivo = `promocao-${nome.trim().replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "arte"}.png`;
