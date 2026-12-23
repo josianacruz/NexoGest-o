@@ -67,6 +67,7 @@ login-e-trava.mjs|critica|Login, sessão, sair e trava por senha errada
 salao-e-isolamento.mjs|critica|Salão e isolamento (roteiro antigo)
 fiado-pagamento-duplo.mjs|alta|Receber fiado com dois toques não duplica o dinheiro
 salao-agenda-e-cobranca.mjs|alta|Salão: link de agendar, horário disputado, cobrança
+salao-lembrete.mjs|alta|Salão: lembrete do dia anterior (confirmar, remarcar, cancelar pelo link)
 lanchonete-comandas.mjs|alta|Lanchonete: comandas, estoque e duas mesas ao mesmo tempo
 comandas-e-cancelar.mjs|alta|Comandas e cancelar venda (roteiro antigo)
 loja-e-vendas.mjs|alta|Loja e vendas (roteiro antigo)

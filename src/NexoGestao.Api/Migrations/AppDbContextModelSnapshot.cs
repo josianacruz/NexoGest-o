@@ -247,11 +247,20 @@ namespace NexoGestao.Api.Migrations
                     b.Property<DateTime?>("HoraChegada")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("LembreteEnviadoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Observacao")
                         .HasColumnType("text");
 
                     b.Property<int>("Origem")
                         .HasColumnType("integer");
+
+                    b.Property<int?>("RespostaCliente")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RespostaClienteEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("ServicoId")
                         .HasColumnType("integer");
@@ -262,6 +271,10 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TokenLembrete")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<decimal>("Valor")
                         .HasColumnType("numeric");
@@ -274,6 +287,9 @@ namespace NexoGestao.Api.Migrations
                     b.HasIndex("ClienteId");
 
                     b.HasIndex("ServicoId");
+
+                    b.HasIndex("TokenLembrete")
+                        .IsUnique();
 
                     b.HasIndex("EmpresaId", "DataHora", "Status");
 

@@ -12,6 +12,7 @@ import { abrirWhatsApp, mensagemAgendamentoConfirmacao } from "../../../lib/what
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
 
 interface Cliente {
   id: number;
@@ -815,6 +816,10 @@ export default function AgendaPage() {
             {avisoCobranca}
           </div>
         )}
+
+        <div className="mb-4">
+          <LembretesDeAmanha aoMudar={() => empresaId && carregarAgendamentos(empresaId, inicioRange, fimRange)} />
+        </div>
 
         {resumo && resumo.totalHoje > 0 && (
           <div className="rounded-lg bg-black/5 dark:bg-white/10 px-4 py-2.5 text-sm mb-4 w-fit">

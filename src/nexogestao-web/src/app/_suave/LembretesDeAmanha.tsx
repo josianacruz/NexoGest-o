@@ -3,88 +3,84 @@
 import { useEffect, useState } from "react";
 import { criarLinkWhatsApp } from "../../lib/whatsapp";
 import { separarNomeEslogan } from "../../lib/modulos";
+import { mensagemDoLembrete, respostaDaCliente } from "../../lib/lembreteDoDiaAnterior";
 import { useEmpresa } from "./EmpresaContext";
 import Folha from "./Folha";
-import { SELO_STATUS, SUAVE, TEXTO_STATUS, horaDoAgendamento, isoDoDia, somarDias } from "./tokens";
+import { SELO_STATUS, SUAVE, TEXTO_STATUS, horaDoAgendamento } from "./tokens";
 
-interface Agendamento {
+interface Lembrete {
   id: number;
   clienteNome: string;
   clienteTelefone: string | null;
   servicoNome: string;
   dataHora: string;
   status: string;
+  token: string | null;
+  lembreteEnviadoEm: string | null;
+  respostaCliente: string | null;
 }
 
-const chaveEnviado = (empresaId: number, id: number) => `nexo_lembrete_${empresaId}_${id}`;
-
-function jaEnviado(empresaId: number, id: number) {
-  try {
-    return localStorage.getItem(chaveEnviado(empresaId, id)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function marcarEnviado(empresaId: number, id: number) {
-  try {
-    localStorage.setItem(chaveEnviado(empresaId, id), "1");
-  } catch {
-    /* sem armazenamento: só não lembra que já foi avisado */
-  }
-}
-
-// Lembrete de amanhã: lista quem tem horário amanhã e abre o WhatsApp com a mensagem pronta, um toque por cliente.
+// Lembretes de amanhã: quem tem horário amanhã, com um toque por cliente. O WhatsApp abre com a mensagem pronta e um
+// link só dela, onde a cliente confirma, remarca ou cancela sozinha (a agenda e o sininho mostram na hora).
 // Nada é enviado sozinho (sem custo): a dona toca em "Avisar" e só confirma o envio no próprio WhatsApp.
-export default function LembretesDeAmanha() {
+// O "já avisei" fica guardado no servidor, então vale no celular e no computador.
+export default function LembretesDeAmanha({ aoMudar }: { aoMudar?: () => void } = {}) {
   const { empresa, api } = useEmpresa();
-  const [lista, setLista] = useState<Agendamento[]>([]);
+  const [lista, setLista] = useState<Lembrete[]>([]);
   const [aberto, setAberto] = useState(false);
-  const [avisados, setAvisados] = useState<Set<number>>(new Set());
+  const [copiado, setCopiado] = useState<number | null>(null);
   const temAgenda = empresa?.modulos.includes("Agenda");
+
+  const carregar = () =>
+    api(`/agendamentos/lembretes/amanha`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((dados) => {
+        if (Array.isArray(dados)) setLista(dados);
+      })
+      .catch(() => {
+        /* o cartão só não aparece */
+      });
 
   useEffect(() => {
     if (!empresa || !temAgenda) return;
-    const amanha = isoDoDia(somarDias(new Date(), 1));
-    (async () => {
-      try {
-        const r = await api(`/agendamentos?inicio=${amanha}&fim=${amanha}`);
-        if (!r.ok) return;
-        const dados: Agendamento[] = (await r.json()).filter((a: Agendamento) => a.status === "Agendado" || a.status === "Confirmado");
-        setLista(dados);
-        setAvisados(new Set(dados.filter((a) => jaEnviado(empresa.id, a.id)).map((a) => a.id)));
-      } catch {
-        /* o cartão só não aparece */
-      }
-    })();
-  }, [empresa?.id]);
+    carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empresa?.id, temAgenda]);
 
   if (!empresa || !temAgenda || lista.length === 0) return null;
 
   const nomeLoja = separarNomeEslogan(empresa.nome).nome;
-  const linkAgendar = typeof window !== "undefined" ? `${window.location.origin}/agendar/${empresa.id}` : "";
-  const faltam = lista.filter((a) => !avisados.has(a.id)).length;
+  const origem = typeof window !== "undefined" ? window.location.origin : "";
+  const linkDo = (l: Lembrete) => (l.token ? `${origem}/lembrete/${l.token}` : "");
+  const faltam = lista.filter((l) => l.status !== "Cancelado" && !l.lembreteEnviadoEm && !l.respostaCliente).length;
+  const confirmadas = lista.filter((l) => l.status === "Confirmado").length;
 
-  function mensagem(a: Agendamento) {
-    const primeiro = a.clienteNome.split(" ")[0];
-    return `Oi, ${primeiro}! Lembrete: amanhã às ${horaDoAgendamento(a.dataHora)} você tem ${a.servicoNome} no ${nomeLoja}. Pode confirmar pra mim? 💖\n\nPrecisa remarcar? É só escolher outro horário aqui: ${linkAgendar}`;
+  function marcar(l: Lembrete) {
+    setLista((atual) => atual.map((x) => (x.id === l.id ? { ...x, lembreteEnviadoEm: new Date().toISOString() } : x)));
+    api(`/agendamentos/lembretes/${l.id}/enviado`, { method: "PUT" }).catch(() => {});
   }
 
-  function avisar(a: Agendamento) {
-    marcarEnviado(empresa!.id, a.id);
-    setAvisados((s) => new Set(s).add(a.id));
+  async function copiar(l: Lembrete) {
+    try {
+      await navigator.clipboard.writeText(mensagemDoLembrete(l, nomeLoja, linkDo(l)));
+      setCopiado(l.id);
+      marcar(l);
+    } catch {
+      /* sem área de transferência: nada muda */
+    }
   }
 
   return (
     <section aria-label="Lembretes de amanhã">
-      <button type="button" onClick={() => setAberto(true)} className={`${SUAVE.cartaoClicavel} flex w-full items-center gap-3 p-4 text-left`}>
+      <button type="button" onClick={() => { setAberto(true); carregar(); }} className={`${SUAVE.cartaoClicavel} flex w-full items-center gap-3 p-4 text-left`}>
         <span className="text-2xl" aria-hidden="true">
           🔔
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">Lembretes de amanhã</span>
           <span className={`block text-sm ${SUAVE.textoSuave}`}>
-            {lista.length} {lista.length === 1 ? "cliente tem horário" : "clientes têm horário"} amanhã
+            {lista.length} {lista.length === 1 ? "horário" : "horários"} amanhã
+            {confirmadas > 0 && ` · ${confirmadas} ${confirmadas === 1 ? "confirmou" : "confirmaram"}`}
             {faltam === 0 ? " · todas avisadas ✓" : ` · ${faltam} ${faltam === 1 ? "falta avisar" : "faltam avisar"}`}
           </span>
         </span>
@@ -92,26 +88,40 @@ export default function LembretesDeAmanha() {
       </button>
 
       {aberto && (
-        <Folha titulo="Lembretes de amanhã" subtitulo="Toque em Avisar: o WhatsApp abre com a mensagem pronta" aoFechar={() => setAberto(false)}>
+        <Folha
+          titulo="Lembretes de amanhã"
+          subtitulo="Toque em Avisar: o WhatsApp abre com a mensagem e o link para a cliente confirmar, remarcar ou cancelar"
+          aoFechar={() => { setAberto(false); aoMudar?.(); }}
+        >
           <ul className="grid gap-2 overflow-y-auto px-5 pb-5 pt-3">
-            {lista.map((a) => {
-              const link = criarLinkWhatsApp(a.clienteTelefone, mensagem(a));
-              const feito = avisados.has(a.id);
+            {lista.map((l) => {
+              const cancelada = l.status === "Cancelado";
+              const zap = !cancelada && l.token ? criarLinkWhatsApp(l.clienteTelefone, mensagemDoLembrete(l, nomeLoja, linkDo(l))) : null;
+              const avisada = !!l.lembreteEnviadoEm;
+              const resposta = respostaDaCliente(l.respostaCliente);
               return (
-                <li key={a.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-slate-700/40">
-                  <span className="grid h-12 w-14 shrink-0 place-items-center rounded-xl bg-violet-100 text-sm font-bold text-violet-900 dark:bg-violet-300/20 dark:text-violet-50">{horaDoAgendamento(a.dataHora)}</span>
+                <li key={l.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-slate-700/40">
+                  <span className={`grid h-12 w-14 shrink-0 place-items-center rounded-xl bg-violet-100 text-sm font-bold text-violet-900 dark:bg-violet-300/20 dark:text-violet-50 ${cancelada ? "line-through opacity-60" : ""}`}>
+                    {horaDoAgendamento(l.dataHora)}
+                  </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{a.clienteNome}</p>
-                    <p className={`truncate text-sm ${SUAVE.textoSuave}`}>{a.servicoNome}</p>
-                    <span className={`${SUAVE.selo} mt-1 ${SELO_STATUS[a.status] ?? SUAVE.seloNeutro}`}>{TEXTO_STATUS[a.status] ?? a.status}</span>
+                    <p className="truncate font-semibold">{l.clienteNome}</p>
+                    <p className={`truncate text-sm ${SUAVE.textoSuave}`}>{l.servicoNome}</p>
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      <span className={`${SUAVE.selo} ${SELO_STATUS[l.status] ?? SUAVE.seloNeutro}`}>{TEXTO_STATUS[l.status] ?? l.status}</span>
+                      {resposta && <span className={`${SUAVE.selo} ${SUAVE.seloInfo}`}>{resposta}</span>}
+                      {!resposta && avisada && !cancelada && <span className={`${SUAVE.selo} ${SUAVE.seloNeutro}`}>Lembrete enviado</span>}
+                    </span>
                   </div>
-                  {link ? (
-                    <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => avisar(a)} className={`${SUAVE.botaoPequeno} shrink-0 ${feito ? SUAVE.seloNeutro : SUAVE.seloOk}`}>
-                      {feito ? "Avisar de novo" : "Avisar"}
+                  {cancelada ? null : zap ? (
+                    <a href={zap} target="_blank" rel="noopener noreferrer" onClick={() => marcar(l)} className={`${SUAVE.botaoPequeno} shrink-0 ${avisada ? SUAVE.seloNeutro : SUAVE.seloOk}`}>
+                      {avisada ? "Avisar de novo" : "Avisar"}
                     </a>
-                  ) : (
-                    <span className={`${SUAVE.selo} shrink-0 ${SUAVE.seloAviso}`}>Sem WhatsApp</span>
-                  )}
+                  ) : l.token ? (
+                    <button type="button" onClick={() => copiar(l)} className={`${SUAVE.botaoPequeno} shrink-0 ${SUAVE.seloAviso}`} title="Cliente sem WhatsApp válido: copie a mensagem com o link">
+                      {copiado === l.id ? "Copiado ✓" : "Copiar mensagem"}
+                    </button>
+                  ) : null}
                 </li>
               );
             })}

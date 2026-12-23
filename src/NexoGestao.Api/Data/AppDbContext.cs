@@ -109,6 +109,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Agendamento>().HasQueryFilter(a => EmpresaAtualId != null && a.EmpresaId == EmpresaAtualId);
         // Agenda do dia e horários livres: filtram por empresa e por faixa de data (e ignoram cancelados).
         builder.Entity<Agendamento>().HasIndex(a => new { a.EmpresaId, a.DataHora, a.Status });
+        builder.Entity<Agendamento>().HasIndex(a => a.TokenLembrete).IsUnique();
+        builder.Entity<Agendamento>().Property(a => a.TokenLembrete).HasMaxLength(64);
         builder.Entity<ConfiguracaoAgenda>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<CobrancaAgendamento>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<VagaDivulgada>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
