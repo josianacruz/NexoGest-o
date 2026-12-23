@@ -213,7 +213,7 @@ ${links.agendar}`
             />
           </PreviewEscalado>
 
-          <a href={linkZap} target="_blank" rel="noopener noreferrer" aria-disabled={!links.agendar} className={`${SUAVE.botaoSucesso} text-base`}>
+          <a data-ajuda="tabela-enviar" href={linkZap} target="_blank" rel="noopener noreferrer" aria-disabled={!links.agendar} className={`${SUAVE.botaoSucesso} text-base`}>
             💬 Enviar pelo WhatsApp
           </a>
 

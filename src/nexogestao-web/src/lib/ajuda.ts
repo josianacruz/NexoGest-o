@@ -14,6 +14,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
     { alvo: "inicio-agendar", titulo: "Agendar agora", texto: "Marca um horário em poucos toques: escolha quem vem, o serviço e confirme." },
     { alvo: "inicio-novidade", titulo: "Enviar novidade", texto: "Publique uma novidade ou promoção. Ela aparece por 24 horas na sua página de agendamento." },
     { alvo: "inicio-venda", titulo: "Nova venda", texto: "Leva direto para registrar uma venda." },
+    { alvo: "inicio-mandar", titulo: "Mandar para a cliente", texto: "Copie ou mande pelo WhatsApp o link para agendar e a tabela de serviços com os preços." },
   ],
   "/agenda": [
     { alvo: "agenda-novo", titulo: "Novo agendamento", texto: "Escolha o cliente, o serviço, o dia e a hora, e salve." },
@@ -67,7 +68,8 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
     { alvo: "conta-nova", titulo: "Nova conta", texto: "Para quem chegou sem horário marcado." },
     { alvo: "conta-fechar", titulo: "Fechar conta", texto: "Toque quando a cliente for pagar e escolha como ela pagou. O valor vai para os Relatórios." },
   ],
-  "/cardapio": [{ alvo: "cardapio-abas", titulo: "Serviços ou comidas", texto: "Troque entre a tabela de serviços e o cardápio de comidas e bebidas." }],
+  "/cardapio": [{ alvo: "cardapio-comidas", titulo: "Cardápio do salão", texto: "Monte o café, a água e os lanchinhos que você oferece. Eles entram na conta da cliente." }],
+  "/tabela-de-servicos": [{ alvo: "tabela-enviar", titulo: "Enviar pelo WhatsApp", texto: "Manda a tabela e o link para agendar numa mensagem só. Você escolhe a cliente no WhatsApp." }],
   "/avaliacoes": [
     { alvo: "avaliacao-responder", titulo: "Responder", texto: "Veja as fotos da cliente e diga o valor." },
     { alvo: "avaliacao-enviar", titulo: "Enviar o valor", texto: "Salva o valor e abre o WhatsApp com a mensagem pronta para a cliente." },
