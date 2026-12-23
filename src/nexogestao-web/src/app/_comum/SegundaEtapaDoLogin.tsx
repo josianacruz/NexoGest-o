@@ -96,7 +96,7 @@ export default function SegundaEtapaDoLogin({
       {etapa === "email" && <p className={`text-xs ${SUAVE.textoFraco}`}>Não chegou? Olhe a caixa de spam. Se passar de 10 minutos, volte e entre com a senha de novo.</p>}
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
         <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />
-        Este aparelho é meu: não pedir código por e-mail aqui por 30 dias
+        Este aparelho é meu: não pedir código aqui de novo
       </label>
       {erro && (
         <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>

@@ -144,7 +144,12 @@ public class AuthController : ControllerBase
         if (outraCidade)
             aparelhoConfiavel = false;
 
-        // Conta com app autenticador (obrigatório para a administradora): pede o código do app em TODA entrada.
+        // Aparelho já conhecido (e da cidade de sempre): só a senha basta, também para quem tem o app autenticador.
+        // O selo é renovado a cada entrada, então o aparelho fica lembrado enquanto for usado.
+        if (aparelhoConfiavel)
+            return Ok(await EntrarAsync(usuario, aparelhoNovo: false, lembrarAparelho: true));
+
+        // Conta com app autenticador (obrigatório para a administradora): em aparelho novo pede o código do app.
         if (usuario.TwoFactorEnabled && await _userManager.GetAuthenticationTokenAsync(usuario, SegundaEtapa.Provedor, SegundaEtapa.NomeChaveApp) is { Length: > 0 })
         {
             return Ok(new
@@ -154,9 +159,9 @@ public class AuthController : ControllerBase
             });
         }
 
-        // Aparelho novo (ou que passou de 30 dias): manda um código de 6 números para o e-mail da conta.
+        // Aparelho novo (ou esquecido): manda um código de 6 números para o e-mail da conta.
         // Sem envio de e-mail ligado (computador de teste), entra só com a senha, como antes.
-        if (!aparelhoConfiavel && _email is { Configurado: true } && usuario.Email is not null)
+        if (_email is { Configurado: true } && usuario.Email is not null)
         {
             var codigo = SegundaEtapa.NovoCodigoDeSeisNumeros();
             await _userManager.SetAuthenticationTokenAsync(usuario, SegundaEtapa.Provedor, SegundaEtapa.NomeCodigoEmail,
@@ -166,7 +171,7 @@ public class AuthController : ControllerBase
             var bonito = $"{codigo[..3]} {codigo[3..]}";
             var motivo = outraCidade
                 ? "Pedimos o código porque a entrada veio de uma cidade diferente das que você costuma usar."
-                : "Pedimos o código porque é a primeira vez que você entra por este aparelho (ou faz mais de 30 dias).";
+                : "Pedimos o código porque é a primeira vez que você entra por este aparelho.";
             _ = Task.Run(() => envio.EnviarAsync(
                 para,
                 $"NexoGestão: seu código é {bonito}",

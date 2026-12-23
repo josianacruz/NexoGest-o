@@ -41,8 +41,8 @@ public class SegurancaEtapa2Tests
     public async Task Selo_do_aparelho_vale_30_dias_so_para_a_mesma_conta()
     {
         var selo = SegundaEtapa.GerarSeloDoAparelho("u1", "c", Chave, Agora);
-        Assert.True(await SegundaEtapa.AparelhoConfiavelAsync(selo, "u1", "c", Chave, Agora.AddDays(29)));
-        Assert.False(await SegundaEtapa.AparelhoConfiavelAsync(selo, "u1", "c", Chave, Agora.AddDays(31)));
+        Assert.True(await SegundaEtapa.AparelhoConfiavelAsync(selo, "u1", "c", Chave, Agora.AddDays(364)));
+        Assert.False(await SegundaEtapa.AparelhoConfiavelAsync(selo, "u1", "c", Chave, Agora.AddDays(366)));
         Assert.False(await SegundaEtapa.AparelhoConfiavelAsync(selo, "u2", "c", Chave, Agora));
         Assert.False(await SegundaEtapa.AparelhoConfiavelAsync(selo, "u1", "senha-trocada", Chave, Agora));
         Assert.False(await SegundaEtapa.AparelhoConfiavelAsync(null, "u1", "c", Chave, Agora));
@@ -178,12 +178,28 @@ public class SegurancaEtapa2Tests
         // As sessões de antes de ligar o app foram encerradas.
         Assert.IsType<UnauthorizedResult>(await auth.Refresh(new RefreshRequest(Ler(entrou, "refreshToken")!)));
 
-        // Agora toda entrada pede o código do app, mesmo no aparelho conhecido.
+        // O selo de antes de ligar o app não vale mais: pede o código do app.
         var comApp = Valor(await auth.Login(new LoginRequest("adm@nexo.com", "cafe com bolo", Ler(entrou, "aparelho"))));
         Assert.Equal("app", Ler(comApp, "etapa"));
         var proximo = SegundaEtapa.CodigoDoApp(chaveApp, SegundaEtapa.PassoDe(DateTime.UtcNow) + 1);
         var final = Valor(await auth.VerificarEntrada(new VerificarEntradaRequest(Ler(comApp, "desafio")!, proximo)));
         Assert.True(AdminMaster.Eh(Principal(Ler(final, "token")!), Config("adm@nexo.com")));
+
+        // Neste aparelho, já lembrado, só a senha basta, e ela continua administradora.
+        var lembrado = Ler(final, "aparelho");
+        Assert.NotNull(lembrado);
+        var deNovo = Valor(await auth.Login(new LoginRequest("adm@nexo.com", "cafe com bolo", lembrado)));
+        Assert.Null(Ler(deNovo, "etapa"));
+        Assert.True(AdminMaster.Eh(Principal(Ler(deNovo, "token")!), Config("adm@nexo.com")));
+        Assert.NotNull(Ler(deNovo, "aparelho"));                               // selo renovado a cada entrada
+
+        // O selo que veio ao ligar o app também vale neste aparelho.
+        Assert.Null(Ler(Valor(await auth.Login(new LoginRequest("adm@nexo.com", "cafe com bolo", Ler(ativou, "aparelho")))), "etapa"));
+
+        // "Esquecer meus outros aparelhos": o selo antigo volta a pedir o código; o novo deste aparelho vale.
+        var esqueceu = Valor(await Seguranca(usuarios, db, adm.Id, "adm@nexo.com").EsquecerAparelhos());
+        Assert.Equal("app", Ler(Valor(await auth.Login(new LoginRequest("adm@nexo.com", "cafe com bolo", lembrado))), "etapa"));
+        Assert.Null(Ler(Valor(await auth.Login(new LoginRequest("adm@nexo.com", "cafe com bolo", Ler(esqueceu, "aparelho")))), "etapa"));
 
         // Celular perdido: um código de recuperação entra uma vez.
         var outra = Valor(await auth.Login(new LoginRequest("adm@nexo.com", "cafe com bolo")));

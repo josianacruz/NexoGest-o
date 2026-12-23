@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { obterToken, salvarSessao } from "../../lib/auth";
-import { limparCodigo } from "../../lib/aparelho";
+import { guardarSeloDoAparelho, limparCodigo } from "../../lib/aparelho";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
@@ -83,6 +83,7 @@ export default function SegurancaPage() {
     const dados = await chamar("autenticador/ativar", { codigo: limparCodigo(codigo) });
     if (!dados) return;
     salvarSessao(dados.token, dados.refreshToken);
+    guardarSeloDoAparelho(dados.aparelho);
     setChave(null);
     setCodigo("");
     setCodigosNovos(dados.codigosDeRecuperacao);
@@ -103,10 +104,20 @@ export default function SegurancaPage() {
     const dados = await chamar("autenticador/desligar", { codigo: limparCodigo(codigo) });
     if (!dados) return;
     salvarSessao(dados.token, dados.refreshToken);
+    guardarSeloDoAparelho(dados.aparelho);
     setCodigo("");
     setDesligando(false);
     setAviso("O app autenticador foi desligado nesta conta.");
     await carregar();
+  }
+
+  async function esquecerAparelhos() {
+    if (!window.confirm("Os outros celulares e computadores vão pedir o código de novo na próxima entrada, e quem estiver logado neles sai. Este aparelho continua lembrado. Continuar?")) return;
+    const dados = await chamar("esquecer-aparelhos");
+    if (!dados) return;
+    salvarSessao(dados.token, dados.refreshToken);
+    guardarSeloDoAparelho(dados.aparelho);
+    setAviso("Pronto. Os outros aparelhos vão pedir o código na próxima entrada.");
   }
 
   // A chave vai sem espaços: os apps aceitam assim e o colar não quebra no meio.
@@ -287,9 +298,14 @@ export default function SegurancaPage() {
           <section className={`${SUAVE.cartao} grid gap-1 p-5 text-sm`}>
             <h2 className="text-lg font-semibold">Aparelho novo</h2>
             <p className={SUAVE.textoSuave}>
-              Quando você entra num celular ou computador novo, ou de uma cidade diferente, o sistema manda um código para o seu e-mail. O aparelho fica
-              conhecido por 30 dias. Você também recebe um e-mail avisando de cada entrada num aparelho novo.
+              O código (do e-mail ou do app autenticador) só é pedido num celular ou computador novo, ou quando a entrada vem de uma cidade diferente.
+              Depois disso o aparelho fica lembrado, mesmo se você sair da conta. Você também recebe um e-mail avisando de cada entrada num aparelho
+              novo.
             </p>
+            <p className={`mt-2 ${SUAVE.textoSuave}`}>Perdeu um celular ou entrou num computador que não é seu? Faça os outros aparelhos pedirem o código de novo.</p>
+            <button type="button" disabled={ocupado} onClick={esquecerAparelhos} className={`mt-2 ${SUAVE.botaoSecundario}`}>
+              Esquecer meus outros aparelhos
+            </button>
           </section>
         )}
 

@@ -8,7 +8,9 @@ namespace NexoGestao.Api.Auth;
 // ou a verificação em duas etapas é ligada/desligada). Os códigos ficam só como hash.
 //
 //  - Desafio: prova de que a senha já foi conferida, válido por 10 minutos, para a tela pedir o código.
-//  - Aparelho confiável: depois do código, o aparelho guarda um selo que vale 30 dias; com ele, só a senha basta.
+//  - Aparelho confiável: depois do código, o aparelho guarda um selo; com ele, só a senha basta (inclusive para quem
+//    usa o app autenticador). O selo vale 1 ano e é renovado a cada entrada, então na prática só pede código em
+//    aparelho novo. Deixa de valer quando a senha muda ou em "Esquecer meus aparelhos" (carimbo de segurança novo).
 //  - Código por e-mail: 6 números, 10 minutos, até 5 tentativas, uma vez só.
 //  - App autenticador (TOTP, RFC 6238): 6 números que mudam a cada 30 segundos.
 //  - Códigos de recuperação: 10 códigos de uso único para quando o celular sumir.
@@ -23,7 +25,7 @@ public static class SegundaEtapa
 
     public static readonly TimeSpan ValidadeDesafio = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ValidadeCodigoEmail = TimeSpan.FromMinutes(10);
-    public static readonly TimeSpan ValidadeAparelho = TimeSpan.FromDays(30);
+    public static readonly TimeSpan ValidadeAparelho = TimeSpan.FromDays(365);
     public const int TentativasDoCodigo = 5;
     public const int QuantidadeDeCodigosDeRecuperacao = 10;
 

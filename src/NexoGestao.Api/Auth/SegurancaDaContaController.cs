@@ -108,6 +108,8 @@ public class SegurancaDaContaController : ControllerBase
             codigosDeRecuperacao = codigos,
             token = sessoes.GerarToken(u),
             refreshToken = await sessoes.CriarRefreshTokenAsync(u.Id),
+            // Ligar o app troca o carimbo de segurança; este aparelho continua lembrado com um selo novo.
+            aparelho = SegundaEtapa.GerarSeloDoAparelho(u.Id, u.SecurityStamp, _configuracao["Jwt:Key"]!, agora),
         });
     }
 
@@ -143,6 +145,31 @@ public class SegurancaDaContaController : ControllerBase
             await _usuarios.RemoveAuthenticationTokenAsync(u, SegundaEtapa.Provedor, nome);
         var sessoes = Sessoes();
         await sessoes.EncerrarTodasAsSessoesAsync(u.Id, DateTime.UtcNow);
-        return Ok(new { token = sessoes.GerarToken(u), refreshToken = await sessoes.CriarRefreshTokenAsync(u.Id) });
+        return Ok(new
+        {
+            token = sessoes.GerarToken(u),
+            refreshToken = await sessoes.CriarRefreshTokenAsync(u.Id),
+            aparelho = SegundaEtapa.GerarSeloDoAparelho(u.Id, u.SecurityStamp, _configuracao["Jwt:Key"]!, DateTime.UtcNow),
+        });
+    }
+
+    // "Esquecer meus aparelhos": todo aparelho lembrado volta a pedir código na próxima entrada, e as outras sessões
+    // abertas são encerradas. Este aparelho continua lembrado (recebe um selo novo) e segue logado.
+    [HttpPost("esquecer-aparelhos")]
+    public async Task<IActionResult> EsquecerAparelhos()
+    {
+        var u = await UsuarioAsync();
+        if (u is null)
+            return Unauthorized();
+        await _usuarios.UpdateSecurityStampAsync(u);
+        var agora = DateTime.UtcNow;
+        var sessoes = Sessoes();
+        await sessoes.EncerrarTodasAsSessoesAsync(u.Id, agora);
+        return Ok(new
+        {
+            token = sessoes.GerarToken(u),
+            refreshToken = await sessoes.CriarRefreshTokenAsync(u.Id),
+            aparelho = SegundaEtapa.GerarSeloDoAparelho(u.Id, u.SecurityStamp, _configuracao["Jwt:Key"]!, agora),
+        });
     }
 }
