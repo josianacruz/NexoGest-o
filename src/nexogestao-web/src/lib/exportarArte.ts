@@ -124,6 +124,9 @@ export async function artePng(no: HTMLElement, larguraFinal: number, formato: "p
   await Promise.all(fotos.map(esperarFoto));
   const opcoes = { ...(fontEmbedCSS ? { fontEmbedCSS } : {}), backgroundColor: "#FAF7F4" };
   const pintadas = fotos.filter((f) => f.hasAttribute("data-foto-desenhada") && f.naturalWidth > 0);
+  // O que fica por cima da foto (ex.: o selo "-20%") também sai do desenho e é pintado depois dela; senão a foto,
+  // pintada por último, cobria o selo.
+  const porCima = Array.from(no.querySelectorAll<HTMLElement>("[data-por-cima-da-foto]"));
   const outras = fotos.filter((f) => !pintadas.includes(f));
 
   // iPhone/Safari: as fotos que vão por dentro do desenho às vezes saem em branco nas primeiras vezes. Aquece antes.
@@ -139,11 +142,21 @@ export async function artePng(no: HTMLElement, larguraFinal: number, formato: "p
       const quadro = await toCanvas(no, {
         ...opcoes,
         pixelRatio: razao,
-        filter: (n: HTMLElement) => !(n instanceof HTMLImageElement && pintadas.includes(n)),
+        filter: (n: HTMLElement) => !(n instanceof HTMLImageElement && pintadas.includes(n)) && !porCima.includes(n),
       });
       const ctx = quadro.getContext("2d");
       if (ctx) {
         for (const img of pintadas) pintarFoto(ctx, img, no, razao);
+        for (const el of porCima) {
+          // Desenhado sozinho, sem fundo e fora da posição "absolute" (senão sairia deslocado e em branco).
+          const camada = await toCanvas(el, {
+            ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
+            pixelRatio: razao,
+            style: { position: "static", top: "auto", right: "auto", left: "auto", bottom: "auto", margin: "0" },
+          });
+          const caixa = caixaNaImagem(no.getBoundingClientRect(), el.getBoundingClientRect(), no.offsetWidth, razao);
+          ctx.drawImage(camada, caixa.x, caixa.y, caixa.w, caixa.h);
+        }
         const blob = await quadroParaBlob(quadro, tipo);
         if (blob) return blob;
       }

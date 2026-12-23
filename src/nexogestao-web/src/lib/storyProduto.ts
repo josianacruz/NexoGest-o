@@ -281,11 +281,12 @@ export function tamanhoDoNomePromo(nome: string, formato: "quadrado" | "story"):
 // Tamanho da foto no Story: encolhe quando a arte tem mais coisa (nome em duas linhas, descrição, ofertas),
 // para tudo caber e sobrar o espaço do adesivo de link embaixo.
 export function ladoDaFotoNoStory(d: { nome: string; descricao?: string; ofertas: number }): number {
-  let lado = 270;
-  if (d.nome.trim().length > 16) lado -= 46;
-  if (d.descricao?.trim()) lado -= 28;
-  if (d.ofertas > 0) lado -= d.ofertas > 2 ? 84 : 44;
-  return Math.max(160, lado);
+  // O conteúdo mora só entre as margens seguras (MARGEM_SEGURA_STORY), então a foto é um pouco menor que antes.
+  let lado = 196;
+  if (d.nome.trim().length > 16) lado -= 30;
+  if (d.descricao?.trim()) lado -= 22;
+  if (d.ofertas > 0) lado -= d.ofertas > 2 ? 56 : 30;
+  return Math.max(124, lado);
 }
 
 // ---------- Página do link (quando a cliente toca no link do Story) ----------
