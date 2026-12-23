@@ -25,7 +25,8 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
   const desconto = d.precoDe && d.precoPor != null && d.precoDe > d.precoPor ? Math.round((1 - d.precoPor / d.precoDe) * 100) : null;
   const lado = story ? ladoDaFotoNoStory({ nome: d.nome || "Nome do produto", descricao: d.descricao, ofertas: d.ofertas.length }) : 150;
 
-  const faixa = d.frase?.trim() ? (
+  const textoDaFaixa = d.frase?.trim() || (story ? "Promoção" : "");
+  const faixa = textoDaFaixa ? (
     <div
       style={{
         fontFamily: familiaScript,
@@ -41,7 +42,7 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
         whiteSpace: "nowrap",
       }}
     >
-      {d.frase.trim()}
+      {textoDaFaixa}
     </div>
   ) : null;
 
@@ -155,6 +156,40 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
     </div>
   );
 
+  // Story: o preço vem num "cupom" amarelo, com cara de promoção: de/por em cima e o valor grande embaixo.
+  const cupom = (
+    <div
+      style={{
+        position: "relative",
+        background: p.faixa,
+        color: p.textoNaFaixa,
+        borderRadius: 22,
+        padding: 6,
+        transform: "rotate(-2deg)",
+        boxShadow: "0 14px 30px rgba(0,0,0,0.35)",
+      }}
+    >
+      <div style={{ border: "2px dashed rgba(0,0,0,0.28)", borderRadius: 17, padding: "6px 22px 8px", display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>
+          {desconto && d.precoDe ? (
+            <span style={{ textDecoration: "line-through", textDecorationThickness: 2, opacity: 0.85, whiteSpace: "nowrap" }}>de {precoBr(d.precoDe)}</span>
+          ) : null}
+          <span style={{ textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 13 }}>por apenas</span>
+        </div>
+        <div style={{ fontSize: 42, fontWeight: 800, lineHeight: 1.05, whiteSpace: "nowrap" }}>{d.precoPor != null ? precoBr(d.precoPor) : "R$ --,--"}</div>
+      </div>
+    </div>
+  );
+
+  // Brilhos (losangos) espalhados em volta da foto, só no Story.
+  const brilho = (top: number, left: number, tam: number) => (
+    <div
+      key={`${top}-${left}`}
+      aria-hidden="true"
+      style={{ position: "absolute", top, left, width: tam, height: tam, background: p.faixa, transform: "rotate(45deg)", borderRadius: 2, opacity: 0.9 }}
+    />
+  );
+
   const ofertas = d.ofertas.length ? (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: story ? "center" : "flex-start" }}>
       {d.ofertas.map((o) => (
@@ -177,7 +212,9 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
     </div>
   ) : null;
 
-  const fundo = `radial-gradient(80% 50% at 50% 28%, rgba(255,255,255,0.18) 0%, transparent 70%), linear-gradient(165deg, ${p.fundo} 0%, ${p.fundoEscuro} 100%)`;
+  const fundo = story
+    ? `radial-gradient(70% 40% at 50% 36%, rgba(255,255,255,0.22) 0%, transparent 70%), repeating-linear-gradient(135deg, rgba(255,255,255,0.045) 0 14px, transparent 14px 28px), linear-gradient(165deg, ${p.fundo} 0%, ${p.fundoEscuro} 100%)`
+    : `radial-gradient(80% 50% at 50% 28%, rgba(255,255,255,0.18) 0%, transparent 70%), linear-gradient(165deg, ${p.fundo} 0%, ${p.fundoEscuro} 100%)`;
 
   return (
     <div
@@ -201,7 +238,11 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
           }}
         >
           {faixa && <div style={{ display: "flex", alignItems: "center", paddingBottom: 2 }}>{faixa}</div>}
-          <div style={{ position: "relative", marginTop: 12 }}>
+          <div style={{ position: "relative", marginTop: 14 }}>
+            {brilho(10, -26, 9)}
+            {brilho(lado * 0.55, -18, 6)}
+            {brilho(lado - 8, lado + 14, 8)}
+            {brilho(lado * 0.3, lado + 20, 6)}
             {foto}
             {selo && (
               <div data-por-cima-da-foto style={{ position: "absolute", top: -22, right: -28, padding: 6 }}>
@@ -211,9 +252,11 @@ const ArtePromocao = forwardRef<HTMLDivElement, { d: DadosArtePromocao }>(functi
           </div>
           <div style={{ marginTop: 10 }}>{nome}</div>
           {descricao && <div style={{ marginTop: 4, maxWidth: 296 }}>{descricao}</div>}
-          <div style={{ marginTop: 12 }}>{preco}</div>
-          {ofertas && <div style={{ marginTop: 10 }}>{ofertas}</div>}
-          <div style={{ marginTop: 10, fontSize: 14, color: p.textoSuave }}>Garanta o seu pelo link{"\u00a0"}↓</div>
+          <div style={{ marginTop: 14 }}>{cupom}</div>
+          {ofertas && <div style={{ marginTop: 12 }}>{ofertas}</div>}
+          <div style={{ marginTop: 14, fontSize: 13.5, fontWeight: 600, color: p.texto, border: `1.5px solid ${p.faixa}`, borderRadius: 999, padding: "6px 14px" }}>
+            Toque no link e garanta o seu{"\u00a0"}↓
+          </div>
         </div>
       ) : (
         <div style={{ height: "100%", display: "flex", flexDirection: "column", padding: 22, gap: 12 }}>

@@ -282,11 +282,11 @@ export function tamanhoDoNomePromo(nome: string, formato: "quadrado" | "story"):
 // para tudo caber e sobrar o espaço do adesivo de link embaixo.
 export function ladoDaFotoNoStory(d: { nome: string; descricao?: string; ofertas: number }): number {
   // O conteúdo mora só entre as margens seguras (MARGEM_SEGURA_STORY), então a foto é um pouco menor que antes.
-  let lado = 220;
-  if (d.nome.trim().length > 16) lado -= 36;
-  if (d.descricao?.trim()) lado -= 26;
-  if (d.ofertas > 0) lado -= d.ofertas > 2 ? 64 : 34;
-  return Math.max(140, lado);
+  let lado = 196;
+  if (d.nome.trim().length > 16) lado -= 30;
+  if (d.descricao?.trim()) lado -= 22;
+  if (d.ofertas > 0) lado -= d.ofertas > 2 ? 56 : 30;
+  return Math.max(124, lado);
 }
 
 // ---------- Página do link (quando a cliente toca no link do Story) ----------

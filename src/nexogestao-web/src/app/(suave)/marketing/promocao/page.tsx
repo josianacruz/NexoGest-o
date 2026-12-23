@@ -195,6 +195,29 @@ export default function CriarPromocaoPage() {
     }
   }
 
+  // WhatsApp com a foto: no celular, abre a lista de compartilhar com a imagem e o texto (com o link) juntos;
+  // a pessoa escolhe o WhatsApp e a conversa. O texto também fica copiado, caso o app não o coloque na legenda.
+  async function mandarNoWhatsApp() {
+    setErro(null);
+    setAviso(null);
+    if (mensagem) navigator.clipboard?.writeText(mensagem).catch(() => {});
+    setGerando(true);
+    try {
+      const blob = await pegarImagem();
+      if (podeCompartilharImagem(blob, nomeArquivo)) {
+        await compartilharImagem(blob, nomeArquivo, mensagem || undefined);
+        setAviso("Escolha o WhatsApp e a conversa. A foto vai com o texto e o link; se o texto não aparecer, é só colar, ele já está copiado.");
+      } else {
+        window.open(linkDoWhatsApp(mensagem), "_blank", "noopener,noreferrer");
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      window.open(linkDoWhatsApp(mensagem), "_blank", "noopener,noreferrer");
+    } finally {
+      setGerando(false);
+    }
+  }
+
   async function baixar() {
     setErro(null);
     setAviso(null);
@@ -369,7 +392,11 @@ export default function CriarPromocaoPage() {
           <button type="button" disabled={!pronto || gerando} onClick={compartilhar} className={`${SUAVE.botaoPrimario} w-full text-base`}>
             {gerando ? "Gerando imagem…" : podeCompartilhar ? "📲 Postar no Story ou Status" : "📲 Baixar para postar"}
           </button>
-          {pronto ? (
+          {pronto && podeCompartilhar ? (
+            <button type="button" disabled={gerando} onClick={mandarNoWhatsApp} className={`${SUAVE.botaoSucesso} w-full text-base`}>
+              💬 Mandar no WhatsApp com a foto
+            </button>
+          ) : pronto ? (
             <a href={linkDoWhatsApp(mensagem)} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} w-full text-base`}>
               💬 Mandar no WhatsApp
             </a>
