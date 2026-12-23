@@ -20,6 +20,7 @@ public static class ConexaoBanco
     {
         if (string.IsNullOrWhiteSpace(conexao))
             return conexao;
+        conexao = DeEndereco(conexao.Trim());
 
         NpgsqlConnectionStringBuilder b;
         try
@@ -41,6 +42,36 @@ public static class ConexaoBanco
         if (b.Host?.Contains("-pooler", StringComparison.OrdinalIgnoreCase) == true && !Informado("No Reset On Close", "NoResetOnClose"))
             b.NoResetOnClose = true;
 
+        return b.ConnectionString;
+    }
+
+    // O painel do Neon mostra a conexão como endereço (postgresql://usuario:senha@host/banco?sslmode=require).
+    // O Npgsql só entende "chave=valor", então o endereço vira esse formato. Assim dá para colar no Render o que o
+    // Neon mostra, sem editar nada.
+    public static string DeEndereco(string conexao)
+    {
+        if (!conexao.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) && !conexao.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+            return conexao;
+        if (!Uri.TryCreate(conexao, UriKind.Absolute, out var u) || string.IsNullOrEmpty(u.Host))
+            return conexao;
+
+        var b = new NpgsqlConnectionStringBuilder { Host = u.Host, Port = u.Port > 0 ? u.Port : 5432 };
+        var banco = Uri.UnescapeDataString(u.AbsolutePath.TrimStart('/'));
+        if (banco.Length > 0) b.Database = banco;
+        var pessoa = u.UserInfo.Split(':', 2);
+        if (pessoa[0].Length > 0) b.Username = Uri.UnescapeDataString(pessoa[0]);
+        if (pessoa.Length > 1) b.Password = Uri.UnescapeDataString(pessoa[1]);
+
+        foreach (var par in u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = par.Split('=', 2);
+            var valor = kv.Length > 1 ? Uri.UnescapeDataString(kv[1]) : "";
+            if (kv[0].Equals("sslmode", StringComparison.OrdinalIgnoreCase) && Enum.TryParse<SslMode>(valor.Replace("-", ""), true, out var modo))
+                b.SslMode = modo;
+            // channel_binding e outros parâmetros do libpq: o Npgsql cuida sozinho ou não usa.
+        }
+        if (!u.Query.Contains("sslmode", StringComparison.OrdinalIgnoreCase))
+            b.SslMode = SslMode.Require;
         return b.ConnectionString;
     }
 

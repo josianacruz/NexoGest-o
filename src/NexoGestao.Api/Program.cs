@@ -223,8 +223,12 @@ if (!string.IsNullOrWhiteSpace(conexaoMigracoes))
 }
 else
 {
+    // Sem a conexão de migrations, a conexão do dia a dia só migra quando há migration pendente. Assim o sistema
+    // pode usar um usuário do banco que só lê e grava dados (tools/dev/acesso-minimo.sql), sem poder mexer em tabelas.
     using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (db.Database.GetPendingMigrations().Any())
+        db.Database.Migrate();
 }
 
 // Configure the HTTP request pipeline.

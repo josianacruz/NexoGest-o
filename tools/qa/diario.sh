@@ -25,6 +25,9 @@ for i in $(seq 1 15); do pg_isready -h 127.0.0.1 -q && break; sleep 1; done
 psql_admin -qtc "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nexo') THEN CREATE ROLE nexo LOGIN PASSWORD 'nexo' CREATEDB; END IF; END\$\$;" >/dev/null
 psql_admin -qc "DROP DATABASE IF EXISTS nexo_diario" >/dev/null
 psql_admin -qc "CREATE DATABASE nexo_diario OWNER nexo" >/dev/null
+# Igual à produção: o sistema entra com um usuário que só lê e grava dados (nexo_app) e quem migra é o dono (nexo).
+psql_admin -qtc "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nexo_app') THEN CREATE ROLE nexo_app LOGIN PASSWORD 'nexo_app'; END IF; IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nexo_backup') THEN CREATE ROLE nexo_backup NOLOGIN; END IF; END\$\$;" >/dev/null
+PGPASSWORD=nexo psql -h 127.0.0.1 -U nexo -d nexo_diario -q -v ON_ERROR_STOP=1 -f "$REPO/tools/dev/acesso-minimo.sql" >/dev/null
 
 # 2. Testes automáticos do servidor e do site
 if (cd "$REPO" && dotnet test tests/NexoGestao.Tests > "$TMP/dotnet-test.txt" 2>&1); then
@@ -42,7 +45,8 @@ fi
 
 # 3. API local + testes de ponta a ponta
 export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5104
-export ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=nexo_diario;Username=nexo;Password=nexo"
+export ConnectionStrings__DefaultConnection="Host=127.0.0.1;Port=5432;Database=nexo_diario;Username=nexo_app;Password=nexo_app"
+export ConnectionStrings__Migracoes="Host=127.0.0.1;Port=5432;Database=nexo_diario;Username=nexo;Password=nexo"
 export Jwt__Key="chave-local-so-para-o-teste-diario-1234567890abcdef" Jwt__Issuer=NexoGestao Jwt__Audience=NexoGestao Jwt__ExpiresInMinutes=60
 export Cors__AllowedOrigins="http://localhost:3000,http://127.0.0.1:3000" Admin__Emails="admin@qa.dev"
 (cd "$REPO/src/NexoGestao.Api" && setsid dotnet run --no-launch-profile > "$TMP/api.txt" 2>&1 &)
@@ -52,6 +56,16 @@ if ! curl -s -o /dev/null http://127.0.0.1:5104/health; then
 else
   inicio=$(date +%s%N); curl -s -o /dev/null http://127.0.0.1:5104/health; ms=$(( ($(date +%s%N) - inicio) / 1000000 ))
   registrar APROVADO baixa "Servidor local ligou" "health em ${ms} ms"
+  # O usuário do sistema não pode criar, alterar nem apagar tabelas (acesso mínimo, etapa 3 da segurança).
+  negadas=0
+  for comando in 'CREATE TABLE qa_invasor(id int)' 'ALTER TABLE "Empresas" ADD COLUMN qa_x int' 'DROP TABLE "Empresas"' 'TRUNCATE "Empresas"'; do
+    PGPASSWORD=nexo_app psql -h 127.0.0.1 -U nexo_app -d nexo_diario -qtAc "$comando" >/dev/null 2>&1 || negadas=$((negadas + 1))
+  done
+  if [ "$negadas" -eq 4 ]; then
+    registrar APROVADO alta "Usuário do sistema não mexe na estrutura do banco" "4 de 4 comandos negados"
+  else
+    registrar REPROVADO alta "Usuário do sistema não mexe na estrutura do banco" "só $negadas de 4 comandos negados"
+  fi
   # script|gravidade|o que testa
   while IFS='|' read -r script grav nome; do
     [ -f "$REPO/tools/qa/$script" ] || continue
