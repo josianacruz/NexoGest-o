@@ -21,6 +21,8 @@ interface ProdutoInfo {
   itensDoCombo?: string | null;
   frase?: string | null; // frase curta da dona, embaixo do nome
   whatsApp?: string | null;
+  // Pix da loja com o total de cada opção, já pronto para copiar (só vem quando a loja cadastrou a chave).
+  pix?: { recebedor: string; opcoes: { quantidade: number; total: number; copiaECola: string }[] } | null;
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -44,7 +46,9 @@ export default function InteressePage() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
-  const [quantidade, setQuantidade] = useState(1); // opção escolhida: 1 unidade ou uma oferta ("2 por R$ 25")
+  const [quantidade, setQuantidade] = useState(1);
+  const [qrPix, setQrPix] = useState<string | null>(null);
+  const [pixCopiado, setPixCopiado] = useState(false); // opção escolhida: 1 unidade ou uma oferta ("2 por R$ 25")
 
   useEffect(() => {
     if (!token) return;
@@ -103,13 +107,29 @@ export default function InteressePage() {
     </main>
   );
 
+  // QR Code do Pix da opção escolhida (muda quando a cliente troca a quantidade).
+  const pixDaOpcao = info?.pix?.opcoes.find((o) => o.quantidade === quantidade) ?? info?.pix?.opcoes[0] ?? null;
+  const codigoPix = pixDaOpcao?.copiaECola ?? null;
+  useEffect(() => {
+    setPixCopiado(false);
+    if (!codigoPix) {
+      setQrPix(null);
+      return;
+    }
+    import("qrcode")
+      .then((m) => m.default.toDataURL(codigoPix, { margin: 1, width: 240 }))
+      .then(setQrPix)
+      .catch(() => setQrPix(null));
+  }, [codigoPix]);
+
   if (carregando) return casca(<p style={{ color: p.textoSuave }}>Carregando…</p>);
   if (!info) return casca(<p style={{ color: p.textoSuave }}>{erro ?? "Link inválido."}</p>);
 
   const loja = separarNomeEslogan(info.empresaNome ?? "").nome;
   const opcoes = opcoesDeCompra(info.preco, info.faixasPreco);
   const escolhida = opcoes.find((o) => o.quantidade === quantidade) ?? opcoes[0];
-  const linkZap = info.disponivel ? criarLinkWhatsAppComTexto(info.whatsApp, mensagemDeInteresse(info.produtoNome, escolhida)) : null;
+  const temPix = !!(info.disponivel && pixDaOpcao);
+  const linkZap = info.disponivel ? criarLinkWhatsAppComTexto(info.whatsApp, mensagemDeInteresse(info.produtoNome, escolhida, temPix)) : null;
   const botaoForte = { background: p.destaque, color: p.textoNoDestaque, boxShadow: `0 10px 28px ${p.destaque}55` };
   const campo = "w-full rounded-2xl border border-white/25 bg-white/10 px-4 py-3 text-base text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none";
 
@@ -154,8 +174,8 @@ export default function InteressePage() {
       )}
 
       {opcoes.length > 1 ? (
-        <div className="mt-5 flex w-full flex-col items-center gap-2" role="radiogroup" aria-label="Escolha a opção">
-          <span className="text-sm font-semibold" style={{ color: p.textoSuave }}>
+        <div className={`mt-5 w-full ${opcoes.length > 3 ? "grid max-w-[340px] grid-cols-2 gap-2 self-center" : "flex flex-col items-center gap-2"}`} role="radiogroup" aria-label="Escolha a opção">
+          <span className={`text-sm font-semibold ${opcoes.length > 3 ? "col-span-2 text-center" : ""}`} style={{ color: p.textoSuave }}>
             Escolha a sua opção
           </span>
           {opcoes.map((f) => {
@@ -167,7 +187,7 @@ export default function InteressePage() {
                 role="radio"
                 aria-checked={ativa}
                 onClick={() => setQuantidade(f.quantidade)}
-                className="flex w-full max-w-[300px] items-center justify-between gap-3 rounded-2xl px-5 py-3 text-left text-lg font-bold transition"
+                className={`flex w-full items-center justify-between gap-2 rounded-2xl text-left font-bold transition ${opcoes.length > 3 ? "px-3 py-3 text-base" : "max-w-[300px] px-5 py-3 text-lg"}`}
                 style={ativa ? { ...botaoForte, border: `2px solid ${p.destaque}` } : { border: "2px solid rgba(255,255,255,0.35)", color: p.texto, background: "rgba(255,255,255,0.08)" }}
               >
                 <span>
@@ -182,6 +202,32 @@ export default function InteressePage() {
         <span className="mt-4 rounded-full px-6 py-3 text-3xl font-bold" style={botaoForte}>
           {precoBr(info.preco)}
         </span>
+      )}
+
+      {temPix && pixDaOpcao && !enviado && (
+        <div className="mt-6 flex w-full max-w-[340px] flex-col items-center gap-3 rounded-3xl bg-white/10 p-5">
+          <span className="text-sm font-semibold uppercase" style={{ letterSpacing: "0.12em", color: p.textoSuave }}>
+            Pague com Pix
+          </span>
+          <span className="text-3xl font-bold">{precoBr(pixDaOpcao.total)}</span>
+          {qrPix && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={qrPix} alt="QR Code do Pix" className="h-52 w-52 rounded-2xl bg-white p-2" />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(pixDaOpcao.copiaECola).then(() => setPixCopiado(true)).catch(() => {});
+            }}
+            className="min-h-12 w-full rounded-2xl px-5 text-base font-bold"
+            style={botaoForte}
+          >
+            {pixCopiado ? "Copiado! Cole no app do banco" : "Copiar Pix copia e cola"}
+          </button>
+          <span className="text-xs" style={{ color: p.textoSuave }}>
+            Confira se quem recebe é {info.pix?.recebedor}. Depois de pagar, mande o comprovante no WhatsApp.
+          </span>
+        </div>
       )}
 
       <div className="mt-8 flex w-full flex-col gap-3">

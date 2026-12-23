@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Pix;
 using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 
@@ -67,6 +68,25 @@ public class InteressePublicoController : ControllerBase
             itensDoCombo = itens.Count == 0 ? null : string.Join(" + ", itens.Select(i => i.Quantidade > 1 ? $"{i.Quantidade} {i.Nome}" : i.Nome));
         }
 
+        // Pix da loja com o total certo de cada opção (1 unidade e cada "N por R$ X"): a cliente escolhe e já paga.
+        // A chave é a mesma que a loja usa no caixa e nas cobranças; o dinheiro cai direto na conta dela.
+        var faixas = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson);
+        object? pix = null;
+        var pixDaLoja = disponivel ? await PixDaLoja.ObterAsync(Context, produto.EmpresaId) : null;
+        if (pixDaLoja is not null)
+        {
+            var quantidades = new[] { 1 }.Concat(faixas.Select(f => f.Quantidade)).Where(q => q >= 1).Distinct().OrderBy(q => q);
+            pix = new
+            {
+                recebedor = pixDaLoja.NomeRecebedor,
+                opcoes = quantidades.Select(q =>
+                {
+                    var total = PrecoPorQuantidade.Total(produto.Preco, faixas, q);
+                    return new { quantidade = q, total, copiaECola = total > 0 ? PixDaLoja.Gerar(pixDaLoja, total, $"LINK{produto.Id}Q{q}") : null };
+                }).Where(o => o.copiaECola is not null).ToList(),
+            };
+        }
+
         return Ok(new
         {
             disponivel,
@@ -76,10 +96,11 @@ public class InteressePublicoController : ControllerBase
             preco = produto.Preco,
             fotoUrl = produto.FotoUrl,
             // Preço por quantidade ("2 por R$ 25") e o WhatsApp da loja, para o botão "Quero" abrir a conversa.
-            faixasPreco = PrecoPorQuantidade.Ler(produto.FaixasPrecoJson),
+            faixasPreco = faixas,
             itensDoCombo,
             frase = produto.Frase,
             whatsApp = disponivel ? empresa?.WhatsApp : null,
+            pix,
         });
     }
 

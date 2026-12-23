@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -254,6 +254,29 @@ public class NichosSemMisturaTests
         var raiz = JsonDocument.Parse(JsonSerializer.Serialize(r.Value)).RootElement;
         Assert.Equal("Na embalagem, com uma mensagem especial", raiz.GetProperty("frase").GetString());
         Assert.Equal(JsonValueKind.Null, raiz.GetProperty("itensDoCombo").ValueKind);
+    }
+
+    [Fact]
+    public async Task Link_de_interesse_traz_o_pix_com_o_total_de_cada_quantidade()
+    {
+        var db = await ProdutoComLink("Loja");
+        var produto = await db.Produtos.IgnoreQueryFilters().FirstAsync(p => p.LinkStoryToken == "tok123");
+        produto.Preco = 15;
+        produto.FaixasPrecoJson = "[{\"quantidade\":2,\"preco\":25},{\"quantidade\":3,\"preco\":40}]";
+        await db.SaveChangesAsync();
+
+        // Sem chave Pix cadastrada: não vem Pix.
+        var sem = JsonDocument.Parse(JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await new InteressePublicoController(db).Obter("tok123")).Value)).RootElement;
+        Assert.Equal(JsonValueKind.Null, sem.GetProperty("pix").ValueKind);
+
+        db.ConfiguracoesPix.Add(new ConfiguracaoPix { EmpresaId = produto.EmpresaId, TipoChavePix = TipoChavePix.Celular, ChavePix = "+5516999990000", NomeRecebedor = "LOJA TESTE", CidadeRecebedor = "RIBEIRAO PRETO" });
+        await db.SaveChangesAsync();
+        var raiz = JsonDocument.Parse(JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await new InteressePublicoController(db).Obter("tok123")).Value)).RootElement;
+        var opcoes = raiz.GetProperty("pix").GetProperty("opcoes").EnumerateArray().ToList();
+        Assert.Equal(new[] { 1, 2, 3 }, opcoes.Select(o => o.GetProperty("quantidade").GetInt32()));
+        Assert.Equal(new[] { 15m, 25m, 40m }, opcoes.Select(o => o.GetProperty("total").GetDecimal()));
+        // O valor vai dentro do código do Pix (campo 54).
+        Assert.Contains("540540.00", opcoes[2].GetProperty("copiaECola").GetString());
     }
 
     [Fact]
