@@ -47,8 +47,31 @@ public class ConexaoBancoTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("postgresql://u:p@host/db?sslmode=require")]
-    public void Texto_vazio_ou_em_formato_de_url_nao_e_alterado(string? entrada) => Assert.Equal(entrada, ConexaoBanco.Ajustar(entrada));
+    public void Texto_vazio_nao_e_alterado(string? entrada) => Assert.Equal(entrada, ConexaoBanco.Ajustar(entrada));
+
+    // O que o painel do Neon mostra (endereço) vira "chave=valor", que é o que o Npgsql entende.
+    [Fact]
+    public void Endereco_do_neon_vira_chave_valor_com_os_ajustes()
+    {
+        var b = Ler(ConexaoBanco.Ajustar("postgresql://nexo_app:s%40nha%2Fx@ep-abc-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"));
+        Assert.Equal("ep-abc-pooler.sa-east-1.aws.neon.tech", b.Host);
+        Assert.Equal(5432, b.Port);
+        Assert.Equal("neondb", b.Database);
+        Assert.Equal("nexo_app", b.Username);
+        Assert.Equal("s@nha/x", b.Password);
+        Assert.Equal(SslMode.Require, b.SslMode);
+        Assert.True(b.NoResetOnClose);                  // pooler
+        Assert.Equal(30, b.ConnectionIdleLifetime);
+    }
+
+    [Fact]
+    public void Endereco_sem_sslmode_exige_ssl_e_respeita_a_porta()
+    {
+        var b = Ler(ConexaoBanco.Ajustar("postgres://u:p@host:6543/db"));
+        Assert.Equal(6543, b.Port);
+        Assert.Equal(SslMode.Require, b.SslMode);
+        Assert.Equal("db", b.Database);
+    }
 
     [Fact]
     public void Reconhece_falhas_de_conexao_mesmo_dentro_de_outras_excecoes()
