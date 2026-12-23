@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { API_URL, FalhaDeRede, apiFetch } from "../../lib/api";
 import { codigoDoEndereco, oQueFaltaNaSenha } from "../../lib/senha";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
+import { pedirParaGuardarSenha } from "../../lib/guardarSenha";
+
+const CHAVE_EMAIL = "nexo_email_lembrado"; // o mesmo e-mail que a tela de entrar lembra neste aparelho
 
 // Página aberta pelo link do e-mail "Esqueci minha senha": a pessoa cria a senha nova.
 export default function NovaSenhaPage() {
@@ -18,8 +22,15 @@ export default function NovaSenhaPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [pronto, setPronto] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // E-mail desta conta, se a tela de entrar já o lembrou neste aparelho: assim o celular sabe de qual conta trocar a senha.
+  const [emailLembrado, setEmailLembrado] = useState("");
 
   useEffect(() => {
+    try {
+      setEmailLembrado(localStorage.getItem(CHAVE_EMAIL) ?? "");
+    } catch {
+      /* sem armazenamento */
+    }
     setCodigo(codigoDoEndereco(window.location.search));
     setLido(true);
   }, []);
@@ -29,6 +40,8 @@ export default function NovaSenhaPage() {
   async function salvar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (salvando || !codigo) return;
+    // Com "mostrar as senhas" ligado os campos viram texto e o celular não reconhece a senha para salvar.
+    if (mostrar) flushSync(() => setMostrar(false));
     if (falta.length > 0) return setErro(`Falta na senha: ${falta.join(", ")}.`);
     if (senha !== repetir) return setErro("As duas senhas estão diferentes.");
     setErro(null);
@@ -40,7 +53,10 @@ export default function NovaSenhaPage() {
         body: JSON.stringify({ codigo, novaSenha: senha }),
       }, { timeoutMs: 90_000 }); // o servidor grátis pode levar cerca de 1 minuto para acordar
       const d = await res.json().catch(() => null);
-      if (res.ok) setPronto(d?.mensagem ?? "Senha trocada.");
+      if (res.ok) {
+        if (emailLembrado) await pedirParaGuardarSenha(emailLembrado, senha);
+        setPronto(d?.mensagem ?? "Senha trocada.");
+      }
       else setErro(d?.mensagem ?? "Não foi possível trocar a senha.");
     } catch (err) {
       setErro(err instanceof FalhaDeRede ? "O servidor estava dormindo e não respondeu a tempo. Espere 1 minuto e tente de novo." : "Não foi possível trocar a senha. Tente de novo.");
@@ -74,7 +90,11 @@ export default function NovaSenhaPage() {
               </Link>
             </div>
           ) : (
-            <form onSubmit={salvar} className="grid gap-4">
+            <form onSubmit={salvar} method="post" action="#" className="grid gap-4" autoComplete="on">
+              {/* Campo escondido com o e-mail: o celular usa para atualizar a senha guardada da conta certa. */}
+              {emailLembrado && (
+                <input type="email" name="email" autoComplete="username" value={emailLembrado} readOnly hidden aria-hidden="true" tabIndex={-1} />
+              )}
               <div>
                 <label htmlFor="senha" className={SUAVE.rotulo}>
                   Senha nova
@@ -86,7 +106,7 @@ export default function NovaSenhaPage() {
                 <label htmlFor="repetir" className={SUAVE.rotulo}>
                   Repita a senha nova
                 </label>
-                <input id="repetir" type={mostrar ? "text" : "password"} autoComplete="new-password" value={repetir} onChange={(e) => setRepetir(e.target.value)} required className={SUAVE.campo} />
+                <input id="repetir" name="repetir-senha" type={mostrar ? "text" : "password"} autoComplete="new-password" value={repetir} onChange={(e) => setRepetir(e.target.value)} required className={SUAVE.campo} />
               </div>
               <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
                 <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={mostrar} onChange={(e) => setMostrar(e.target.checked)} />

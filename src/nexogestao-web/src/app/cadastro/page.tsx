@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
@@ -10,6 +11,7 @@ import { CartoesDeRamo } from "../_suave/CartoesDeRamo";
 import { perfilDoParametro } from "../../lib/landing";
 import { salvarSessao } from "../../lib/auth";
 import { telefoneDoCadastro } from "../../lib/telefone";
+import { pedirParaGuardarSenha } from "../../lib/guardarSenha";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
@@ -95,6 +97,8 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (carregando) return;
+    // Com "mostrar senha" ligado o campo vira texto e o celular não reconhece a senha para salvar: volta a esconder antes.
+    if (mostrarSenha) flushSync(() => setMostrarSenha(false));
     if (tipo === null) {
       setErro("Escolha o que você faz no seu negócio.");
       setPasso("ramo");
@@ -165,6 +169,8 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
       const empresa = await resEmpresa.json();
       definirEmpresaAtiva(empresa.id);
 
+      // Conta nova criada: pede ao celular/navegador para oferecer "Salvar senha?" (o sistema não guarda a senha).
+      if (!jaLogada) await pedirParaGuardarSenha(emailLimpo, senha);
       router.push("/inicio");
     } catch (err) {
       setErro(textoDoErro(err, err instanceof Error ? err.message : "Não foi possível criar sua conta. Tente de novo."));
