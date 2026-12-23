@@ -292,9 +292,10 @@ export function ladoDaFotoNoStory(d: { nome: string; descricao?: string; ofertas
 // ---------- Página do link (quando a cliente toca no link do Story) ----------
 
 // Mensagem que já vai escrita quando a cliente toca em "Quero o meu pelo WhatsApp", com a opção que ela escolheu.
-export function mensagemDeInteresse(nome: string, opcao: { quantidade: number; preco: number }): string {
+export function mensagemDeInteresse(nome: string, opcao: { quantidade: number; preco: number }, pagaComPix = false): string {
   const item = nome.trim();
   const qual = opcao.quantidade > 1 ? `${opcao.quantidade} ${item} por ${precoBr(opcao.preco)}` : `o ${item} (${precoBr(opcao.preco)})`;
+  if (pagaComPix) return `Oi! Vi no seu Story e quero ${qual}. Vou pagar pelo Pix de ${precoBr(opcao.preco)} e te mando o comprovante aqui.`;
   return `Oi! Vi no seu Story e quero ${qual}. Ainda tem?`;
 }
 

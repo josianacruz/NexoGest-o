@@ -162,3 +162,11 @@ test("Story do produto: a foto encolhe para o texto caber entre as margens segur
   assert.ok(MARGEM_SEGURA_STORY.topo >= 90 && MARGEM_SEGURA_STORY.base >= 110);
 });
 
+test("mensagem do link: com Pix, já diz que vai pagar o total certo", async () => {
+  const { mensagemDeInteresse } = await import("../src/lib/storyProduto.ts");
+  const m = mensagemDeInteresse("Mini Jesus", { quantidade: 3, preco: 35 }, true);
+  assert.match(m, /3 Mini Jesus por R\$\s35,00/);
+  assert.match(m, /Pix de R\$\s35,00/);
+  assert.match(mensagemDeInteresse("Mini Jesus", { quantidade: 1, preco: 15 }), /Ainda tem\?/);
+});
+
