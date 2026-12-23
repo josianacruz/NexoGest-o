@@ -10,7 +10,7 @@ import { useCaixa } from "../../_suave/caixa/useCaixa";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle } from "../../_components/ui";
 import { avisarPagamento } from "../../../lib/pagamentoOk";
-import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
+import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoSemResposta } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
@@ -512,7 +512,7 @@ function VendasConteudo() {
       abrirDetalhe(null);
       await carregarTudo();
     } catch {
-      setErroDetalhe("Sem conexão. Tente de novo.");
+      setErroDetalhe(textoSemResposta());
     } finally {
       setSalvando(false);
     }

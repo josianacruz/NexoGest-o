@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Modal from "./Modal";
 import { inputStyle, labelStyle, botaoPrimario, botaoTexto } from "./ui";
-import { API_URL, textoDoErro } from "../../lib/api";
+import { API_URL, textoDoErro, textoSemResposta } from "../../lib/api";
 import { buscarSugestaoDeNome } from "../../lib/codigoBarras";
 import { filtrarNomeDeItem } from "../../lib/campos";
 
@@ -85,7 +85,7 @@ export default function CadastroRapidoPorCodigo({
       }
       onCriado({ id: data.id, nome: data.nome, preco: Number(data.preco ?? valor), codigoBarras: data.codigoBarras ?? codigo });
     } catch (ex) {
-      setErro(textoDoErro(ex, "Sem conexão com o servidor. O que você digitou continua aqui; tente de novo."));
+      setErro(textoDoErro(ex, textoSemResposta()));
     } finally {
       setSalvando(false);
     }

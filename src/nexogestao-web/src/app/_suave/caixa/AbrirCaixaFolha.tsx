@@ -31,7 +31,7 @@ export default function AbrirCaixaFolha({ aoFechar, aoAbrir }: { aoFechar: () =>
       aoAbrir?.();
       aoFechar();
     } catch {
-      setErro("Não consegui abrir o caixa. Confira a internet e tente de novo.");
+      setErro("Não consegui abrir o caixa. Tente de novo em alguns segundos.");
     } finally {
       setOcupado(false);
     }
