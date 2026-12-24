@@ -16,6 +16,7 @@ import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
 import { telefoneDoCadastro } from "../../../lib/telefone";
+import { mascaraTelefone } from "../../../lib/campos";
 
 interface Cliente {
   id: number;
@@ -969,7 +970,7 @@ export default function AgendaPage() {
               {novaCliente ? (
                 <div className="grid gap-2">
                   <input id="agenda-cliente" value={nomeNova} onChange={(e) => setNomeNova(e.target.value)} placeholder="Nome" maxLength={120} autoFocus className={inputStyle} />
-                  <input value={telefoneNova} onChange={(e) => setTelefoneNova(e.target.value)} placeholder="Celular com DDD (pode deixar em branco)" type="tel" inputMode="tel" maxLength={20} aria-label="Celular com DDD" className={inputStyle} />
+                  <input value={telefoneNova} onChange={(e) => setTelefoneNova(mascaraTelefone(e.target.value))} placeholder="Celular com DDD (pode deixar em branco)" type="tel" inputMode="tel" maxLength={20} aria-label="Celular com DDD" className={inputStyle} />
                   <button type="button" onClick={() => setNovaCliente(false)} className={`${botaoTexto} self-start`}>
                     Escolher alguém que já está cadastrado
                   </button>

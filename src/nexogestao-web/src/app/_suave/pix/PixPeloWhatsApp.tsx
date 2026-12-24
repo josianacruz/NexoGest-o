@@ -5,6 +5,7 @@ import { textoDoErro } from "../../../lib/api";
 import { linkDaPaginaDePagar, mensagemDoPixPeloWhatsApp, primeiroNome, type AssuntoDoPix } from "../../../lib/linkDePagamento";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { criarLinkWhatsAppComTexto, normalizarTelefone } from "../../../lib/whatsapp";
+import { mascaraTelefone } from "../../../lib/campos";
 import { useEmpresa } from "../EmpresaContext";
 import { SUAVE } from "../tokens";
 import { usePixDaLoja } from "./usePixDaLoja";
@@ -193,7 +194,7 @@ export default function PixPeloWhatsApp({
               inputMode="tel"
               autoComplete="off"
               value={numero}
-              onChange={(e) => setNumero(e.target.value)}
+              onChange={(e) => setNumero(mascaraTelefone(e.target.value))}
               placeholder="(16) 99999-9999"
               aria-label={`WhatsApp${nome ? ` de ${nome}` : ""}`}
               className={`${SUAVE.campo} !w-44 !py-2`}

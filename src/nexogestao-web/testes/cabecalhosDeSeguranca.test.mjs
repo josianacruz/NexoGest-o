@@ -25,11 +25,11 @@ test("câmera só para o próprio site; microfone e localização desligados", (
 test("política completa libera só a API do sistema e o Open Food Facts para conexões", () => {
   const csp = politicaDeConteudo("https://nexogestao-api.onrender.com/");
   const conectar = csp.split("; ").find((d) => d.startsWith("connect-src"));
-  assert.equal(conectar, "connect-src 'self' https://nexogestao-api.onrender.com https://world.openfoodfacts.org");
+  assert.equal(conectar, "connect-src 'self' https://nexogestao-api.onrender.com https://world.openfoodfacts.org https://viacep.com.br");
   assert.match(csp, /default-src 'self'/);
 });
 
 test("endereço da API inválido ou vazio não quebra a política", () => {
   assert.doesNotThrow(() => politicaDeConteudo("não é endereço"));
-  assert.match(politicaDeConteudo(undefined), /connect-src 'self' https:\/\/world.openfoodfacts.org/);
+  assert.match(politicaDeConteudo(undefined), /connect-src 'self' https:\/\/world.openfoodfacts.org https:\/\/viacep.com.br/);
 });

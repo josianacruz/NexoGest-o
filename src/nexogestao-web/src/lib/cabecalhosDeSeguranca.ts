@@ -24,7 +24,7 @@ function origemDe(endereco: string | undefined): string | null {
 
 export function politicaDeConteudo(apiUrl: string | undefined): string {
   const api = origemDe(apiUrl);
-  const conectar = ["'self'", api, "https://world.openfoodfacts.org"].filter(Boolean).join(" ");
+  const conectar = ["'self'", api, "https://world.openfoodfacts.org", "https://viacep.com.br"].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
     // O Next põe scripts pequenos direto na página (tema claro/escuro, dados da rota). Sem nonce, precisa de 'unsafe-inline'.

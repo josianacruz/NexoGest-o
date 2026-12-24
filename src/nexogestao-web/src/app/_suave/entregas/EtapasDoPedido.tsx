@@ -5,6 +5,7 @@ import { API_URL, textoSemResposta } from "../../../lib/api";
 import { copiarTexto } from "../../../lib/copiar";
 import { ORDEM_DAS_ETAPAS, linkDoMotoboy, mensagemParaOMotoboy, mostrarTelefone, nomeDaEtapa, proximaEtapa, type Entregador, type Etapa } from "../../../lib/entregas";
 import { criarLinkWhatsAppComTexto, normalizarTelefone } from "../../../lib/whatsapp";
+import { mascaraTelefone } from "../../../lib/campos";
 import type { Modo } from "../../../lib/pedidoOnline";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto } from "../../_components/ui";
 
@@ -210,7 +211,7 @@ export default function EtapasDoPedido({
                 <input
                   id={`tel-entregador-${pedido.id}`}
                   value={telefone}
-                  onChange={(e) => setTelefone(e.target.value.replace(/[^\d()\s+-]/g, "").slice(0, 20))}
+                  onChange={(e) => setTelefone(mascaraTelefone(e.target.value))}
                   placeholder="(16) 99999-9999"
                   inputMode="tel"
                   type="tel"

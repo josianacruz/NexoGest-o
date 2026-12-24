@@ -36,6 +36,43 @@ export function mascaraTelefone(texto: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+// CEP enquanto digita: "14010000" -> "14010-000".
+export function mascaraCEP(texto: string): string {
+  const d = soDigitos(texto).slice(0, 8);
+  return d.length <= 5 ? d : `${d.slice(0, 5)}-${d.slice(5)}`;
+}
+
+// Monta o endereço a partir da resposta do ViaCEP (rua, bairro, cidade/UF e CEP).
+// Devolve null se o CEP não existe. O número e o complemento a pessoa põe depois, no mesmo campo.
+export function montarEnderecoDoCep(dados: unknown): string | null {
+  if (!dados || typeof dados !== "object") return null;
+  const d = dados as Record<string, unknown>;
+  if (d.erro) return null;
+  const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const rua = texto(d.logradouro);
+  const bairro = texto(d.bairro);
+  const cidade = texto(d.localidade);
+  const uf = texto(d.uf);
+  const cep = mascaraCEP(texto(d.cep));
+  if (!cidade && !rua) return null;
+  const cidadeUf = cidade && uf ? `${cidade}/${uf}` : cidade || uf;
+  return [rua, bairro, cidadeUf, cep ? `CEP ${cep}` : ""].filter(Boolean).join(", ");
+}
+
+// Busca o endereço pelo CEP no ViaCEP (grátis, sem chave). Null = não achou ou sem internet:
+// quem chamou deixa a pessoa escrever o endereço à mão, sem travar.
+export async function buscarEnderecoPorCep(cep: string): Promise<string | null> {
+  const d = soDigitos(cep);
+  if (d.length !== 8) return null;
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${d}/json/`);
+    if (!r.ok) return null;
+    return montarEnderecoDoCep(await r.json());
+  } catch {
+    return null;
+  }
+}
+
 export function telefoneComDDD(texto: string): boolean {
   let d = soDigitos(texto);
   if (d.length === 12 || d.length === 13) d = d.startsWith("55") ? d.slice(2) : "";

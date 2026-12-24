@@ -19,7 +19,7 @@ import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
 import { conferirPrecoCombinado, descontoEmReais, descontoPorValorFinal, lerValor } from "../../../lib/desconto";
-import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
+import { textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
@@ -132,8 +132,6 @@ function VendasConteudo() {
   const [salvando, setSalvando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
-  // Busca do produto na nova venda: digitar "jesus" mostra o Jesus e os combos que têm Jesus.
-  const [buscaProduto, setBuscaProduto] = useState("");
   const [filtroPagamento, setFiltroPagamento] = useState("");
   const [vendaDetalhe, setVendaDetalhe] = useState<Venda | null>(null);
   // Cancelar ou excluir pede um segundo toque de confirmação dentro da própria janela da venda.
@@ -261,7 +259,6 @@ function VendasConteudo() {
 
     setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
     setProdutoSelecionado("");
-    setBuscaProduto("");
     setQuantidade("1");
   }
 
@@ -277,7 +274,7 @@ function VendasConteudo() {
         : buscarPorCodigoOuNome(produtos, digitado);
     if (busca.tipo === "varios") {
       const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
-      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Toque no produto na lista.`, tipo: "erro" };
     }
     if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
     if (busca.tipo === "codigoNovo") {
@@ -286,18 +283,23 @@ function VendasConteudo() {
       return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
     }
     const produto = busca.produto;
-    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
-    setCarrinho((atual) => somarNoCarrinho(atual, produto));
-    return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+    // Pela câmera, o produto já entra no carrinho (dá para bipar vários seguidos).
+    // Digitando, ele só fica escolhido: a pessoa confere a quantidade e toca em + Adicionar.
+    if (digitado === undefined) {
+      const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
+      setCarrinho((atual) => somarNoCarrinho(atual, produto));
+      return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+    }
+    setProdutoSelecionado(String(produto.id));
+    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
-  // Toque numa sugestão da lista que aparece enquanto digita.
+  // Toque numa sugestão da lista que aparece enquanto digita: só escolhe, quem adiciona é o botão.
   function escolherSugestao(produtoId: number): AvisoDaLeitura {
     const produto = produtos.find((p) => p.id === produtoId);
     if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
-    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
-    setCarrinho((atual) => somarNoCarrinho(atual, produto));
-    return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+    setProdutoSelecionado(String(produto.id));
+    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
   function removerDoCarrinho(produtoId: number) {
@@ -617,70 +619,41 @@ function VendasConteudo() {
           )}
 
           {!interesseId && (
-            <div data-ajuda="venda-codigo" className="mb-3">
-              <label className={labelStyle}>Código de barras ou nome</label>
+            <div data-ajuda="venda-codigo" className="mb-4">
+              <label className={labelStyle}>Produto</label>
               <div className="mt-1">
                 <CampoCodigoBarras
                   ref={campoCodigo}
                   aoLer={lerCodigo}
                   cameraContinua
                   autoFocus
+                  placeholder="Procure o produto pelo nome ou código"
                   tituloDaCamera="Passe os produtos da venda"
                   sugestoes={(t) => linhasDeProduto(produtos, t)}
                   aoEscolher={escolherSugestao}
                 />
               </div>
-            </div>
-          )}
-
-          {!interesseId && (
-            <div className="flex flex-wrap gap-3 items-end mb-4">
-              <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
-                <label className={labelStyle} htmlFor="venda-busca-produto">Ou escolha pelo nome</label>
-                <input
-                  id="venda-busca-produto"
-                  type="search"
-                  value={buscaProduto}
-                  onChange={(e) => {
-                    const termo = e.target.value;
-                    setBuscaProduto(termo);
-                    // Já deixa escolhido o primeiro que aparece (combo primeiro), para vender com um toque.
-                    const achados = filtrarParaVenda(produtos, termo);
-                    setProdutoSelecionado(termo.trim() && achados.length > 0 ? String(achados[0].id) : "");
-                  }}
-                  placeholder="Digite o nome do produto"
-                  autoComplete="off"
-                  className={inputStyle}
-                />
-                <select data-ajuda="venda-produto"
-                  aria-label="Produto"
-                  value={produtoSelecionado}
-                  onChange={(e) => setProdutoSelecionado(e.target.value)}
-                  className={inputStyle}
-                >
-                  <option value="">
-                    {buscaProduto.trim() && filtrarParaVenda(produtos, buscaProduto).length === 0 ? "Nenhum produto com esse nome" : "Selecione um produto"}
-                  </option>
-                  {filtrarParaVenda(produtos, buscaProduto).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {rotuloParaVenda(p)}
-                    </option>
-                  ))}
-                </select>
+              {produtoSelecionado && (
+                <p className="mt-2 text-sm font-medium">
+                  Escolhido: {produtos.find((p) => p.id === Number(produtoSelecionado))?.nome}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-3 items-end">
+                <div className="flex flex-col gap-1">
+                  <label className={labelStyle}>Qtd.</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={quantidade}
+                    onChange={(e) => setQuantidade(e.target.value)}
+                    className={`${inputStyle} w-20`}
+                  />
+                </div>
+                <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario}>
+                  + Adicionar
+                </button>
+                {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar.</p>}
               </div>
-              <div className="flex flex-col gap-1">
-                <label className={labelStyle}>Qtd.</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={quantidade}
-                  onChange={(e) => setQuantidade(e.target.value)}
-                  className={`${inputStyle} w-20`}
-                />
-              </div>
-              <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario}>
-                + Adicionar
-              </button>
             </div>
           )}
 
