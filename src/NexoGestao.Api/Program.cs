@@ -238,6 +238,13 @@ else
         db.Database.Migrate();
 }
 
+// Loja de demonstração Depósito GM (seed idempotente, direto no banco; ver Data/SeedDepositoGm.cs).
+using (var scopeSeed = app.Services.CreateScope())
+{
+    var dbSeed = scopeSeed.ServiceProvider.GetRequiredService<AppDbContext>();
+    await SeedDepositoGm.GarantirAsync(dbSeed, builder.Configuration, app.Logger);
+}
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
