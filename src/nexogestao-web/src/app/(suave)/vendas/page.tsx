@@ -130,6 +130,11 @@ function VendasConteudo() {
   const [produtoSelecionado, setProdutoSelecionado] = useState("");
   const [quantidade, setQuantidade] = useState("1");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
+  const [modoEntrega, setModoEntrega] = useState<"Retirada" | "Entrega">("Retirada");
+  const [enderecoEntrega, setEnderecoEntrega] = useState("");
+  const [telefoneEntrega, setTelefoneEntrega] = useState("");
+  const [taxaEntrega, setTaxaEntrega] = useState("");
+  const [motoboy, setMotoboy] = useState("");
   const [clienteSelecionado, setClienteSelecionado] = useState("");
   const [valorRecebido, setValorRecebido] = useState("");
   // Desconto na hora: preço combinado por produto (texto do campo) e desconto no total da venda.
@@ -391,9 +396,43 @@ function VendasConteudo() {
       return null;
     }
 
+    if (comandasHabilitadas && modoEntrega === "Entrega" && (!enderecoEntrega.trim() || !telefoneEntrega.trim())) {
+      setErro("Para entrega, informe endereço e telefone do cliente.");
+      return null;
+    }
+
     setSalvando(true);
     setAvisoEstoque(null);
     try {
+      // Entrega lançada no caixa (telefone/WhatsApp): vira comanda aberta e cai em Entregas;
+      // o pagamento é fechado na comanda ao entregar, igual ao pedido do site.
+      if (comandasHabilitadas && modoEntrega === "Entrega" && !interesseId) {
+        const resEntrega = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            nomeCliente: clientes.find((c) => String(c.id) === clienteSelecionado)?.nome ?? null,
+            modo: "Entrega",
+            celular: telefoneEntrega.trim(),
+            endereco: enderecoEntrega.trim(),
+            entregador: motoboy.trim() || null,
+            observacao: taxaEntrega.trim() ? `Taxa de entrega: R$ ${taxaEntrega.trim()}` : null,
+            itens: carrinho.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+          }),
+        });
+        if (!resEntrega.ok) {
+          setErro(await mensagemDeErro(resEntrega, "Não foi possível lançar a entrega."));
+          return null;
+        }
+        const comanda = await resEntrega.json().catch(() => null);
+        setCarrinho([]); setEnderecoEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
+        setModoEntrega("Retirada");
+        if (!manterAberta) setMostrarNovaVenda(false);
+        setAvisoEstoque(`Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""}: acompanhe em Entregas.`);
+        await carregarTudo();
+        return { id: Number(comanda?.id ?? 0), total: totalCarrinho };
+      }
+
       // Venda que veio de um Interesse usa o endpoint que já cuida de marcar
       // o interesse como vendido — o restante (cobrança, estoque) é o mesmo.
       const url = interesseId
@@ -872,6 +911,32 @@ function VendasConteudo() {
               </div>
               {descontoTotal > 0 && (
                 <span className="pb-2 text-sm text-emerald-700 dark:text-emerald-300">Desconto: − R$ {descontoTotal.toFixed(2)}</span>
+              )}
+            </div>
+          )}
+
+          {comandasHabilitadas && (
+            <div className="mb-4 flex flex-col gap-2">
+              <span className={labelStyle}>Como o cliente recebe?</span>
+              <div className="flex gap-2">
+                {(["Retirada", "Entrega"] as const).map((m) => (
+                  <button key={m} type="button" onClick={() => setModoEntrega(m)}
+                    className={modoEntrega === m ? botaoPrimario : botaoSecundario}>
+                    {m === "Entrega" ? "🛵 Entrega" : "🏪 Retirada"}
+                  </button>
+                ))}
+              </div>
+              {modoEntrega === "Entrega" && (
+                <div className="flex flex-wrap gap-2">
+                  <input value={enderecoEntrega} onChange={(e) => setEnderecoEntrega(e.target.value)}
+                    placeholder="Endereço de entrega" className={`${inputStyle} min-w-[220px] flex-1`} />
+                  <input value={telefoneEntrega} onChange={(e) => setTelefoneEntrega(mascaraTelefone(e.target.value))}
+                    placeholder="Telefone do cliente" className={`${inputStyle} w-40`} />
+                  <input value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)}
+                    placeholder="Taxa (R$)" inputMode="decimal" className={`${inputStyle} w-28`} />
+                  <input value={motoboy} onChange={(e) => setMotoboy(e.target.value)}
+                    placeholder="Motoboy (opcional)" className={`${inputStyle} w-40`} />
+                </div>
               )}
             </div>
           )}
