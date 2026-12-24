@@ -16,17 +16,18 @@ export interface BlocosDoInicio {
   listaDeClientes: boolean; // a lista do Início existe para marcar horário rápido; sem agenda, não faz sentido ali
 }
 
-export function blocosDoInicio(modulos: readonly string[], opcoes: { podeAdministrar?: boolean; comandasHabilitadas?: boolean } = {}): BlocosDoInicio {
+export function blocosDoInicio(modulos: readonly string[], opcoes: { podeAdministrar?: boolean; comandasHabilitadas?: boolean; papel?: string } = {}): BlocosDoInicio {
   const tem = (m: string) => modulos.includes(m);
   const agenda = tem("Agenda");
+  const caixa = opcoes.papel === "Caixa"; // caixa: só vender/receber/entregas no Início
   return {
     agendarAgora: agenda,
     enviarNovidade: agenda && !!opcoes.podeAdministrar,
     comandas: tem("Comandas") && opcoes.comandasHabilitadas !== false,
     entregas: tem("Comandas") && opcoes.comandasHabilitadas !== false,
-    interesses: tem("Interesses"),
+    interesses: tem("Interesses") && !caixa,
     novaVenda: tem("Vendas"),
-    divulgarProduto: tem("Produtos") && tem("Interesses"),
+    divulgarProduto: tem("Produtos") && tem("Interesses") && !caixa,
     cobrancas: tem("Cobrancas"),
     agendaDoDia: agenda,
     listaDeClientes: agenda && tem("Clientes"),

@@ -33,6 +33,8 @@ public class ProdutosController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
         if (empresaAutorizada is null)
             return Forbid();
+        if (PapelAtual == PapelUsuario.Caixa)
+            return Forbid(); // caixa vende; cadastro e custo são da dona
 
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do produto é obrigatório." });
@@ -143,7 +145,8 @@ public class ProdutosController : TenantControllerBase
             {
                 p.Id, p.Nome, p.Categoria, p.Preco,
                 // No combo, o custo é sempre a soma atual dos itens (se o custo de um item mudar, o combo acompanha).
-                Custo = itens is null ? p.Custo : itens.Sum(i => i.Custo * i.Quantidade),
+                // Caixa vende pelo preço, sem ver custo (nem o do combo).
+                Custo = PapelAtual == PapelUsuario.Caixa ? 0 : itens is null ? p.Custo : itens.Sum(i => i.Custo * i.Quantidade),
                 // No combo, "estoque" é quantos combos dá pra montar com o que tem dos itens.
                 Estoque = p.EhCombo ? Combos.Disponivel((itens ?? new()).Select(i => (i.Estoque, i.Quantidade))) : p.Estoque,
                 p.EstoqueMinimo, p.Ativo,
@@ -164,6 +167,8 @@ public class ProdutosController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
         if (empresaAutorizada is null)
             return Forbid();
+        if (PapelAtual == PapelUsuario.Caixa)
+            return Forbid(); // caixa vende; cadastro e custo são da dona
 
         if (string.IsNullOrWhiteSpace(request.Nome))
             return BadRequest(new { mensagem = "O nome do produto é obrigatório." });
@@ -354,6 +359,8 @@ public class ProdutosController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
         if (empresaAutorizada is null)
             return Forbid();
+        if (PapelAtual == PapelUsuario.Caixa)
+            return Forbid(); // caixa vende; cadastro e custo são da dona
 
         var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == produtoId);
         if (produto is null)
@@ -381,6 +388,8 @@ public class ProdutosController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
         if (empresaAutorizada is null)
             return Forbid();
+        if (PapelAtual == PapelUsuario.Caixa)
+            return Forbid(); // caixa vende; cadastro e custo são da dona
 
         var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == produtoId);
         if (produto is null)
@@ -400,6 +409,8 @@ public class ProdutosController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
         if (empresaAutorizada is null)
             return Forbid();
+        if (PapelAtual == PapelUsuario.Caixa)
+            return Forbid(); // caixa vende; cadastro e custo são da dona
 
         var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == produtoId && !p.Excluido);
         if (produto is null)

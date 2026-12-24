@@ -20,7 +20,12 @@ export interface EmpresaDoMenu {
   modulos: readonly string[];
   comandasHabilitadas: boolean;
   tipoNegocio: string | null;
+  papel?: string; // Dono, Gerente, Atendente, Caixa, Cozinha ou Admin
 }
+
+// O que cada função enxerga (a trava de verdade fica na API; aqui é só não mostrar o que não é dela):
+// - Cozinha: só a tela da cozinha. - Caixa: vender, receber, fechar e entregas, sem gestão/divulgação.
+const HREFS_DO_CAIXA = new Set(["/inicio", "/caixa", "/vendas", "/comandas", "/entregas", "/cobrancas", "/clientes"]);
 
 // Agrupados por o que a pessoa quer fazer.
 export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
@@ -43,6 +48,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
       { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
       { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
       { chave: "Comandas", rotulo: "Entregas", href: "/entregas", icone: "🛵", dica: "Acompanhar os pedidos que saíram" },
+      { chave: "Comandas", rotulo: "Cozinha", href: "/cozinha", icone: "🍳", dica: "Pedidos pra preparar, com botão Pronto" },
       { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳", dica: "Fechar a conta de quem foi atendida" },
       { chave: "Cobrancas", rotulo: "Cobranças", href: "/cobrancas", icone: "💰", aviso: "vencidas", dica: "Quem ficou te devendo" },
       { chave: "Interesses", rotulo: "Interesses", href: "/interesses", icone: "💬", aviso: "interessesNovos" },
@@ -71,6 +77,8 @@ const ehSalaoDoMenu = (e: EmpresaDoMenu) => e.tipoNegocio === "Beleza";
 // O item aparece para esta loja? No salão, comidas e bebidas ficam na aba Cardápio (sem "Produtos");
 // "Contas" (fechar a conta do atendimento) e "Cardápio" são só do salão.
 export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
+  if (e.papel === "Cozinha") return i.href === "/cozinha" && e.comandasHabilitadas && e.modulos.includes("Comandas");
+  if (e.papel === "Caixa" && !HREFS_DO_CAIXA.has(i.href)) return false;
   const salao = ehSalaoDoMenu(e);
   if (i.chave !== null) {
     const temModulo = i.chave === "Caixa" ? temCaixa(e.modulos) : e.modulos.includes(i.chave);
@@ -102,6 +110,7 @@ export interface BotaoDeBaixo {
 //  - Loja/revenda: Vender e Clientes.
 // Só entra botão de tela que o menu mostra para esta loja; se faltar, entra Clientes ou Cobranças.
 export function botoesDeBaixo(e: EmpresaDoMenu): BotaoDeBaixo[] {
+  if (e.papel === "Cozinha") return [{ rotulo: "Cozinha", href: "/cozinha", icone: "🍳", ativoEm: "/cozinha" }];
   const pode = (href: string) => itemAparece(item(href), e);
   const meio: BotaoDeBaixo[] = [];
   const limite = pode("/entregas") ? 3 : 2;
