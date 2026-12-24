@@ -12,6 +12,7 @@ import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import { haQuantoTempo, mostrarTelefone, nomeDaEtapa, quantoLevou, type Entregador, type Etapa } from "../../../lib/entregas";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
+import { mascaraTelefone } from "../../../lib/campos";
 
 interface PedidoDeEntrega {
   id: number;
@@ -209,7 +210,7 @@ export default function EntregasPage() {
                         <input value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value.slice(0, 60))} className={`${inputStyle} w-40`} aria-label="Nome" />
                         <input
                           value={telEdit}
-                          onChange={(e) => setTelEdit(e.target.value.replace(/[^\d()\s+-]/g, "").slice(0, 20))}
+                          onChange={(e) => setTelEdit(mascaraTelefone(e.target.value))}
                           inputMode="tel"
                           type="tel"
                           className={`${inputStyle} w-44`}

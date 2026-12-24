@@ -1,6 +1,7 @@
 "use client";
 
 import { combina } from "../../lib/buscaRapida";
+import { mascaraTelefone } from "../../lib/campos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { criarLinkWhatsApp } from "../../lib/whatsapp";
 import { janelaDoDia, type DiaTrabalho } from "../../lib/horarioTrabalho";
@@ -252,7 +253,7 @@ export default function AgendamentoRapido({
                 {novoCliente ? (
                   <div className="space-y-2">
                     <input className={SUAVE.campo} placeholder="Nome do cliente" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} autoFocus />
-                    <input className={SUAVE.campo} placeholder="Celular com DDD (opcional)" inputMode="tel" value={novoTelefone} onChange={(e) => setNovoTelefone(e.target.value)} />
+                    <input className={SUAVE.campo} placeholder="Celular com DDD (opcional)" inputMode="tel" value={novoTelefone} onChange={(e) => setNovoTelefone(mascaraTelefone(e.target.value))} />
                     <button type="button" onClick={() => setNovoCliente(false)} className="text-xs font-semibold text-violet-700 underline dark:text-violet-200">
                       Escolher um cliente que já existe
                     </button>

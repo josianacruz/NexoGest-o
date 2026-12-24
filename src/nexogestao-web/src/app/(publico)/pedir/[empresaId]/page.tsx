@@ -26,6 +26,7 @@ import {
   type Quantidades,
   type Rascunho,
 } from "../../../../lib/pedidoOnline";
+import { buscarEnderecoPorCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../../lib/campos";
 import { E } from "../../_estilo";
 import SetaVoltar from "../../_SetaVoltar";
 import { buscarCardapioOnline, enviarPedidoOnline } from "../../_pedidoOnline";
@@ -96,6 +97,9 @@ function Pedir() {
   const [erro, setErro] = useState<string | null>(null);
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
   const formRef = useRef<HTMLElement>(null);
+  const [cep, setCep] = useState("");
+  const [avisoCep, setAvisoCep] = useState<string | null>(null);
+  const enderecoAutomatico = useRef(""); // último endereço preenchido pelo CEP (não apaga o que a pessoa escreveu à mão)
 
   useEffect(() => {
     let vivo = true;
@@ -183,6 +187,22 @@ function Pedir() {
   const modos = modosAceitos(cardapio.modos);
   const pagamento = opcoesDePagamento(dados.modo);
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
+
+  // Digitou o CEP completo: busca a rua/bairro/cidade e já preenche o endereço (a pessoa só põe o número).
+  async function mudarCep(valor: string) {
+    const formatado = mascaraCEP(valor);
+    setCep(formatado);
+    if (soDigitos(formatado).length !== 8) return setAvisoCep(null);
+    setAvisoCep("Buscando o endereço…");
+    const achado = await buscarEnderecoPorCep(formatado);
+    if (!achado) return setAvisoCep("Não achei esse CEP. Escreva o endereço abaixo.");
+    setDados((d) => {
+      if (d.endereco.trim() && d.endereco !== enderecoAutomatico.current) return d; // já escreveu à mão: não mexe
+      enderecoAutomatico.current = achado;
+      return { ...d, endereco: achado };
+    });
+    setAvisoCep("Endereço preenchido. Confira e ponha o número da casa.");
+  }
 
   // "Continuar": abre o "Quase lá" como uma tela nova do navegador, então o voltar do celular volta ao cardápio.
   function irParaDados() {
@@ -338,14 +358,21 @@ function Pedir() {
             </div>
           )}
           {dados.modo === "Entrega" && (
-            <div>
-              <label className={E.rotulo} htmlFor="endereco">Endereço da entrega</label>
-              <input id="endereco" className={E.campo} value={dados.endereco} maxLength={200} autoComplete="street-address" onChange={(e) => mudar("endereco", e.target.value)} />
-            </div>
+            <>
+              <div>
+                <label className={E.rotulo} htmlFor="cep">CEP</label>
+                <input id="cep" className={E.campo} value={cep} maxLength={9} inputMode="numeric" autoComplete="postal-code" placeholder="14010-000" onChange={(e) => mudarCep(e.target.value)} />
+                <p className={`mt-1 text-sm ${E.suave}`} aria-live="polite">{avisoCep ?? "Digite o CEP que a gente preenche a rua e o bairro."}</p>
+              </div>
+              <div>
+                <label className={E.rotulo} htmlFor="endereco">Endereço da entrega</label>
+                <input id="endereco" className={E.campo} value={dados.endereco} maxLength={200} autoComplete="street-address" placeholder="Rua, número, bairro" onChange={(e) => mudar("endereco", e.target.value)} />
+              </div>
+            </>
           )}
           <div>
             <label className={E.rotulo} htmlFor="celular">WhatsApp {dados.modo === "Entrega" ? "" : "(opcional)"}</label>
-            <input id="celular" className={E.campo} value={dados.celular} maxLength={20} inputMode="tel" autoComplete="tel" onChange={(e) => mudar("celular", e.target.value)} />
+            <input id="celular" className={E.campo} value={dados.celular} maxLength={20} inputMode="tel" autoComplete="tel" placeholder="(16) 99999-9999" onChange={(e) => mudar("celular", mascaraTelefone(e.target.value))} />
           </div>
           <div>
             <label className={E.rotulo} htmlFor="obs">Observação (opcional)</label>

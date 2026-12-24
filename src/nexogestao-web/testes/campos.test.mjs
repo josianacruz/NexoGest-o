@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filtrarNomeDePessoa, erroNomeDePessoa, filtrarNomeDeItem, mascaraTelefone, telefoneComDDD, filtrarValor, filtrarQuantidade, mascaraCPF, mascaraCNPJ, cpfValido, cnpjValido, mascaraDocumento, erroDocumento } from "../src/lib/campos.ts";
+import { filtrarNomeDePessoa, erroNomeDePessoa, filtrarNomeDeItem, mascaraTelefone, telefoneComDDD, mascaraCEP, montarEnderecoDoCep, filtrarValor, filtrarQuantidade, mascaraCPF, mascaraCNPJ, cpfValido, cnpjValido, mascaraDocumento, erroDocumento } from "../src/lib/campos.ts";
 
 test("nome de pessoa: tira número e símbolo ao digitar", () => {
   assert.equal(filtrarNomeDePessoa("Maria123"), "Maria");
@@ -25,6 +25,18 @@ test("telefone com máscara e DDD", () => {
   assert.equal(telefoneComDDD("(16) 99999-8888"), true);
   assert.equal(telefoneComDDD("99999-8888"), false);
   assert.equal(telefoneComDDD("(01) 99999-8888"), false);
+});
+
+test("CEP com máscara e endereço do ViaCEP", () => {
+  assert.equal(mascaraCEP("14010000"), "14010-000");
+  assert.equal(mascaraCEP("14010"), "14010");
+  assert.equal(mascaraCEP("cep 14010-0009"), "14010-000");
+  assert.equal(
+    montarEnderecoDoCep({ logradouro: "Rua Exemplo", bairro: "Centro", localidade: "Ribeirão Preto", uf: "SP", cep: "14010-000" }),
+    "Rua Exemplo, Centro, Ribeirão Preto/SP, CEP 14010-000",
+  );
+  assert.equal(montarEnderecoDoCep({ erro: true }), null);
+  assert.equal(montarEnderecoDoCep(null), null);
 });
 
 test("valor e quantidade só com número", () => {
