@@ -104,7 +104,7 @@ public static class SeedDepositoGm
             await db.SaveChangesAsync();
 
             Produto P(string nome) => produtos.First(p => p.Nome == nome);
-            Venda Venda(int diasAtras, int hora, string forma, Cliente? cliente, params (string Nome, int Qtd)[] itens)
+            Venda CriarVenda(int diasAtras, int hora, string forma, Cliente? cliente, params (string Nome, int Qtd)[] itens)
             {
                 var venda = new Venda
                 {
@@ -129,14 +129,14 @@ public static class SeedDepositoGm
             }
 
             db.Vendas.AddRange(
-                Venda(1, 10, "PIX", clientes[0], ("Cerveja lata 350ml", 12), ("Gelo 5kg", 1)),
-                Venda(1, 13, "Dinheiro", null, ("Refrigerante 2L", 2), ("Água mineral 500ml", 6)),
-                Venda(1, 17, "Crédito", clientes[1], ("Whisky 1L", 1), ("Energético lata 473ml", 4), ("Gelo 5kg", 1)),
-                Venda(1, 20, "PIX", clientes[2], ("Cerveja long neck 330ml", 6), ("Vinho tinto 750ml", 1)),
-                Venda(0, 9, "Dinheiro", null, ("Cerveja lata 350ml", 6)),
-                Venda(0, 12, "PIX", clientes[3], ("Fardo cerveja lata 350ml c/12", 2), ("Gelo 5kg", 2)),
-                Venda(0, 15, "Débito", clientes[0], ("Vodka 1L", 1), ("Energético lata 473ml", 6), ("Copo 700ml c/50", 1)),
-                Venda(0, 18, "PIX", null, ("Gin 750ml", 1), ("Água tônica 350ml", 4), ("Gelo 5kg", 1)));
+                CriarVenda((1, 10, "PIX", clientes[0], ("Cerveja lata 350ml", 12), ("Gelo 5kg", 1)),
+                CriarVenda((1, 13, "Dinheiro", null, ("Refrigerante 2L", 2), ("Água mineral 500ml", 6)),
+                CriarVenda((1, 17, "Crédito", clientes[1], ("Whisky 1L", 1), ("Energético lata 473ml", 4), ("Gelo 5kg", 1)),
+                CriarVenda((1, 20, "PIX", clientes[2], ("Cerveja long neck 330ml", 6), ("Vinho tinto 750ml", 1)),
+                CriarVenda((0, 9, "Dinheiro", null, ("Cerveja lata 350ml", 6)),
+                CriarVenda((0, 12, "PIX", clientes[3], ("Fardo cerveja lata 350ml c/12", 2), ("Gelo 5kg", 2)),
+                CriarVenda((0, 15, "Débito", clientes[0], ("Vodka 1L", 1), ("Energético lata 473ml", 6), ("Copo 700ml c/50", 1)),
+                CriarVenda((0, 18, "PIX", null, ("Gin 750ml", 1), ("Água tônica 350ml", 4), ("Gelo 5kg", 1)));
 
             var entrega = new Comanda
             {
