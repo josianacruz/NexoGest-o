@@ -754,7 +754,7 @@ function VendasConteudo() {
                   aoLer={lerCodigo}
                   cameraContinua
                   autoFocus
-                  placeholder="Procure o produto pelo nome ou código"
+                  placeholder="Procure pelo nome ou código (/ mostra todos)"
                   tituloDaCamera="Passe os produtos da venda"
                   sugestoes={(t) => linhasDeProduto(produtos, t)}
                   aoEscolher={escolherSugestao}
@@ -779,7 +779,7 @@ function VendasConteudo() {
                 <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario}>
                   + Adicionar
                 </button>
-                {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar.</p>}
+                {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>}
               </div>
             </div>
           )}
