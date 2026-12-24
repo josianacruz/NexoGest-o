@@ -8,6 +8,7 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { mensagemDeInteresse, opcoesDeCompra, paletaDoStory, precoBr } from "../../../lib/storyProduto";
 import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
 import { useCoresDaFoto } from "../../_suave/useCoresDaFoto";
+import SemQuebrar from "./_semQuebrar";
 import { filtrarNomeDePessoa, mascaraTelefone } from "../../../lib/campos";
 
 interface ProdutoInfo {
@@ -47,8 +48,8 @@ export default function InteressePage() {
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [quantidade, setQuantidade] = useState(1);
-  const [qrPix, setQrPix] = useState<string | null>(null);
-  const [pixCopiado, setPixCopiado] = useState(false); // opção escolhida: 1 unidade ou uma oferta ("2 por R$ 25")
+  const [qr, setQr] = useState<{ codigo: string; imagem: string } | null>(null); // QR do último código Pix gerado
+  const [codigoCopiado, setCodigoCopiado] = useState<string | null>(null); // opção escolhida: 1 unidade ou uma oferta ("2 por R$ 25")
 
   useEffect(() => {
     if (!token) return;
@@ -111,16 +112,18 @@ export default function InteressePage() {
   const pixDaOpcao = info?.pix?.opcoes.find((o) => o.quantidade === quantidade) ?? info?.pix?.opcoes[0] ?? null;
   const codigoPix = pixDaOpcao?.copiaECola ?? null;
   useEffect(() => {
-    setPixCopiado(false);
-    if (!codigoPix) {
-      setQrPix(null);
-      return;
-    }
+    if (!codigoPix) return;
+    let vivo = true;
     import("qrcode")
       .then((m) => m.default.toDataURL(codigoPix, { margin: 1, width: 240 }))
-      .then(setQrPix)
-      .catch(() => setQrPix(null));
+      .then((imagem) => vivo && setQr({ codigo: codigoPix, imagem }))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
   }, [codigoPix]);
+  const qrPix = qr && qr.codigo === codigoPix ? qr.imagem : null;
+  const pixCopiado = !!codigoPix && codigoCopiado === codigoPix;
 
   if (carregando) return casca(<p style={{ color: p.textoSuave }}>Carregando…</p>);
   if (!info) return casca(<p style={{ color: p.textoSuave }}>{erro ?? "Link inválido."}</p>);
@@ -205,6 +208,7 @@ export default function InteressePage() {
       )}
 
       {temPix && pixDaOpcao && !enviado && (
+        <SemQuebrar>
         <div className="mt-6 flex w-full max-w-[340px] flex-col items-center gap-3 rounded-3xl bg-white/10 p-5">
           <span className="text-sm font-semibold uppercase" style={{ letterSpacing: "0.12em", color: p.textoSuave }}>
             Pague com Pix
@@ -217,7 +221,11 @@ export default function InteressePage() {
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard?.writeText(pixDaOpcao.copiaECola).then(() => setPixCopiado(true)).catch(() => {});
+              try {
+                navigator.clipboard?.writeText(pixDaOpcao.copiaECola)?.then(() => setCodigoCopiado(pixDaOpcao.copiaECola)).catch(() => {});
+              } catch {
+                /* sem acesso à área de transferência: a cliente ainda pode ler o QR */
+              }
             }}
             className="min-h-12 w-full rounded-2xl px-5 text-base font-bold"
             style={botaoForte}
@@ -228,6 +236,7 @@ export default function InteressePage() {
             Confira se quem recebe é {info.pix?.recebedor}. Depois de pagar, mande o comprovante no WhatsApp.
           </span>
         </div>
+        </SemQuebrar>
       )}
 
       <div className="mt-8 flex w-full flex-col gap-3">

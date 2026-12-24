@@ -957,7 +957,7 @@ export default function ProdutosPage() {
             faixas={storyProduto.faixasPreco ?? []}
             detalhe={storyProduto.frase?.trim() || (storyProduto.ehCombo && storyProduto.mostrarItensCombo !== false ? resumoDoCombo(storyProduto.itensCombo) : undefined)}
             foto={storyFoto}
-            link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken) : null}
+            link={storyToken && typeof window !== "undefined" ? linkDoProduto(window.location.origin, storyToken, storyProduto.nome) : null}
             preparandoLink={storyPreparandoLink}
             linkAtivo={storyProduto.linkStoryAtivo}
             aoAlternarLink={() => alternarLinkStory(storyProduto, !storyProduto.linkStoryAtivo)}

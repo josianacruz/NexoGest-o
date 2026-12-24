@@ -30,6 +30,13 @@ public class InteressePublicoController : ControllerBase
     private async Task<Produto?> BuscarProdutoAsync(string token)
     {
         var produto = await Context.Produtos.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.LinkStoryToken == token);
+        if (produto is null && LinkCurto.Codigo(token) is { } codigo)
+        {
+            // Link curto: /p/mini-jesus-92a29738. Só o código do fim vale (o nome é enfeite, pode mudar).
+            var achados = await Context.Produtos.IgnoreQueryFilters()
+                .Where(p => p.LinkStoryToken != null && p.LinkStoryToken.StartsWith(codigo)).Take(2).ToListAsync();
+            produto = achados.Count == 1 ? achados[0] : null;
+        }
         if (produto is null)
             return null;
 
@@ -169,5 +176,19 @@ public class InteressePublicoController : ControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { interesse.Id, mensagem = "Interesse registrado! A loja pode demorar um pouco para responder." });
+    }
+}
+
+// Link curto do produto: o nome vira enfeite e só os 8 primeiros caracteres do código contam.
+public static class LinkCurto
+{
+    public const int Tamanho = 8;
+
+    public static string? Codigo(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+            return null;
+        var fim = texto.Trim().ToLowerInvariant().Split('-').Last();
+        return fim.Length == Tamanho && fim.All(Uri.IsHexDigit) ? fim : null;
     }
 }

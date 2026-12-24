@@ -121,7 +121,21 @@ export const FRASE_DO_STORY = "Gostou? Toque no link abaixo e garanta o seu";
 export const precoBr = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 // Endereço público do produto (a página de "tenho interesse").
-export const linkDoProduto = (origem: string, token: string) => `${origem.replace(/\/$/, "")}/interesse/${token}`;
+// Link curto e legível: /p/mini-jesus-92a29738 (o nome é enfeite; só os 8 caracteres do fim contam).
+// Os links antigos (/interesse/<código inteiro>) continuam abrindo.
+export function linkDoProduto(origem: string, token: string, nome?: string): string {
+  const base = origem.replace(/\/$/, "");
+  const nomeNoLink = (nome ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 30)
+    .replace(/-+$/, "");
+  const codigo = token.slice(0, 8);
+  return `${base}/p/${nomeNoLink ? `${nomeNoLink}-` : ""}${codigo}`;
+}
 
 // Texto que vai junto com a imagem e no WhatsApp: com o link no fim, para virar clicável.
 export function mensagemDoProduto(nome: string, preco: number, link: string, precos?: PrecoDaArte[]): string {
