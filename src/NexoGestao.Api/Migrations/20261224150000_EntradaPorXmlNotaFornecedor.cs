@@ -1,20 +1,22 @@
 using System;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using NexoGestao.Api.Data;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
 namespace NexoGestao.Api.Migrations
 {
-    /// <inheritdoc />
+    // Entrada pela nota do fornecedor (XML). O NCM do produto já veio na migração da nota fiscal (#97).
+    [DbContext(typeof(AppDbContext))]
+    [Migration("20261224150000_EntradaPorXmlNotaFornecedor")]
     public partial class EntradaPorXmlNotaFornecedor : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "Ncm", table: "Produtos", type: "character varying(8)", maxLength: 8, nullable: true);
-
             migrationBuilder.CreateTable(
                 name: "NotasFornecedorImportadas",
                 columns: table => new
@@ -46,7 +48,6 @@ namespace NexoGestao.Api.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(name: "NotasFornecedorImportadas");
-            migrationBuilder.DropColumn(name: "Ncm", table: "Produtos");
         }
     }
 }

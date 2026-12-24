@@ -173,7 +173,6 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<MidiaLoja>().Property(m => m.ContentType).HasMaxLength(30);
         builder.Entity<MidiaLoja>().Property(m => m.Hash).HasMaxLength(64);
         builder.Entity<Produto>().Property(p => p.AtributosJson).HasMaxLength(4000);
-        builder.Entity<Produto>().Property(p => p.Ncm).HasMaxLength(8);
         // Nota do fornecedor já importada: a mesma chave nunca entra duas vezes na mesma empresa.
         builder.Entity<NotaFornecedorImportada>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
         builder.Entity<NotaFornecedorImportada>().Property(n => n.Chave).HasMaxLength(44);
