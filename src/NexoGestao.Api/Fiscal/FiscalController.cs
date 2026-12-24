@@ -82,6 +82,7 @@ public class FiscalController : TenantControllerBase
             return BadRequest(new { mensagem = "O cofre de segredos ainda não foi configurado no servidor (Fiscal__ChaveCriptografia). Sem ele, o sistema não guarda CSC, certificado nem token." });
 
         var cfg = await Context.ConfiguracoesFiscais.FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value);
+        var nova = cfg is null;
         if (cfg is null)
         {
             cfg = new ConfiguracaoFiscal { EmpresaId = autorizada.Value };
@@ -144,7 +145,11 @@ public class FiscalController : TenantControllerBase
         cfg.Habilitado = request.Habilitado;
         var faltando = Faltando(cfg);
         if (cfg.Habilitado && faltando.Count > 0)
+        {
+            if (nova)
+                Context.ConfiguracoesFiscais.Remove(cfg);
             return BadRequest(new { mensagem = "Para ligar a nota, ainda falta: " + string.Join(", ", faltando) + ".", faltando });
+        }
 
         cfg.AtualizadoEm = DateTime.UtcNow;
         await Context.SaveChangesAsync();
