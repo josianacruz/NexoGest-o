@@ -40,6 +40,10 @@ namespace NexoGestao.Api.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_NotasFornecedorImportadas_EmpresaId",
+                table: "NotasFornecedorImportadas", column: "EmpresaId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_NotasFornecedorImportadas_EmpresaId_Chave",
                 table: "NotasFornecedorImportadas", columns: new[] { "EmpresaId", "Chave" }, unique: true);
         }

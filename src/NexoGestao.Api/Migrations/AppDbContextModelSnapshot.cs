@@ -1454,6 +1454,8 @@ namespace NexoGestao.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmpresaId");
+
                     b.HasIndex("EmpresaId", "Chave")
                         .IsUnique();
 
