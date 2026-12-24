@@ -725,25 +725,25 @@ namespace NexoGestao.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CertificadoCriptografado")
-                        .HasColumnType("character varying(80)");
+                        .HasColumnType("text");
 
                     b.Property<string>("CertificadoNome")
                         .HasMaxLength(80)
-                        .HasColumnType("character varying(14)");
+                        .HasColumnType("character varying(80)");
 
                     b.Property<DateTime?>("CertificadoValidoAte")
-                        .HasColumnType("character varying(14)");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Cnpj")
                         .HasMaxLength(14)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("character varying(14)");
 
                     b.Property<string>("CscCriptografado")
-                        .HasColumnType("character varying(40)");
+                        .HasColumnType("text");
 
                     b.Property<string>("CscId")
                         .HasMaxLength(20)
-                        .HasColumnType("character varying(120)");
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
@@ -753,20 +753,20 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<string>("InscricaoEstadual")
                         .HasMaxLength(14)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("character varying(14)");
 
                     b.Property<string>("Provedor")
                         .IsRequired()
                         .HasMaxLength(40)
-                        .HasColumnType("text");
+                        .HasColumnType("character varying(40)");
 
                     b.Property<string>("RazaoSocial")
                         .HasMaxLength(120)
-                        .HasColumnType("text");
+                        .HasColumnType("character varying(120)");
 
                     b.Property<string>("RegimeTributario")
                         .HasMaxLength(30)
-                        .HasColumnType("text");
+                        .HasColumnType("character varying(30)");
 
                     b.Property<int>("Serie")
                         .HasColumnType("integer");
@@ -1393,7 +1393,7 @@ namespace NexoGestao.Api.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.Property<int?>("Serie")
-                        .HasColumnType("character varying(500)");
+                        .HasColumnType("integer");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -1407,7 +1407,7 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<string>("UrlXml")
                         .HasMaxLength(500)
-                        .HasColumnType("text");
+                        .HasColumnType("character varying(500)");
 
                     b.Property<int>("VendaId")
                         .HasColumnType("integer");
