@@ -26,6 +26,7 @@ import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
 import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import CampoDesconto from "../../_components/CampoDesconto";
 import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
 import DividirConta, { esquecerDivisao } from "../../_suave/comandas/DividirConta";
@@ -804,6 +805,14 @@ export default function ComandasPage() {
                 </div>
 
                 {formaPagamento === "PIX" && <PixNaHora valor={totalAberta} referencia={`COMANDA${comandaAberta.numero}`} />}
+                {formaPagamento === "PIX" && (
+                  <PixPeloWhatsApp
+                    valor={totalAberta}
+                    referencia={`COMANDA${comandaAberta.numero}`}
+                    assunto="conta"
+                    para={{ nome: comandaAberta.nomeCliente ?? null, telefone: comandaAberta.celular ?? null }}
+                  />
+                )}
 
                 {formaPagamento === "Crédito" && (
                   <div className="flex flex-col gap-1">

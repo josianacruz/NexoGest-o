@@ -12,6 +12,7 @@ import { abrirWhatsApp, mensagemLembreteVencimento, mensagemCobrancaVencida } fr
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { usePixDaLoja } from "../../_suave/pix/usePixDaLoja";
 import { gerarPix, mensagemComPix } from "../../../lib/pix";
 
@@ -355,6 +356,18 @@ export default function CobrancasPage() {
               </select>
             </div>
             {formaPagamentoModal === "Pix" && contaPagamento && <PixNaHora valor={Number(valorRecebidoModal.replace(",", ".")) || 0} referencia={`COBRANCA${contaPagamento.id}`} />}
+            {formaPagamentoModal === "Pix" && contaPagamento && (
+              <PixPeloWhatsApp
+                valor={Number(valorRecebidoModal.replace(",", ".")) || 0}
+                referencia={`COBRANCA${contaPagamento.id}`}
+                assunto="pendente"
+                para={{ id: contaPagamento.clienteId, nome: contaPagamento.clienteNome, telefone: contaPagamento.clienteTelefone ?? null }}
+                aoSalvarTelefone={(clienteId, telefone) => {
+                  setContas((atual) => atual.map((x) => (x.clienteId === clienteId ? { ...x, clienteTelefone: telefone } : x)));
+                  setContaPagamento((atual) => (atual && atual.clienteId === clienteId ? { ...atual, clienteTelefone: telefone } : atual));
+                }}
+              />
+            )}
 
             {erroModal && <p className="text-sm text-red-600">{erroModal}</p>}
 

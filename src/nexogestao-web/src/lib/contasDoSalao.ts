@@ -11,6 +11,8 @@ export interface ContaDoDia {
   id: number;
   nome: string;
   agendamentoId: number | null;
+  clienteId?: number | null;
+  telefone?: string | null; // WhatsApp da cliente, para mandar o link do Pix
   hora: string;
   servicoNome: string | null;
   valorServico: number;

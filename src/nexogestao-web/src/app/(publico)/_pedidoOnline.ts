@@ -81,3 +81,15 @@ export const verEntrega = (codigo: string) =>
 
 export const marcarEntregue = (codigo: string) =>
   chamar<{ entregue: boolean }>(`${baseEntrega}/${encodeURIComponent(codigo)}/entreguei`, { method: "POST" }, "Não foi possível avisar a loja. Tente de novo.");
+
+// ---------- link de pagamento por Pix (mandado no WhatsApp pela loja) ----------
+
+export interface PagamentoPorLink {
+  loja: { nome: string; whatsApp: string | null };
+  valor: number;
+  vencido: boolean;
+  pix?: { copiaECola: string; recebedor: string } | null;
+}
+
+export const abrirLinkDePagar = (codigo: string) =>
+  chamar<PagamentoPorLink>(`${API_URL}/api/publico/pagar/${encodeURIComponent(codigo)}`, { cache: "no-store" }, "Não foi possível abrir o pagamento. Tente de novo.");
