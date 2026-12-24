@@ -23,7 +23,7 @@ import { textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } fro
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
-import { mascaraTelefone } from "../../../lib/campos";
+import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -131,10 +131,25 @@ function VendasConteudo() {
   const [quantidade, setQuantidade] = useState("1");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [modoEntrega, setModoEntrega] = useState<"Retirada" | "Entrega">("Retirada");
+  const [cepEntrega, setCepEntrega] = useState("");
   const [enderecoEntrega, setEnderecoEntrega] = useState("");
+  const [numeroEntrega, setNumeroEntrega] = useState("");
+  const [bairroEntrega, setBairroEntrega] = useState("");
+  const [cidadeEntrega, setCidadeEntrega] = useState("");
   const [telefoneEntrega, setTelefoneEntrega] = useState("");
   const [taxaEntrega, setTaxaEntrega] = useState("");
   const [motoboy, setMotoboy] = useState("");
+  // CEP completo preenche endereço e bairro sozinho; o número a pessoa põe no campo ao lado.
+  async function aoDigitarCepEntrega(valor: string) {
+    const cep = mascaraCEP(valor);
+    setCepEntrega(cep);
+    if (soDigitos(cep).length !== 8) return;
+    const partes = await buscarPartesDoCep(cep);
+    if (!partes) return;
+    if (partes.rua) setEnderecoEntrega(partes.rua);
+    if (partes.bairro) setBairroEntrega(partes.bairro);
+    setCidadeEntrega(partes.cidadeUf);
+  }
   const [clienteSelecionado, setClienteSelecionado] = useState("");
   const [valorRecebido, setValorRecebido] = useState("");
   // Desconto na hora: preço combinado por produto (texto do campo) e desconto no total da venda.
@@ -396,8 +411,8 @@ function VendasConteudo() {
       return null;
     }
 
-    if (comandasHabilitadas && modoEntrega === "Entrega" && (!enderecoEntrega.trim() || !telefoneEntrega.trim())) {
-      setErro("Para entrega, informe endereço e telefone do cliente.");
+    if (comandasHabilitadas && modoEntrega === "Entrega" && (!enderecoEntrega.trim() || !numeroEntrega.trim() || !bairroEntrega.trim() || !telefoneEntrega.trim())) {
+      setErro("Para entrega, informe endereço, número, bairro e telefone do cliente.");
       return null;
     }
 
@@ -414,7 +429,7 @@ function VendasConteudo() {
             nomeCliente: clientes.find((c) => String(c.id) === clienteSelecionado)?.nome ?? null,
             modo: "Entrega",
             celular: telefoneEntrega.trim(),
-            endereco: enderecoEntrega.trim(),
+            endereco: `${enderecoEntrega.trim()}, ${numeroEntrega.trim()} - ${bairroEntrega.trim()}${cidadeEntrega ? `, ${cidadeEntrega}` : ""}${cepEntrega ? ` - CEP ${cepEntrega}` : ""}`,
             entregador: motoboy.trim() || null,
             observacao: taxaEntrega.trim() ? `Taxa de entrega: R$ ${taxaEntrega.trim()}` : null,
             itens: carrinho.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
@@ -425,7 +440,7 @@ function VendasConteudo() {
           return null;
         }
         const comanda = await resEntrega.json().catch(() => null);
-        setCarrinho([]); setEnderecoEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
+        setCarrinho([]); setCepEntrega(""); setEnderecoEntrega(""); setNumeroEntrega(""); setBairroEntrega(""); setCidadeEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
         setModoEntrega("Retirada");
         if (!manterAberta) setMostrarNovaVenda(false);
         setAvisoEstoque(`Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""}: acompanhe em Entregas.`);
@@ -928,8 +943,14 @@ function VendasConteudo() {
               </div>
               {modoEntrega === "Entrega" && (
                 <div className="flex flex-wrap gap-2">
+                  <input value={cepEntrega} onChange={(e) => void aoDigitarCepEntrega(e.target.value)}
+                    placeholder="CEP" inputMode="numeric" className={`${inputStyle} w-32`} />
                   <input value={enderecoEntrega} onChange={(e) => setEnderecoEntrega(e.target.value)}
-                    placeholder="Endereço de entrega" className={`${inputStyle} min-w-[220px] flex-1`} />
+                    placeholder="Endereço (rua)" className={`${inputStyle} min-w-[220px] flex-1`} />
+                  <input value={numeroEntrega} onChange={(e) => setNumeroEntrega(e.target.value)}
+                    placeholder="Número" className={`${inputStyle} w-24`} />
+                  <input value={bairroEntrega} onChange={(e) => setBairroEntrega(e.target.value)}
+                    placeholder="Bairro" className={`${inputStyle} w-44`} />
                   <input value={telefoneEntrega} onChange={(e) => setTelefoneEntrega(mascaraTelefone(e.target.value))}
                     placeholder="Telefone do cliente" className={`${inputStyle} w-40`} />
                   <input value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)}
@@ -1146,8 +1167,8 @@ function VendasConteudo() {
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
 
-          {/* Barra fixa acima do menu de baixo: no balcão, finalizar não pode exigir rolar a tela. */}
-          <div className="sticky bottom-24 z-20 -mx-1 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-800/95 md:bottom-4">
+          {/* Total e finalizar no fluxo normal da tela: barra fixa tampava os campos no celular. */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/40">
             {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
               <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
                 {carrinho.length === 0
@@ -1157,16 +1178,16 @@ function VendasConteudo() {
                     : "Informe a data de vencimento do fiado para poder finalizar."}
               </p>
             )}
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="shrink-0">
                 <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
-                <div className="truncate text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
+                <div className="whitespace-nowrap text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
               </div>
               <button
                 type="button"
                 onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
                 disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
-                className={botaoSecundario}
+                className={`${botaoSecundario} min-w-0 flex-1 px-2 text-center leading-tight`}
               >
                 Finalizar e vender outra
               </button>
@@ -1179,7 +1200,7 @@ function VendasConteudo() {
                   (formaPagamento === "Fiado" && !dataVencimento) ||
                   !!erroValorFinal
                 }
-                className={`${botaoPrimario} flex-1 sm:flex-none`}
+                className={`${botaoPrimario} min-w-0 flex-1 px-2 text-center leading-tight`}
               >
                 {salvando ? "Salvando..." : "Finalizar venda"}
               </button>
