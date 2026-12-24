@@ -231,13 +231,16 @@ public class AvisosDoTesteGratisService : BackgroundService
         _log = log;
     }
 
-    // Confere a cada 30 minutos (e 1 minuto depois de ligar, porque o servidor grátis dorme e acorda).
+    // Confere a cada 6 horas (e 1 minuto depois de ligar). O aviso vale para quem está a menos de 1 dia do fim do
+    // teste, então 6 horas ainda pegam todo mundo com folga. Antes era a cada 30 minutos, mas agora a API fica
+    // acordada o dia todo (.github/workflows/manter-acordado.yml) e acordar o banco Neon de meia em meia hora
+    // gastaria umas 30 das 100 horas grátis de computação por mês.
     protected override async Task ExecuteAsync(CancellationToken parar)
     {
         try
         {
             await Task.Delay(TimeSpan.FromMinutes(1), parar);
-            using var relogio = new PeriodicTimer(TimeSpan.FromMinutes(30));
+            using var relogio = new PeriodicTimer(TimeSpan.FromHours(6));
             do
             {
                 try
@@ -250,7 +253,7 @@ public class AvisosDoTesteGratisService : BackgroundService
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    _log.LogWarning(e, "Falha ao mandar os avisos do teste grátis; tenta de novo em 30 minutos.");
+                    _log.LogWarning(e, "Falha ao mandar os avisos do teste grátis; tenta de novo em 6 horas.");
                 }
             } while (await relogio.WaitForNextTickAsync(parar));
         }
