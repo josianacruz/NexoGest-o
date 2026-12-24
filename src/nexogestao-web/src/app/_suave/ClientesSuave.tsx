@@ -1,5 +1,6 @@
 "use client";
 
+import { combina } from "../../lib/buscaRapida";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { criarLinkWhatsApp } from "../../lib/whatsapp";
@@ -37,8 +38,7 @@ export default function ClientesSuave({ atualizar, aoAgendar }: { atualizar: num
   }, [empresa?.id, atualizar, recarregar]);
 
   const filtrados = useMemo(() => {
-    const t = busca.trim().toLowerCase();
-    return (t ? clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").includes(t)) : clientes).slice(0, 6);
+    return clientes.filter((c) => combina(busca, [c.nome, c.telefone])).slice(0, 6);
   }, [clientes, busca]);
 
   async function cadastrar(e: React.FormEvent) {

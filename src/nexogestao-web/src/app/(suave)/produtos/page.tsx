@@ -1,5 +1,6 @@
 "use client";
 
+import { combina } from "../../../lib/buscaRapida";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -432,8 +433,7 @@ export default function ProdutosPage() {
   const comboBloqueado = modalAberto === "editar" && !!produtoEditando && !produtoEditando.ehCombo && produtoEditando.estoque !== 0;
 
   const produtosFiltrados = produtos.filter((p) => {
-    const termo = busca.trim().toLowerCase();
-    if (termo && !p.nome.toLowerCase().includes(termo) && !(p.codigoBarras ?? "").toLowerCase().includes(termo)) return false;
+    if (!combina(busca, [p.nome, p.codigoBarras, p.categoria])) return false;
     if (filtroCategoria && p.categoria !== filtroCategoria) return false;
     if (filtroEstoque === "sem" && p.estoque > 0) return false;
     if (filtroEstoque === "baixo" && !(p.estoque > 0 && p.estoque <= p.estoqueMinimo)) return false;

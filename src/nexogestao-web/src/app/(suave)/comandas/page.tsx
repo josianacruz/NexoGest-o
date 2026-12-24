@@ -22,6 +22,7 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
+import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
 import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
@@ -282,6 +283,16 @@ export default function ComandasPage() {
       : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
   }
 
+  // Toque numa sugestão da lista que aparece enquanto digita.
+  async function escolherSugestao(produtoId: number): Promise<AvisoDaLeitura> {
+    const produto = produtos.find((p) => p.id === produtoId);
+    if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
+    const ok = await lancarNaComanda(produto.id, 1);
+    return ok
+      ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
+      : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
+  }
+
   async function lancarNaComanda(produtoId: number, qtd: number): Promise<boolean> {
     if (salvandoRef.current || !comandaAbertaId || !empresaId) return false;
     setErro(null);
@@ -515,9 +526,7 @@ export default function ComandasPage() {
   }
 
   const comandasFiltradas = comandas.filter((c) => {
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return true;
-    return String(c.numero).includes(termo) || (c.nomeCliente ?? "").toLowerCase().includes(termo);
+    return combina(busca, [String(c.numero), c.nomeCliente]);
   });
 
   return (
@@ -702,7 +711,14 @@ export default function ComandasPage() {
 
             <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
               <label className={labelStyle}>Código de barras ou nome</label>
-              <CampoCodigoBarras ref={campoCodigo} aoLer={lerCodigo} cameraContinua tituloDaCamera="Passe os produtos da comanda" />
+              <CampoCodigoBarras
+                ref={campoCodigo}
+                aoLer={lerCodigo}
+                cameraContinua
+                tituloDaCamera="Passe os produtos da comanda"
+                sugestoes={(t) => linhasDeProduto(produtos, t)}
+                aoEscolher={escolherSugestao}
+              />
             </div>
 
             <div className="flex gap-2 items-end">

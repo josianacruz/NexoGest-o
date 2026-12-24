@@ -17,6 +17,7 @@ import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
+import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
 import { conferirPrecoCombinado, descontoEmReais, descontoPorValorFinal, lerValor } from "../../../lib/desconto";
 import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
@@ -288,6 +289,15 @@ function VendasConteudo() {
     return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
   }
 
+  // Toque numa sugestão da lista que aparece enquanto digita.
+  function escolherSugestao(produtoId: number): AvisoDaLeitura {
+    const produto = produtos.find((p) => p.id === produtoId);
+    if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
+    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
+    setCarrinho((atual) => somarNoCarrinho(atual, produto));
+    return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+  }
+
   function removerDoCarrinho(produtoId: number) {
     setCarrinho((atual) => atual.filter((i) => i.produtoId !== produtoId));
   }
@@ -549,8 +559,7 @@ function VendasConteudo() {
   const formasPagamento = Array.from(new Set(vendas.map((v) => v.formaPagamento))).sort();
 
   const vendasFiltradas = vendas.filter((v) => {
-    const termo = busca.trim().toLowerCase();
-    if (termo && !(v.clienteNome ?? "").toLowerCase().includes(termo)) return false;
+    if (!combina(busca, [v.clienteNome])) return false;
     if (filtroPagamento && v.formaPagamento !== filtroPagamento) return false;
     return true;
   });
@@ -607,6 +616,8 @@ function VendasConteudo() {
                   cameraContinua
                   autoFocus
                   tituloDaCamera="Passe os produtos da venda"
+                  sugestoes={(t) => linhasDeProduto(produtos, t)}
+                  aoEscolher={escolherSugestao}
                 />
               </div>
             </div>
