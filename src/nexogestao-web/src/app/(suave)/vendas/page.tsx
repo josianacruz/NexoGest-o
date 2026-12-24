@@ -119,7 +119,7 @@ export default function VendasPage() {
 function VendasConteudo() {
   const searchParams = useSearchParams();
   // Igual ao balcão de verdade: sem caixa aberto, a venda não começa (a API também confere).
-  const { liberado: caixaLiberado } = useCaixa();
+  const { liberado: caixaLiberado, recarregar: recarregarCaixa } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -162,6 +162,8 @@ function VendasConteudo() {
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
   const [erro, setErro] = useState<string | null>(null);
   const [avisoEstoque, setAvisoEstoque] = useState<string | null>(null);
+  const [mensagemSucesso, setMensagemSucesso] = useState<{ texto: string; entrega: boolean } | null>(null);
+  const jaPreencheuDaUrl = useRef(false);
   const [valorPagamento, setValorPagamento] = useState<Record<number, string>>({});
   const [formaPagamentoQuitacao, setFormaPagamentoQuitacao] = useState<Record<number, string>>({});
   // Aviso ao lado do "registrar" de cada venda fiado (valor vazio, zero, acima da dívida ou erro da API).
@@ -250,6 +252,9 @@ function VendasConteudo() {
 
   // Chegando de um Interesse já vem tudo escolhido — só falta o pagamento.
   function preencherAPartirDaUrl() {
+    // Só na abertura da tela: recarregar depois de finalizar não pode reabrir a Nova venda (?nova=1).
+    if (jaPreencheuDaUrl.current) return;
+    jaPreencheuDaUrl.current = true;
     const idInteresse = searchParams.get("interesseId");
     const clienteId = searchParams.get("clienteId");
     const produtoId = searchParams.get("produtoId");
@@ -395,6 +400,7 @@ function VendasConteudo() {
   async function finalizarVenda(manterAberta = false): Promise<{ id: number; total: number } | null> {
     if (salvando) return null;
     setErro(null);
+    setMensagemSucesso(null);
     const token = getToken();
     if (!token || !empresaId || carrinho.length === 0) return null;
 
@@ -443,9 +449,11 @@ function VendasConteudo() {
         const comanda = await resEntrega.json().catch(() => null);
         setCarrinho([]); setCepEntrega(""); setEnderecoEntrega(""); setNumeroEntrega(""); setBairroEntrega(""); setCidadeEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
         setModoEntrega("Retirada");
+        setProdutoSelecionado(""); setQuantidade("1"); setFormaPagamento("PIX");
         if (!manterAberta) setMostrarNovaVenda(false);
-        setAvisoEstoque(`Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""}: acompanhe em Entregas.`);
+        setMensagemSucesso({ texto: `Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""} — Total: R$ ${totalCarrinho.toFixed(2).replace(".", ",")}. Acompanhe em Entregas.`, entrega: true });
         await carregarTudo();
+        recarregarCaixa();
         return { id: Number(comanda?.id ?? 0), total: totalCarrinho };
       }
 
@@ -493,11 +501,9 @@ function VendasConteudo() {
       }
 
       const data = await res.json().catch(() => null);
-      if (data?.estoqueNegativo?.length > 0) {
-        setAvisoEstoque(
-          `Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
-        );
-      }
+      const avisoNegativo = data?.estoqueNegativo?.length > 0
+        ? ` Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
+        : "";
 
       // Confirmação para o caixa: só depois que o servidor gravou. Venda no fiado sem entrada ainda não é pagamento.
       const totalVenda = Number(data?.total ?? 0);
@@ -506,6 +512,11 @@ function VendasConteudo() {
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalVenda || undefined, forma: formaPagamento });
 
       setCarrinho([]);
+      setProdutoSelecionado("");
+      setQuantidade("1");
+      setFormaPagamento("PIX");
+      setTipoDesconto("R$");
+      setModoEntrega("Retirada");
       setValorRecebido("");
       setPrecosCombinados({});
       setEditandoPreco(null);
@@ -523,8 +534,11 @@ function VendasConteudo() {
         setUltimaVendaId(Number(data.id));
         setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
       }
+      const totalFinal = totalVenda > 0 ? totalVenda : totalCarrinho;
+      setMensagemSucesso({ texto: `Venda finalizada — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${avisoNegativo}`, entrega: false });
       await carregarTudo();
-      return data?.id ? { id: Number(data.id), total: totalVenda > 0 ? totalVenda : totalCarrinho } : null; // vinda de Interesse: a API não devolve o total
+      recarregarCaixa();
+      return data?.id ? { id: Number(data.id), total: totalFinal } : null; // vinda de Interesse: a API não devolve o total
     } finally {
       setSalvando(false);
     }
@@ -718,6 +732,17 @@ function VendasConteudo() {
         />
 
         <AvisoCaixaFechado mostrar={!caixaLiberado} />
+
+        {mensagemSucesso && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-200" role="status">
+            <span className="flex-1">{mensagemSucesso.texto}</span>
+            {mensagemSucesso.entrega && (
+              <button type="button" onClick={() => router.push("/entregas")} className={`${botaoPrimario} whitespace-nowrap`}>
+                Ver em Entregas
+              </button>
+            )}
+          </div>
+        )}
 
         {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
 
@@ -1168,14 +1193,6 @@ function VendasConteudo() {
                 <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
                 <div className="whitespace-nowrap text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
               </div>
-              <button
-                type="button"
-                onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
-                disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
-                className={`${botaoSecundario} w-full whitespace-nowrap`}
-              >
-                Finalizar e vender outra
-              </button>
               <button data-ajuda="venda-finalizar"
                 onClick={() => finalizarVenda()}
                 disabled={
