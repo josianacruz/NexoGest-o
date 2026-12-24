@@ -239,11 +239,14 @@ else
 }
 
 // Loja de demonstração Depósito GM (seed idempotente, direto no banco; ver Data/SeedDepositoGm.cs).
-using (var scopeSeed = app.Services.CreateScope())
+// Roda DEPOIS que a API já abriu a porta, em segundo plano: se o banco estiver lento/acordando,
+// o seed nunca segura a subida nem faz o Render reprovar o deploy por não abrir a porta a tempo.
+app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
 {
+    using var scopeSeed = app.Services.CreateScope();
     var dbSeed = scopeSeed.ServiceProvider.GetRequiredService<AppDbContext>();
     await SeedDepositoGm.GarantirAsync(dbSeed, builder.Configuration, app.Logger);
-}
+}));
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
