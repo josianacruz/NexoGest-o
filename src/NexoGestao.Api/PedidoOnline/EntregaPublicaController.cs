@@ -82,6 +82,9 @@ public class EntregaPublicaController : ControllerBase
 
         comanda.Etapa = EtapaPedido.Entregue;
         comanda.EntregueEm = DateTime.UtcNow;
+        foreach (var pedidoDaComanda in await Context.Pedidos.IgnoreQueryFilters()
+                     .Where(p => p.ComandaId == comanda.Id && p.EmpresaId == comanda.EmpresaId).ToListAsync())
+            PedidoFluxo.SincronizarComEtapaAntiga(pedidoDaComanda, EtapaPedido.Entregue);
         await Context.SaveChangesAsync();
         return Ok(new { entregue = true });
     }

@@ -247,6 +247,12 @@ public class PedidoOnlinePublicoController : ControllerBase
         foreach (var l in linhas)
             comanda.Itens.Add(new ItemComanda { ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
         Context.Comandas.Add(comanda);
+        Context.Pedidos.Add(PedidoFluxo.CriarAPartirDaComanda(comanda,
+            linhas.Select(l =>
+            {
+                var produto = produtos.First(x => x.Id == l.ProdutoId);
+                return ((int?)l.ProdutoId, produto.Nome, l.Quantidade, produto.Preco);
+            })));
         await Context.SaveChangesAsync();
 
         return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total, repetido = false });

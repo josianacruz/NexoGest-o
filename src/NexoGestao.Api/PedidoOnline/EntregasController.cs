@@ -190,6 +190,8 @@ public class EntregasController : TenantControllerBase
             comanda.PreparandoEm = null;
 
         comanda.Etapa = etapa;
+        foreach (var pedidoDaComanda in await Context.Pedidos.Where(p => p.ComandaId == comanda.Id).ToListAsync())
+            PedidoFluxo.SincronizarComEtapaAntiga(pedidoDaComanda, etapa, UsuarioId);
         await Context.SaveChangesAsync();
 
         var telefone = comanda.EntregadorId is { } idCadastrado

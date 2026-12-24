@@ -52,6 +52,7 @@ public class ComandasController : TenantControllerBase
             return BadRequest(new { mensagem = "Informe o endereço para a entrega." });
 
         var itens = new List<ItemComanda>();
+        var produtosDoPedido = new List<(int?, string, int, decimal)>();
         foreach (var item in request.Itens ?? new())
         {
             var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == item.ProdutoId);
@@ -60,6 +61,7 @@ public class ComandasController : TenantControllerBase
             if (ConferirQuantidade(produto, item.Quantidade) is { } erroItem)
                 return BadRequest(new { mensagem = erroItem });
             itens.Add(new ItemComanda { ProdutoId = produto.Id, Quantidade = item.Quantidade });
+            produtosDoPedido.Add((produto.Id, produto.Nome, item.Quantidade, produto.Preco));
         }
 
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
@@ -78,6 +80,10 @@ public class ComandasController : TenantControllerBase
             Itens = itens,
         };
         Context.Comandas.Add(comanda);
+        // Pedido operacional espelhado (só quando há modalidade: retirada/entrega/mesa pelo caixa).
+        // Estoque e caixa continuam saindo da comanda ao fechar, sem duplicar.
+        if (request.Modo is not null)
+            Context.Pedidos.Add(PedidoFluxo.CriarAPartirDaComanda(comanda, produtosDoPedido, UsuarioId));
         await Context.SaveChangesAsync();
 
         return Ok(new { comanda.Id, comanda.Numero, comanda.NomeCliente, comanda.Status });
@@ -421,6 +427,8 @@ public class ComandasController : TenantControllerBase
         Context.Vendas.Add(venda);
         comanda.Venda = venda;
         comanda.Status = StatusComanda.Fechada;
+        foreach (var pedidoDaComanda in await Context.Pedidos.Where(p => p.ComandaId == comanda.Id).ToListAsync())
+            PedidoFluxo.SincronizarPagamento(pedidoDaComanda, venda, UsuarioId);
 
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.
