@@ -6,7 +6,7 @@
 //   Rosa suave   = rose       (erro / vencido)
 //   Cinza pastel = slate      (fundos, bordas e textos)
 // Modo escuro suave: ardósia (slate-900 fundo, slate-800 superfícies), nunca preto puro.
-// Botões e selos usam fundo pastel com texto escuro (contraste alto) em vez de cor forte com texto branco.
+// Selos usam fundo pastel; o botão principal é cor cheia forte para não parecer desativado.
 
 const foco = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500";
 const botaoBase = `inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold shadow-sm transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${foco}`;
@@ -24,7 +24,7 @@ export const SUAVE = {
   cartaoLivre: "rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 dark:border-slate-600 dark:bg-slate-800/40",
 
   // Botões
-  botaoPrimario: `${botaoBase} bg-violet-200 text-violet-950 hover:bg-violet-300 dark:bg-violet-300/25 dark:text-violet-50 dark:hover:bg-violet-300/35`,
+  botaoPrimario: `${botaoBase} bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:text-white dark:hover:bg-violet-400`,
   botaoSecundario: `${botaoBase} bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600`,
   botaoSucesso: `${botaoBase} bg-emerald-100 text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-400/20 dark:text-emerald-100 dark:hover:bg-emerald-400/30`,
   botaoPequeno: `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:min-h-9 font-semibold transition cursor-pointer ${foco}`,
