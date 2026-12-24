@@ -116,3 +116,17 @@ test("entregas aparece no menu de quem tem comandas", () => {
   assert.ok(!hrefs({ ...COMIDA, comandasHabilitadas: false }).includes("/entregas"));
   assert.ok(!hrefs(LOJA).includes("/entregas"));
 });
+
+test("cozinha: só a tela da cozinha no menu e embaixo", () => {
+  const cozinha = { ...COMIDA, papel: "Cozinha" };
+  assert.deepEqual(gruposVisiveis(cozinha).flatMap((g) => g.itens.map((i) => i.href)), ["/cozinha"]);
+  assert.deepEqual(rotulos(cozinha), ["Cozinha"]);
+});
+
+test("caixa: vende, recebe e entregas; sem relatórios, divulgação nem configurações", () => {
+  const hrefs = gruposVisiveis({ ...COMIDA, papel: "Caixa" }).flatMap((g) => g.itens.map((i) => i.href));
+  for (const ok of ["/inicio", "/caixa", "/vendas", "/comandas", "/entregas", "/cobrancas", "/clientes"])
+    assert.ok(hrefs.includes(ok), ok);
+  for (const nao of ["/relatorios", "/marketing", "/configuracoes", "/produtos", "/cozinha"])
+    assert.ok(!hrefs.includes(nao), nao);
+});

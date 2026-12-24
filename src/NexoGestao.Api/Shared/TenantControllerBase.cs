@@ -36,8 +36,13 @@ public abstract class TenantControllerBase : ControllerBase
     /// nenhuma configuração de módulos (criadas antes desse recurso) continuam com tudo
     /// liberado, pra não quebrar o que já existia.
     /// </summary>
-    protected Task<int?> ObterEmpresaAutorizadaAsync(int empresaIdSolicitada, Modulo? moduloRequerido = null) =>
-        AutorizarAsync(empresaIdSolicitada, moduloRequerido, soDono: false);
+    // liberaCozinha: só os endpoints da tela da cozinha (pedidos/itens/Pronto) aceitam o papel Cozinha;
+    // todo o resto é recusado para ela, mesmo chamando a API direto.
+    protected Task<int?> ObterEmpresaAutorizadaAsync(int empresaIdSolicitada, Modulo? moduloRequerido = null, bool liberaCozinha = false) =>
+        AutorizarAsync(empresaIdSolicitada, moduloRequerido, soDono: false, liberaCozinha);
+
+    // Papel de quem está chamando nesta empresa (preenchido por AutorizarAsync; administradora máster = Dono).
+    protected PapelUsuario PapelAtual { get; private set; } = PapelUsuario.Atendente;
 
     // Toda a decisão sai de UMA consulta (antes eram até três idas ao banco em cada chamada da API, e esta checagem
     // roda em praticamente todas): pertence à empresa? é Dono? a empresa tem módulos configurados? o módulo está ligado?
@@ -51,10 +56,11 @@ public abstract class TenantControllerBase : ControllerBase
     protected bool AdminVendoComoCliente =>
         HttpContext?.Request?.Headers.TryGetValue(CabecalhoVerComoCliente, out var v) == true && v.ToString() == "1";
 
-    private async Task<int?> AutorizarAsync(int empresaIdSolicitada, Modulo? moduloRequerido, bool soDono)
+    private async Task<int?> AutorizarAsync(int empresaIdSolicitada, Modulo? moduloRequerido, bool soDono, bool liberaCozinha = false)
     {
         if (EhAdminMaster)
         {
+            PapelAtual = PapelUsuario.Dono;
             var empresa = await Context.Empresas.AsNoTracking()
                 .Where(e => e.Id == empresaIdSolicitada)
                 .Select(e => new
@@ -80,6 +86,7 @@ public abstract class TenantControllerBase : ControllerBase
             .Where(m => m.UsuarioId == usuario && m.EmpresaId == empresaIdSolicitada)
             .Select(m => new
             {
+                m.Papel,
                 EhDono = m.Papel == PapelUsuario.Dono,
                 TesteAte = Context.Empresas.Where(e => e.Id == empresaIdSolicitada).Select(e => e.TesteAte).FirstOrDefault(),
                 Bloqueada = Context.Empresas.Any(e => e.Id == empresaIdSolicitada && e.Bloqueada),
@@ -98,7 +105,17 @@ public abstract class TenantControllerBase : ControllerBase
             return null;
         }
 
+        PapelAtual = linha.Papel;
+
         if (soDono && !linha.EhDono)
+            return null;
+
+        // Acessos por função: a cozinha só entra nos endpoints dela; o caixa vende/recebe/fecha e
+        // acompanha entregas, sem relatórios do dono (Financeiro), divulgação nem agenda/serviços.
+        if (linha.Papel == PapelUsuario.Cozinha && !liberaCozinha)
+            return null;
+        if (linha.Papel == PapelUsuario.Caixa && moduloRequerido is { } moduloDoCaixa
+            && moduloDoCaixa is not (Modulo.Vendas or Modulo.Comandas or Modulo.Clientes or Modulo.Produtos or Modulo.Cobrancas))
             return null;
 
         if (exigeModulo && !ModuloLiberado(modulo, linha.TemConfiguracao, linha.Habilitado))

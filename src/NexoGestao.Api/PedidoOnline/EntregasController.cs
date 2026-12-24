@@ -109,6 +109,57 @@ public class EntregasController : TenantControllerBase
         });
     }
 
+    // ---------- tela da cozinha: só pedidos, itens, observação e o botão Pronto ----------
+    // Sem preço, sem nome/telefone do cliente, sem endereço e sem caixa. É a única parte
+    // que o papel Cozinha consegue chamar (liberaCozinha); dona/caixa também podem abrir.
+    [HttpGet("cozinha")]
+    public async Task<IActionResult> Cozinha(int empresaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas, liberaCozinha: true) is null)
+            return Forbid();
+
+        var pedidos = await Context.Comandas.AsNoTracking()
+            .Where(c => c.Status == StatusComanda.Aberta && c.Modo != null
+                        && (c.Etapa == EtapaPedido.Recebido || c.Etapa == EtapaPedido.Preparando))
+            .OrderBy(c => c.DataAbertura)
+            .Select(c => new
+            {
+                c.Id,
+                c.Numero,
+                c.DataAbertura,
+                c.Modo,
+                c.Mesa,
+                c.Observacao,
+                Itens = c.Itens.Select(i => new { i.Produto.Nome, i.Quantidade }),
+            })
+            .Take(100)
+            .ToListAsync();
+        return Ok(pedidos);
+    }
+
+    [HttpPut("cozinha/{comandaId:int}/pronto")]
+    public async Task<IActionResult> CozinhaPronto(int empresaId, int comandaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas, liberaCozinha: true) is null)
+            return Forbid();
+
+        var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
+        if (comanda is null || comanda.Status != StatusComanda.Aberta || comanda.Modo is null)
+            return NotFound(new { mensagem = "Pedido não encontrado." });
+        if (comanda.Etapa is not (EtapaPedido.Recebido or EtapaPedido.Preparando))
+            return Ok(new { comanda.Id, comanda.Etapa }); // toque repetido: já estava pronto
+
+        var agora = DateTime.UtcNow;
+        comanda.PreparandoEm ??= agora;
+        // Entrega: pronto na bancada, esperando o motoboy (o caixa diz quem leva e o link nasce aí).
+        // Retirada/mesa: pronto para o cliente pegar.
+        comanda.Etapa = comanda.Modo == ModoPedido.Entrega ? EtapaPedido.AguardandoMotoboy : EtapaPedido.Pronto;
+        if (comanda.Etapa == EtapaPedido.Pronto)
+            comanda.SaiuEm ??= agora;
+        await Context.SaveChangesAsync();
+        return Ok(new { comanda.Id, comanda.Etapa });
+    }
+
     [HttpPut("{comandaId:int}/etapa")]
     public async Task<IActionResult> MudarEtapa(int empresaId, int comandaId, MudarEtapaRequest request)
     {
