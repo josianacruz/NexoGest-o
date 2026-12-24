@@ -23,6 +23,7 @@ import { textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } fro
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
+import { mascaraTelefone } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -842,7 +843,7 @@ function VendasConteudo() {
                   />
                   <input
                     value={clienteNovoTelefone}
-                    onChange={(e) => setClienteNovoTelefone(e.target.value)}
+                    onChange={(e) => setClienteNovoTelefone(mascaraTelefone(e.target.value))}
                     placeholder="Celular (opcional)"
                     className={`${inputStyle} w-36`}
                   />
@@ -1008,20 +1009,44 @@ function VendasConteudo() {
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
 
-          <div className="flex justify-end">
-            <button data-ajuda="venda-finalizar"
-              onClick={() => finalizarVenda()}
-              disabled={
-                carrinho.length === 0 ||
-                salvando ||
-                (precisaDeCliente && !clienteSelecionado) ||
-                (formaPagamento === "Fiado" && !dataVencimento) ||
-                !!erroValorFinal
-              }
-              className={`${botaoPrimario} w-full sm:w-auto`}
-            >
-              {salvando ? "Salvando..." : "Finalizar venda"}
-            </button>
+          {/* Barra fixa acima do menu de baixo: no balcão, finalizar não pode exigir rolar a tela. */}
+          <div className="sticky bottom-24 z-20 -mx-1 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-800/95 md:bottom-4">
+            {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
+              <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
+                {carrinho.length === 0
+                  ? "Bipe ou procure um produto para começar a venda."
+                  : precisaDeCliente && !clienteSelecionado
+                    ? "Escolha o cliente para poder finalizar."
+                    : "Informe a data de vencimento do fiado para poder finalizar."}
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
+                <div className="truncate text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
+                disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
+                className={botaoSecundario}
+              >
+                Finalizar e vender outra
+              </button>
+              <button data-ajuda="venda-finalizar"
+                onClick={() => finalizarVenda()}
+                disabled={
+                  carrinho.length === 0 ||
+                  salvando ||
+                  (precisaDeCliente && !clienteSelecionado) ||
+                  (formaPagamento === "Fiado" && !dataVencimento) ||
+                  !!erroValorFinal
+                }
+                className={`${botaoPrimario} flex-1 sm:flex-none`}
+              >
+                {salvando ? "Salvando..." : "Finalizar venda"}
+              </button>
+            </div>
           </div>
         </div>
         )}
