@@ -8,84 +8,30 @@ import AvisoDeConexao from "../_components/AvisoDeConexao";
 import PagamentoConfirmado from "../_components/PagamentoConfirmado";
 import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
-import { destinoSeFechada, separarNomeEslogan, temCaixa } from "../../lib/modulos";
+import { destinoSeFechada, separarNomeEslogan } from "../../lib/modulos";
+import { botoesDeBaixo, gruposVisiveis } from "../../lib/menuDoSistema";
 import { encerrarSessao } from "../../lib/auth";
 import { CHAVE_VER_COMO_CLIENTE, destinoDaAdministradora, mostraCoisasDaDona, mostraFaixaDeSuporte, mostraMenuPlataforma, mostraSeletorDeEmpresa, naAreaDaPlataforma } from "../../lib/verComoCliente";
 import { CHAVE_EMPRESA_ATIVA } from "../../lib/empresaAtiva";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
 import { mostraSetaVoltar, telaDeCima } from "../../lib/voltar";
-import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
+import { EmpresaProvider, useEmpresa } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
 import { AjudaProvider, BotaoAjudaDaTela } from "./AjudaDaTela";
 import { BotaoTirarDuvida } from "./TirarDuvida";
 
-interface Item {
-  chave: string | null; // módulo exigido (null = sempre aparece)
-  rotulo: string;
-  href: string;
-  icone: string;
-  aviso?: keyof Avisos; // número vermelho/lilás ao lado do item
-}
-
-// Os 12 botões do cabeçalho antigo, agrupados por o que a pessoa quer fazer.
-const GRUPOS: { titulo: string; itens: Item[] }[] = [
-  {
-    titulo: "Hoje",
-    itens: [
-      { chave: null, rotulo: "Início", href: "/inicio", icone: "🏠" },
-      { chave: "Agenda", rotulo: "Agenda", href: "/agenda", icone: "📅" },
-      { chave: "Agenda", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas" },
-      { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
-      { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
-      { chave: "Servicos", rotulo: "Tabela de serviços", href: "/tabela-de-servicos", icone: "📋" },
-      { chave: "Servicos", rotulo: "Cardápio", href: "/cardapio", icone: "🥤" },
-    ],
-  },
-  {
-    titulo: "Vender",
-    itens: [
-      { chave: "Caixa", rotulo: "Caixa", href: "/caixa", icone: "💵" },
-      { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
-      { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
-      { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳" },
-      { chave: "Cobrancas", rotulo: "Cobranças", href: "/cobrancas", icone: "💰", aviso: "vencidas" },
-      { chave: "Interesses", rotulo: "Interesses", href: "/interesses", icone: "💬", aviso: "interessesNovos" },
-      { chave: "Produtos", rotulo: "Produtos", href: "/produtos", icone: "📦" },
-    ],
-  },
-  {
-    titulo: "Divulgar",
-    itens: [
-      { chave: "Marketing", rotulo: "Marketing", href: "/marketing", icone: "📣" },
-      { chave: "Afiliados", rotulo: "Afiliados", href: "/afiliados", icone: "🎥" },
-    ],
-  },
-  {
-    titulo: "Gestão",
-    itens: [
-      { chave: "Servicos", rotulo: "Serviços", href: "/servicos", icone: "✂️" },
-      { chave: "Financeiro", rotulo: "Relatórios", href: "/relatorios", icone: "📊" },
-      { chave: null, rotulo: "Configurações", href: "/configuracoes", icone: "⚙️" },
-    ],
-  },
-];
-
-function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => void }) {
+function Menu({ recolhido, aoNavegar, aoSair }: { recolhido: boolean; aoNavegar?: () => void; aoSair: () => void }) {
   const pathname = usePathname();
   const { empresa, avisos, ehAdmin, verComoCliente } = useEmpresa();
   const { destaque } = useTour();
-  const modulos = empresa?.modulos ?? [];
+  const grupos = empresa ? gruposVisiveis(empresa) : [];
 
   return (
     <nav aria-label="Menu principal" className="flex-1 overflow-y-auto px-3 pb-4">
       {!recolhido && <ProgressoDoTreino />}
-      {GRUPOS.map((g) => {
-        // No salão, comidas e bebidas ficam na aba Cardápio: o item "Produtos" (estoque de loja) não aparece.
-        // "Contas" (fechar a conta do atendimento) é só do salão.
-        const ehSalao = empresa?.tipoNegocio === "Beleza";
-        const itens = g.itens.filter((i) => (i.chave === null || ((i.chave === "Caixa" ? temCaixa(modulos) : modulos.includes(i.chave)) && (i.chave !== "Comandas" || empresa?.comandasHabilitadas))) && !(ehSalao && i.href === "/produtos") && !(!ehSalao && i.href === "/contas") && !(!ehSalao && i.href === "/cardapio"));
-        if (itens.length === 0) return null;
+      {grupos.map((g) => {
+        const itens = g.itens;
         return (
           <div key={g.titulo}>
             {!recolhido && <p className={SUAVE.grupoMenu}>{g.titulo}</p>}
@@ -106,7 +52,12 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
                       <span aria-hidden="true" className="text-lg leading-none">
                         {i.icone}
                       </span>
-                      {!recolhido && <span className="flex-1">{i.rotulo}</span>}
+                      {!recolhido && (
+                        <span className="min-w-0 flex-1">
+                          <span className="block">{i.rotulo}</span>
+                          {i.dica && <span className={`block text-xs font-normal ${SUAVE.textoFraco}`}>{i.dica}</span>}
+                        </span>
+                      )}
                       {i.aviso && avisos[i.aviso] > 0 && (
                         <span className={`${recolhido ? "absolute right-2 top-1" : ""} grid min-w-5 place-items-center rounded-full bg-rose-200 px-1.5 text-[11px] font-bold leading-5 text-rose-950 dark:bg-rose-400/30 dark:text-rose-50`} aria-label={`${avisos[i.aviso]} novos`}>
                           {avisos[i.aviso]}
@@ -173,6 +124,67 @@ function Menu({ recolhido, aoNavegar }: { recolhido: boolean; aoNavegar?: () => 
           </ul>
         </div>
       )}
+      {/* Aparência e Sair ficam aqui, não no topo: o topo fica só com o nome da loja e a ajuda. */}
+      <div>
+        {!recolhido && <p className={SUAVE.grupoMenu}>Sua conta</p>}
+        {recolhido && <div className="my-2 h-px bg-slate-200 dark:bg-slate-700" />}
+        {!recolhido && (
+          <div className="px-1 pb-2">
+            <p className={`mb-1 text-xs ${SUAVE.textoFraco}`}>Cor da tela</p>
+            <ThemeToggle suave />
+          </div>
+        )}
+        <button type="button" onClick={aoSair} title={recolhido ? "Sair" : undefined} className={`${SUAVE.itemMenu} w-full ${recolhido ? "justify-center px-0" : ""}`}>
+          <span aria-hidden="true" className="text-lg leading-none">
+            🚪
+          </span>
+          {!recolhido ? <span className="flex-1 text-left">Sair da conta</span> : <span className="sr-only">Sair da conta</span>}
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+// Celular: 4 botões fixos embaixo (Início, dois do dia a dia do ramo e Mais). "Mais" abre o menu completo.
+function BarraDeBaixo({ aoAbrirMais, maisAberto }: { aoAbrirMais: () => void; maisAberto: boolean }) {
+  const pathname = usePathname();
+  const { empresa, avisos } = useEmpresa();
+  const { destaque } = useTour();
+  if (!empresa) return null;
+  const botoes = botoesDeBaixo(empresa);
+  const totalAvisos = avisos.naoLidas + avisos.vencidas + avisos.interessesNovos + avisos.avaliacoesNovas;
+  const estilo = (ativo: boolean, emDestaque = false) =>
+    `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-xs font-semibold ${ativo ? "bg-violet-100 text-violet-900 dark:bg-violet-300/20 dark:text-violet-50" : "text-slate-600 dark:text-slate-300"} ${emDestaque ? "ring-2 ring-violet-400" : ""}`;
+  return (
+    <nav aria-label="Atalhos de baixo" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-slate-700 dark:bg-slate-800/95 md:hidden">
+      <ul className="mx-auto flex max-w-md gap-1">
+        {botoes.map((b) => {
+          const ativo = !maisAberto && (pathname === b.ativoEm || pathname.startsWith(b.ativoEm + "/"));
+          return (
+            <li key={b.href} className="flex flex-1">
+              <Link href={b.href} aria-current={ativo ? "page" : undefined} className={estilo(ativo, destaque === b.ativoEm)}>
+                <span aria-hidden="true" className="text-xl leading-none">
+                  {b.icone}
+                </span>
+                {b.rotulo}
+              </Link>
+            </li>
+          );
+        })}
+        <li className="flex flex-1">
+          <button type="button" onClick={aoAbrirMais} aria-expanded={maisAberto} className={estilo(maisAberto)}>
+            <span aria-hidden="true" className="text-xl leading-none">
+              ☰
+            </span>
+            Mais
+            {totalAvisos > 0 && (
+              <span className="absolute right-2 top-1 grid min-w-5 place-items-center rounded-full bg-rose-200 px-1.5 text-[11px] font-bold leading-5 text-rose-950 dark:bg-rose-400/30 dark:text-rose-50" aria-label={`${totalAvisos} avisos no menu`}>
+                {totalAvisos}
+              </span>
+            )}
+          </button>
+        </li>
+      </ul>
     </nav>
   );
 }
@@ -270,7 +282,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
             {recolhido ? "»" : "«"}
           </button>
         </div>
-        <Menu recolhido={recolhido} />
+        <Menu recolhido={recolhido} aoSair={sair} />
       </aside>
 
       {/* Menu em gaveta (celular) */}
@@ -284,7 +296,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
                 ✕
               </button>
             </div>
-            <Menu recolhido={false} aoNavegar={() => setGavetaAberta(false)} />
+            <Menu recolhido={false} aoNavegar={() => setGavetaAberta(false)} aoSair={sair} />
           </div>
         </div>
       )}
@@ -294,14 +306,6 @@ function Estrutura({ children }: { children: React.ReactNode }) {
         <PagamentoConfirmado />
         <EscolherTipoDeNegocio />
         <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50/85 px-4 py-3 backdrop-blur dark:border-slate-700 dark:bg-slate-900/85 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setGavetaAberta(true)}
-            aria-label="Abrir o menu"
-            className="grid h-10 w-10 place-items-center rounded-2xl bg-white text-lg shadow-sm dark:bg-slate-800 md:hidden"
-          >
-            ☰
-          </button>
           {mostraSetaVoltar(pathname) && (
             <button
               type="button"
@@ -344,10 +348,6 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           <BotaoTirarDuvida />
           <BotaoAjudaDaTela />
           <BotaoTutorial />
-          <ThemeToggle suave />
-          <button type="button" onClick={sair} className={`${SUAVE.botaoSecundario} !px-4 !py-2 min-h-11`}>
-            Sair
-          </button>
         </header>
 
         {empresa && mostraFaixaDeSuporte({ modoSuporte, caminho: pathname }) && (
@@ -367,7 +367,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
         )}
         {empresa && comoDona && <AvisoDoTeste acesso={empresa.acesso} nomeLoja={empresa.nome} />}
         {/* Cada tela traz o próprio <main> (largura e margens). */}
-        <div className="w-full flex-1">
+        <div className="w-full flex-1 pb-24 md:pb-0">
           {carregando ? (
             <main className={`mx-auto max-w-5xl px-4 py-6 ${SUAVE.textoSuave}`}>Carregando…</main>
           ) : erro ? (
@@ -381,6 +381,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </div>
+      <BarraDeBaixo aoAbrirMais={() => setGavetaAberta((v) => !v)} maisAberto={gavetaAberta} />
     </div>
   );
 }

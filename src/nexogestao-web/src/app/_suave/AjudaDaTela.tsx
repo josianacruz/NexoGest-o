@@ -206,8 +206,9 @@ export function BotaoAjudaDaTela() {
   const { aberto: tourAberto } = useTour();
   if (!ajuda) return null;
   return (
-    <button type="button" onClick={() => ajuda.abrirAjuda()} disabled={ajuda.aberta || tourAberto} aria-label="Ajuda desta tela" title="Ajuda desta tela" className={`${SUAVE.botaoSecundario} min-h-11 min-w-11 !px-3 !py-2 text-base font-bold`}>
-      ?
+    <button type="button" onClick={() => ajuda.abrirAjuda()} disabled={ajuda.aberta || tourAberto} aria-label="Ajuda desta tela" title="Ajuda desta tela" className={`${SUAVE.botaoSecundario} min-h-11 min-w-11 !gap-1.5 !px-3 !py-2`}>
+      <span aria-hidden="true" className="font-bold">?</span>
+      <span>Ajuda</span>
     </button>
   );
 }

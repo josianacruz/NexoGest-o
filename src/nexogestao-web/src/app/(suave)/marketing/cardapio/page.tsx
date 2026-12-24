@@ -165,7 +165,7 @@ export default function CardapioComidaPage() {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
       <Link href="/marketing" className="text-sm font-semibold text-violet-800 hover:underline dark:text-violet-200">
-        ← Marketing
+        ← Divulgação
       </Link>
       <h1 className="mb-1 mt-2 text-2xl font-bold tracking-tight">Cardápio</h1>
       <p className={`mb-6 text-sm ${SUAVE.textoSuave}`}>Seus pratos do estoque viram um cardápio bonito, com ingredientes, tamanhos e adicionais. Baixe a imagem e poste ou mande no WhatsApp.</p>
