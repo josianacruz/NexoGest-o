@@ -28,10 +28,12 @@ export default function EtapasDoPedido({
   pedido,
   aoMudar,
   aoEntregar,
+  simples = false,
 }: {
   empresaId: number;
   pedido: PedidoComEtapa;
   aoMudar: () => void;
+  simples?: boolean;
   // Chamado quando a loja confirma que recebeu e quer fechar a comanda na hora.
   aoEntregar?: () => void;
 }) {
@@ -155,8 +157,8 @@ export default function EtapasDoPedido({
 
   return (
     <div className="space-y-2">
-      <p className={labelStyle}>Etapa que o cliente vê</p>
-      <div className="flex flex-wrap gap-1.5">
+      {!simples && <p className={labelStyle}>Etapa que o cliente vê</p>}
+      {!simples && <div className="flex flex-wrap gap-1.5">
         {etapasDoModo(pedido.modo).map((e) => (
           <button
             key={e}
@@ -173,9 +175,9 @@ export default function EtapasDoPedido({
             {nomeDaEtapa(e, pedido.modo)}
           </button>
         ))}
-      </div>
+      </div>}
       {proxima && !escolhendoMotoboy && (
-        <button type="button" disabled={salvando} onClick={() => mudar(proxima)} className={botaoPrimario}>
+        <button type="button" disabled={salvando} onClick={() => mudar(proxima)} className={`${botaoPrimario} ${simples ? "w-full py-3 text-base" : ""}`}>
           {salvando ? "Salvando..." : `Marcar "${nomeDaEtapa(proxima, pedido.modo)}"`}
         </button>
       )}
