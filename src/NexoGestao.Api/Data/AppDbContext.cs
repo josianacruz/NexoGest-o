@@ -21,6 +21,9 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
     public DbSet<Comanda> Comandas => Set<Comanda>();
+    public DbSet<Pedido> Pedidos => Set<Pedido>();
+    public DbSet<ItemPedido> ItensPedido => Set<ItemPedido>();
+    public DbSet<HistoricoPedido> HistoricosPedido => Set<HistoricoPedido>();
     public DbSet<ItemComanda> ItensComanda => Set<ItemComanda>();
     public DbSet<ConfiguracaoPedidoOnline> ConfiguracoesPedidoOnline => Set<ConfiguracaoPedidoOnline>();
     public DbSet<ConfiguracaoPix> ConfiguracoesPix => Set<ConfiguracaoPix>();
@@ -54,8 +57,22 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
 
     // Toda venda e todo dinheiro recebido entram no caixa que estiver aberto, sem cada tela precisar lembrar disso
     // (venda, comanda, conta do salão, atendimento concluído, fiado recebido em Cobranças).
+    // Histórico do pedido é imutável: só entra registro novo, nunca altera nem apaga.
+    private void ConferirHistoricoImutavel()
+    {
+        if (ChangeTracker.Entries<HistoricoPedido>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("O histórico do pedido não pode ser alterado nem apagado.");
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ConferirHistoricoImutavel();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        ConferirHistoricoImutavel();
         var vendas = ChangeTracker.Entries<Venda>().Where(e => e.State == EntityState.Added && e.Entity.CaixaId == null).Select(e => e.Entity).ToList();
         var pagamentos = ChangeTracker.Entries<Pagamento>().Where(e => e.State == EntityState.Added && e.Entity.CaixaId == null).Select(e => e.Entity).ToList();
         if (vendas.Count == 0 && pagamentos.Count == 0)
@@ -100,6 +117,29 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Comanda>().Property(c => c.CodigoEntregador).HasMaxLength(40);
         builder.Entity<Comanda>().Property(c => c.Entregador).HasMaxLength(60);
         builder.Entity<Comanda>().HasOne(c => c.EntregadorCadastrado).WithMany().HasForeignKey(c => c.EntregadorId).OnDelete(DeleteBehavior.SetNull);
+        // Pedido (etapa 1): sempre da empresa atual, ligado à comanda sem apagar o pedido se ela sair.
+        builder.Entity<Pedido>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
+        builder.Entity<Pedido>().HasIndex(p => new { p.EmpresaId, p.Numero }).IsUnique();
+        builder.Entity<Pedido>().HasIndex(p => new { p.EmpresaId, p.Producao });
+        builder.Entity<Pedido>().HasIndex(p => p.ComandaId);
+        builder.Entity<Pedido>().Property(p => p.NomeCliente).HasMaxLength(80);
+        builder.Entity<Pedido>().Property(p => p.Celular).HasMaxLength(20);
+        builder.Entity<Pedido>().Property(p => p.Mesa).HasMaxLength(10);
+        builder.Entity<Pedido>().Property(p => p.Endereco).HasMaxLength(200);
+        builder.Entity<Pedido>().Property(p => p.Observacao).HasMaxLength(200);
+        builder.Entity<Pedido>().HasOne(p => p.Comanda).WithMany().HasForeignKey(p => p.ComandaId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<ItemPedido>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
+        builder.Entity<ItemPedido>().HasIndex(i => i.PedidoId);
+        builder.Entity<ItemPedido>().Property(i => i.Nome).HasMaxLength(120);
+        builder.Entity<ItemPedido>().Property(i => i.Observacao).HasMaxLength(200);
+        builder.Entity<ItemPedido>().HasOne(i => i.Pedido).WithMany(p => p.Itens).HasForeignKey(i => i.PedidoId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<HistoricoPedido>().HasQueryFilter(h => EmpresaAtualId != null && h.EmpresaId == EmpresaAtualId);
+        builder.Entity<HistoricoPedido>().HasIndex(h => new { h.PedidoId, h.CriadoEm });
+        builder.Entity<HistoricoPedido>().Property(h => h.Campo).HasMaxLength(20);
+        builder.Entity<HistoricoPedido>().Property(h => h.De).HasMaxLength(40);
+        builder.Entity<HistoricoPedido>().Property(h => h.Para).HasMaxLength(60);
+        builder.Entity<HistoricoPedido>().Property(h => h.UsuarioId).HasMaxLength(80);
+        builder.Entity<HistoricoPedido>().HasOne(h => h.Pedido).WithMany(p => p.Historico).HasForeignKey(h => h.PedidoId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Entregador>().HasQueryFilter(e => EmpresaAtualId != null && e.EmpresaId == EmpresaAtualId);
         builder.Entity<Entregador>().HasIndex(e => e.EmpresaId);
         builder.Entity<Entregador>().Property(e => e.Nome).HasMaxLength(60);

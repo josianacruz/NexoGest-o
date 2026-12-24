@@ -1043,6 +1043,46 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("FotosAvaliacao");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.HistoricoPedido", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Campo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("De")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Para")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("PedidoId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PedidoId", "CriadoEm");
+
+                    b.ToTable("HistoricosPedido");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.Interesse", b =>
                 {
                     b.Property<int>("Id")
@@ -1187,6 +1227,44 @@ namespace NexoGestao.Api.Migrations
                     b.HasIndex("ProdutoId");
 
                     b.ToTable("ItensConta");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.ItemPedido", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Nome")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("PedidoId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("PrecoUnitario")
+                        .HasColumnType("numeric");
+
+                    b.Property<int?>("ProdutoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PedidoId");
+
+                    b.ToTable("ItensPedido");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.ItemVenda", b =>
@@ -1516,6 +1594,76 @@ namespace NexoGestao.Api.Migrations
                     b.HasIndex("VendaId");
 
                     b.ToTable("Pagamentos");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.Pedido", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Celular")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int?>("ComandaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Destino")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Endereco")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Mesa")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<int>("Modalidade")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NomeCliente")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Origem")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Pagamento")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Producao")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComandaId");
+
+                    b.HasIndex("EmpresaId", "Numero")
+                        .IsUnique();
+
+                    b.HasIndex("EmpresaId", "Producao");
+
+                    b.ToTable("Pedidos");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.Produto", b =>
@@ -2324,6 +2472,17 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Avaliacao");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.HistoricoPedido", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Pedido", "Pedido")
+                        .WithMany("Historico")
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Pedido");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.Interesse", b =>
                 {
                     b.HasOne("NexoGestao.Api.Domain.Cliente", "Cliente")
@@ -2412,6 +2571,17 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Conta");
 
                     b.Navigation("Produto");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.ItemPedido", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Pedido", "Pedido")
+                        .WithMany("Itens")
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pedido");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.ItemVenda", b =>
@@ -2709,6 +2879,28 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Membros");
 
                     b.Navigation("Modulos");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.Pedido", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Comanda", "Comanda")
+                        .WithMany()
+                        .HasForeignKey("ComandaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Comanda");
+
+                    b.Navigation("Empresa");
+
+                    b.Navigation("Historico");
+
+                    b.Navigation("Itens");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.Produto", b =>

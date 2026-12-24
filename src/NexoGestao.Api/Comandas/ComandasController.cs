@@ -52,6 +52,7 @@ public class ComandasController : TenantControllerBase
             return BadRequest(new { mensagem = "Informe o endereço para a entrega." });
 
         var itens = new List<ItemComanda>();
+        var produtosDoPedido = new List<(int?, string, int, decimal)>();
         foreach (var item in request.Itens ?? new())
         {
             var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == item.ProdutoId);
@@ -60,6 +61,7 @@ public class ComandasController : TenantControllerBase
             if (ConferirQuantidade(produto, item.Quantidade) is { } erroItem)
                 return BadRequest(new { mensagem = erroItem });
             itens.Add(new ItemComanda { ProdutoId = produto.Id, Quantidade = item.Quantidade });
+            produtosDoPedido.Add((produto.Id, produto.Nome, item.Quantidade, produto.Preco));
         }
 
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
@@ -78,6 +80,10 @@ public class ComandasController : TenantControllerBase
             Itens = itens,
         };
         Context.Comandas.Add(comanda);
+        // Pedido operacional espelhado sempre (balcão sem modalidade vira NoLocal).
+        // Estoque e caixa continuam saindo da comanda ao fechar, sem duplicar.
+        var numeroPedido = (await Context.Pedidos.MaxAsync(x => (int?)x.Numero) ?? 0) + 1;
+        Context.Pedidos.Add(PedidoFluxo.CriarAPartirDaComanda(comanda, produtosDoPedido, UsuarioId, numeroPedido));
         await Context.SaveChangesAsync();
 
         return Ok(new { comanda.Id, comanda.Numero, comanda.NomeCliente, comanda.Status });
@@ -183,6 +189,7 @@ public class ComandasController : TenantControllerBase
         {
             itemExistente.Quantidade += request.Quantidade;
             await Context.SaveChangesAsync();
+            await SincronizarSnapshotAsync(comanda.Id);
             return Ok(new { itemExistente.Id, itemExistente.ProdutoId, produto.Nome, itemExistente.Quantidade });
         }
 
@@ -194,6 +201,7 @@ public class ComandasController : TenantControllerBase
         };
         Context.ItensComanda.Add(item);
         await Context.SaveChangesAsync();
+        await SincronizarSnapshotAsync(comanda.Id);
 
         return Ok(new { item.Id, item.ProdutoId, produto.Nome, item.Quantidade });
     }
@@ -217,6 +225,7 @@ public class ComandasController : TenantControllerBase
         {
             Context.ItensComanda.Remove(item);
             await Context.SaveChangesAsync();
+            await SincronizarSnapshotAsync(comanda.Id);
             return Ok(new { removido = true });
         }
 
@@ -227,8 +236,23 @@ public class ComandasController : TenantControllerBase
 
         item.Quantidade = request.Quantidade;
         await Context.SaveChangesAsync();
+        await SincronizarSnapshotAsync(comanda.Id);
 
         return Ok(new { item.Id, item.Quantidade });
+    }
+
+    private async Task SincronizarSnapshotAsync(int comandaId)
+    {
+        var pedidos = await Context.Pedidos.Include(x => x.Itens)
+            .Where(x => x.ComandaId == comandaId && x.Producao != StatusProducao.Cancelado).ToListAsync();
+        if (pedidos.Count != 1)
+            return;
+        var itens = await Context.ItensComanda.Where(i => i.ComandaId == comandaId)
+            .Join(Context.Produtos, i => i.ProdutoId, pr => pr.Id,
+                (i, pr) => new { i.ProdutoId, pr.Nome, i.Quantidade, pr.Preco }).ToListAsync();
+        PedidoFluxo.SincronizarItens(pedidos[0],
+            itens.Select(i => ((int?)i.ProdutoId, i.Nome, i.Quantidade, i.Preco)), UsuarioId);
+        await Context.SaveChangesAsync();
     }
 
     // Avisa na hora de anotar, e não só no fechamento, quando a quantidade passa do estoque (combo depende dos itens,
@@ -261,6 +285,7 @@ public class ComandasController : TenantControllerBase
 
         Context.ItensComanda.Remove(item);
         await Context.SaveChangesAsync();
+        await SincronizarSnapshotAsync(comanda.Id);
 
         return Ok(new { removido = true });
     }
@@ -279,6 +304,8 @@ public class ComandasController : TenantControllerBase
         if (comanda is null || comanda.Status != StatusComanda.Aberta)
             return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
 
+        foreach (var pedidoDaComanda in await Context.Pedidos.Where(x => x.ComandaId == comanda.Id).ToListAsync())
+            PedidoFluxo.Cancelar(pedidoDaComanda, UsuarioId);
         Context.ItensComanda.RemoveRange(comanda.Itens);
         Context.Comandas.Remove(comanda);
         await Context.SaveChangesAsync();
@@ -421,6 +448,8 @@ public class ComandasController : TenantControllerBase
         Context.Vendas.Add(venda);
         comanda.Venda = venda;
         comanda.Status = StatusComanda.Fechada;
+        foreach (var pedidoDaComanda in await Context.Pedidos.Where(p => p.ComandaId == comanda.Id).ToListAsync())
+            PedidoFluxo.SincronizarPagamento(pedidoDaComanda, venda, UsuarioId);
 
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.

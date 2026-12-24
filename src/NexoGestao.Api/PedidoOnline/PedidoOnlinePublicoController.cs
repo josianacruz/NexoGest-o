@@ -202,6 +202,17 @@ public class PedidoOnlinePublicoController : ControllerBase
                 Context.ItensComanda.RemoveRange(antigo.Itens);
                 foreach (var l in linhas)
                     Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
+                var pedidosAntigos = await Context.Pedidos.Include(x => x.Itens)
+                    .Where(x => x.ComandaId == antigo.Id && x.Producao != StatusProducao.Cancelado).ToListAsync();
+                if (pedidosAntigos.Count == 1)
+                {
+                    pedidosAntigos[0].Modalidade = modo.Value;
+                    PedidoFluxo.SincronizarItens(pedidosAntigos[0], linhas.Select(l =>
+                    {
+                        var produto = produtos.First(x => x.Id == l.ProdutoId);
+                        return ((int?)l.ProdutoId, produto.Nome, l.Quantidade, produto.Preco);
+                    }));
+                }
                 await Context.SaveChangesAsync();
                 return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total, repetido = false, mudado = true });
             }
@@ -247,6 +258,13 @@ public class PedidoOnlinePublicoController : ControllerBase
         foreach (var l in linhas)
             comanda.Itens.Add(new ItemComanda { ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
         Context.Comandas.Add(comanda);
+        var numeroPedido = (await Context.Pedidos.MaxAsync(x => (int?)x.Numero) ?? 0) + 1;
+        Context.Pedidos.Add(PedidoFluxo.CriarAPartirDaComanda(comanda,
+            linhas.Select(l =>
+            {
+                var produto = produtos.First(x => x.Id == l.ProdutoId);
+                return ((int?)l.ProdutoId, produto.Nome, l.Quantidade, produto.Preco);
+            }), numero: numeroPedido));
         await Context.SaveChangesAsync();
 
         return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total, repetido = false });
@@ -317,6 +335,9 @@ public class PedidoOnlinePublicoController : ControllerBase
         if (comanda is null || comanda.Status != StatusComanda.Aberta || !comanda.PagarPorPix)
             return NotFound(new { mensagem = "Pedido não encontrado ou já concluído." });
         comanda.ClienteAvisouPix = true;
+        Context.EmpresaAtualId = comanda.EmpresaId;
+        foreach (var pedidoDaComanda in await Context.Pedidos.Include(x => x.Historico).Where(x => x.ComandaId == comanda.Id).ToListAsync())
+            PedidoFluxo.SincronizarPix(pedidoDaComanda, clienteAvisou: true, lojaConfirmou: false);
         await Context.SaveChangesAsync();
         return Ok(new { avisado = true });
     }
