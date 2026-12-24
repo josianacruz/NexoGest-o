@@ -599,7 +599,7 @@ function VendasConteudo() {
   const blocoDoCupom = (vendaId: number) => (
     <div className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium">{TEXTO_DA_NOTA[nota?.vendaId === vendaId ? nota.status : "NaoEmitida"] ?? "Cupom"}</span>
+        <span className="font-medium">{TEXTO_DA_NOTA[nota && nota.vendaId === vendaId ? nota.status : "NaoEmitida"] ?? "Cupom"}</span>
         <button onClick={() => emitirCupom(vendaId)} disabled={emitindoNota} className={botaoSecundario}>
           {emitindoNota ? "Emitindo…" : "Emitir cupom"}
         </button>
