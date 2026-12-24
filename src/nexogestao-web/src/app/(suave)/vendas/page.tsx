@@ -1258,7 +1258,7 @@ function VendasConteudo() {
 
         {vendas.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">
-            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome do cliente..." className="max-w-xs flex-1" />
+            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar cliente (/ mostra todos)" className="max-w-xs flex-1" />
             <select
               value={filtroPagamento}
               onChange={(e) => setFiltroPagamento(e.target.value)}

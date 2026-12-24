@@ -266,7 +266,7 @@ export default function ClientesPage() {
         </button>
       </div>
 
-      {clientes.length > 0 && <input data-ajuda="cliente-busca" className={SUAVE.campo} placeholder="Buscar por nome, telefone, e-mail ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
+      {clientes.length > 0 && <input data-ajuda="cliente-busca" className={SUAVE.campo} placeholder="Buscar cliente (/ mostra todos)" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar cliente" />}
 
       {erroGeral && (
         <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>

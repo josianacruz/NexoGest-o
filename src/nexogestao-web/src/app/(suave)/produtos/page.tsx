@@ -465,7 +465,7 @@ export default function ProdutosPage() {
 
         {produtos.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">
-            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome ou código..." className="max-w-xs flex-1" />
+            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar produto (/ mostra todos)" className="max-w-xs flex-1" />
             <select
               value={filtroCategoria}
               onChange={(e) => setFiltroCategoria(e.target.value)}

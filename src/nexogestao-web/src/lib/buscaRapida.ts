@@ -16,7 +16,10 @@ function soDigitos(texto: string | null | undefined): string {
  * ("kit je" acha "Kit Jesus"). Número também acha telefone escrito com parênteses e traço ("1699" acha "(16) 99...").
  */
 export function combina(texto: string, campos: (string | null | undefined)[]): boolean {
-  const palavras = semAcento(texto).split(" ").filter(Boolean);
+  // Em qualquer busca do sistema: "/" mostra tudo e "/maria" mostra tudo que combina com "maria".
+  const digitado = texto.trim();
+  const termo = digitado.startsWith("/") ? digitado.slice(1) : texto;
+  const palavras = semAcento(termo).split(" ").filter(Boolean);
   if (palavras.length === 0) return true;
   const limpos = campos.map(semAcento);
   const digitos = campos.map(soDigitos);
@@ -65,7 +68,7 @@ export function sugerirProdutos<T extends ItemDeBusca>(produtos: T[], texto: str
     .map((x) => x.p);
 }
 
-/** Filtra qualquer lista enquanto digita, sem ligar para acento e maiúscula. Texto vazio devolve tudo. */
+/** Filtra qualquer lista enquanto digita, sem ligar para acento e maiúscula. Vazio ou "/" devolve tudo. */
 export function filtrarPorTexto<T>(itens: T[], texto: string, campos: (item: T) => (string | number | null | undefined)[]): T[] {
   if (!semAcento(texto)) return itens;
   return itens.filter((i) => combina(texto, campos(i).map((c) => (c == null ? c : String(c)))));
