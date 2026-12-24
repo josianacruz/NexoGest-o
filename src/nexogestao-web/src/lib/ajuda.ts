@@ -41,6 +41,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   "/comandas": [
     { alvo: "comanda-abrir", titulo: "Abrir comanda", texto: "Abre uma comanda nova para uma mesa ou cliente. O nome é opcional." },
     { alvo: "comanda-codigo", titulo: "Código de barras", texto: "Com a comanda aberta, toque no 📷, bipe ou escreva o nome do produto para lançar." },
+    { alvo: "comanda-dividir", titulo: "Dividir a conta", texto: "Divide o total por pessoas ou deixa cada um puxar os itens que pediu. Mostra quanto cada um paga." },
     { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui." },
   ],
   "/produtos": [
