@@ -8,7 +8,7 @@ import { chaveDosPassos, mostrarComecePorAqui, passosIniciais } from "../src/lib
 const SALAO = { modulos: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Beleza", nicho: "BelezaServicos" };
 const COMIDA = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Alimentacao", nicho: "Alimentos" };
 const LOJA = { modulos: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
-const DEPOSITO = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Interesses", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
+const DEPOSITO = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Interesses", "Financeiro", "Agenda", "Servicos", "Afiliados"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
 const SERVICOS = { modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Servicos", nicho: "Outros" };
 
 const rotulos = (e) => botoesDeBaixo(e).map((b) => b.rotulo);
@@ -29,11 +29,12 @@ test("loja: Início, Vender e Clientes (sem Agenda nem Comandas)", () => {
   assert.deepEqual(rotulos(LOJA), ["Início", "Vender", "Clientes"]);
 });
 
-test("depósito: Vender, Entregas e Clientes; sem Cozinha nem Comandas", () => {
+test("depósito: Vender, Entregas e Clientes; sem Cozinha, Comandas nem Interesses", () => {
   assert.deepEqual(rotulos(DEPOSITO), ["Início", "Vender", "Entregas", "Clientes"]);
   const hrefs = gruposVisiveis(DEPOSITO).flatMap((g) => g.itens.map((i) => i.href));
-  for (const ok of ["/entregas", "/vendas", "/caixa", "/produtos"]) assert.ok(hrefs.includes(ok), ok);
-  assert.ok(!hrefs.includes("/comandas") && !hrefs.includes("/cozinha"));
+  for (const ok of ["/inicio", "/clientes", "/caixa", "/vendas", "/entregas", "/cobrancas", "/produtos", "/marketing", "/relatorios", "/configuracoes"]) assert.ok(hrefs.includes(ok), ok);
+  for (const nao of ["/comandas", "/cozinha", "/interesses", "/agenda", "/notificacoes", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"]) assert.ok(!hrefs.includes(nao), nao);
+  assert.ok(gruposVisiveis(LOJA).flatMap((g) => g.itens.map((i) => i.href)).includes("/interesses"), "loja mantém Interesses");
   const comida = gruposVisiveis(COMIDA).flatMap((g) => g.itens.map((i) => i.href));
   assert.ok(comida.includes("/comandas") && comida.includes("/cozinha"), "restaurante mantém");
 });

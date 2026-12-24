@@ -87,6 +87,10 @@ export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
   }
   // Depósito usa o módulo Comandas só pela entrega: Cozinha e Comandas são do restaurante.
   if ((i.href === "/cozinha" || i.href === "/comandas") && e.tipoNegocio !== "Alimentacao") return false;
+  // Depósito (Comércio com Comandas pela entrega): Interesses é da loja/revenda; agenda, contas,
+  // cardápio e serviços são do salão/serviços; afiliados não é do depósito.
+  const deposito = e.tipoNegocio === "Comercio" && e.modulos.includes("Comandas");
+  if (deposito && ["/interesses", "/agenda", "/notificacoes", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"].includes(i.href)) return false;
   if (salao && i.href === "/produtos") return false;
   if (!salao && (i.href === "/contas" || i.href === "/cardapio")) return false;
   return true;
