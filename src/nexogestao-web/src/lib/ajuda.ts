@@ -32,7 +32,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/vendas": [
     { alvo: "venda-nova", titulo: "Nova venda", texto: "Abre o formulário para registrar uma venda." },
-    { alvo: "venda-codigo", titulo: "Produto", texto: "Procure pelo nome ou código e toque no produto, confira a quantidade e toque em + Adicionar. Pela 📷, o produto já entra no carrinho. Código novo abre o cadastro." },
+    { alvo: "venda-codigo", titulo: "Produto", texto: "Procure pelo nome ou código, confira a quantidade e toque em + Adicionar. 📷 já põe no carrinho; código novo cadastra." },
     { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Cobranças até você receber." },
     { alvo: "venda-finalizar", titulo: "Finalizar venda", texto: "Confira o total e toque aqui para salvar a venda." },
     { alvo: "venda-historico", titulo: "Histórico", texto: "Todas as vendas já feitas ficam aqui embaixo." },

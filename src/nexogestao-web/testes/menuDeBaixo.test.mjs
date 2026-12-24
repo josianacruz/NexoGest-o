@@ -1,4 +1,4 @@
-// Menu do celular para a dona leiga: 4 botões fixos embaixo, só com telas do próprio ramo.
+// Menu do celular para a dona leiga: Início, até 3 telas do próprio ramo e o Mais embaixo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { botoesDeBaixo, gruposVisiveis, itemAparece, GRUPOS_DO_MENU } from "../src/lib/menuDoSistema.ts";
@@ -17,8 +17,8 @@ test("salão: Início, Agenda e Contas embaixo (sem Vender de loja)", () => {
   assert.deepEqual(rotulos(SALAO), ["Início", "Agenda", "Contas"]);
 });
 
-test("lanchonete: Início, Comandas e Vender (sem Agenda)", () => {
-  assert.deepEqual(rotulos(COMIDA), ["Início", "Comandas", "Vender"]);
+test("lanchonete: Início, Comandas, Vender e Entregas (sem Agenda)", () => {
+  assert.deepEqual(rotulos(COMIDA), ["Início", "Comandas", "Vender", "Entregas"]);
 });
 
 test("lanchonete com comandas desligadas: troca Comandas por Clientes", () => {
@@ -29,8 +29,8 @@ test("loja: Início, Vender e Clientes (sem Agenda nem Comandas)", () => {
   assert.deepEqual(rotulos(LOJA), ["Início", "Vender", "Clientes"]);
 });
 
-test("depósito: Comandas e Vender embaixo, Entregas no menu (igual restaurante)", () => {
-  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Comandas", "Vender"]);
+test("depósito: Comandas, Vender e Entregas embaixo (igual restaurante)", () => {
+  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Comandas", "Vender", "Entregas"]);
   const hrefs = gruposVisiveis(DEPOSITO).flatMap((g) => g.itens.map((i) => i.href));
   assert.ok(hrefs.includes("/entregas") && hrefs.includes("/comandas") && hrefs.includes("/produtos"));
 });
@@ -45,7 +45,7 @@ test("nenhum botão de baixo abre tela trancada para o ramo", () => {
       assert.ok(podeAbrirRota(b.href.split("?")[0], e), `${e.tipoNegocio}: ${b.href}`);
       assert.ok(gruposVisiveis(e).some((g) => g.itens.some((i) => i.href === b.ativoEm)), `${e.tipoNegocio}: ${b.href} não está no menu`);
     }
-    assert.ok(botoesDeBaixo(e).length <= 3, "com o Mais, no máximo 4 botões");
+    assert.ok(botoesDeBaixo(e).length <= 4, "com o Mais, no máximo 5 botões");
   }
 });
 

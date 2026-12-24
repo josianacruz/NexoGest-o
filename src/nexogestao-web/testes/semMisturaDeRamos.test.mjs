@@ -46,9 +46,10 @@ test("tela inicial da loja: só Interesses, Nova venda, Divulgar e Cobranças; s
   assert.deepEqual(ligados(blocosDoInicio(LOJA.modulos, { podeAdministrar: true })), ["cobrancas", "divulgarProduto", "interesses", "novaVenda"]);
 });
 
-test("tela inicial da lanchonete: Comandas, Nova venda e Cobranças", () => {
-  assert.deepEqual(ligados(blocosDoInicio(COMIDA.modulos, { podeAdministrar: true })), ["cobrancas", "comandas", "novaVenda"]);
+test("tela inicial da lanchonete: Comandas, Entregas, Nova venda e Cobranças", () => {
+  assert.deepEqual(ligados(blocosDoInicio(COMIDA.modulos, { podeAdministrar: true })), ["cobrancas", "comandas", "entregas", "novaVenda"]);
   assert.equal(blocosDoInicio(COMIDA.modulos, { comandasHabilitadas: false }).comandas, false);
+  assert.equal(blocosDoInicio(COMIDA.modulos, { comandasHabilitadas: false }).entregas, false);
 });
 
 test("tela inicial do salão: agenda, novidade e a lista de clientes para agendar", () => {

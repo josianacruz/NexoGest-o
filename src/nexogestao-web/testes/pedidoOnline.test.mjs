@@ -7,7 +7,7 @@ const itens = [
   { id: 2, nome: "Refri", preco: 6, categoria: "Bebidas", fotoUrl: null },
   { id: 3, nome: "Água", preco: 3, categoria: null, fotoUrl: null },
 ];
-const cliente = { nome: " Maria ", celular: "", modo: "NoLocal", mesa: " 4 ", endereco: "Rua A", observacao: "", pagarPorPix: true };
+const cliente = { nome: " Maria ", celular: "", modo: "NoLocal", mesa: " 4 ", cep: "14000-000", endereco: "Rua A", numero: "10", bairro: "Centro", cidadeUf: "Ribeirão Preto/SP", observacao: "", pagarPorPix: true };
 
 test("quantidade não passa do máximo nem fica negativa", () => {
   let q = {};
@@ -30,7 +30,7 @@ test("corpo só manda mesa para comer aqui e endereço para entrega", () => {
   assert.deepEqual(c.itens, [{ produtoId: 1, quantidade: 1 }]);
   const e = corpoDoPedido({ 2: 1 }, itens, { ...cliente, modo: "Entrega" });
   assert.equal(e.mesa, null);
-  assert.equal(e.endereco, "Rua A");
+  assert.equal(e.endereco, "Rua A, 10 - Centro, Ribeirão Preto/SP - CEP 14000-000");
 });
 
 test("avisa o que falta antes de mandar", () => {
@@ -38,6 +38,8 @@ test("avisa o que falta antes de mandar", () => {
   assert.match(oQueFalta({ ...cliente, nome: " " }, 1), /nome/);
   assert.match(oQueFalta({ ...cliente, modo: null }, 1), /como quer receber/);
   assert.match(oQueFalta({ ...cliente, modo: "Entrega", endereco: "" }, 1), /endereço/);
+  assert.match(oQueFalta({ ...cliente, modo: "Entrega", numero: "" }, 1), /número da casa/);
+  assert.match(oQueFalta({ ...cliente, modo: "Entrega", bairro: "" }, 1), /bairro/);
   assert.match(oQueFalta({ ...cliente, modo: "Entrega" }, 1), /celular/);
   assert.equal(oQueFalta(cliente, 1), null);
 });
