@@ -12,7 +12,6 @@ import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { linkDoCardapio } from "../../../lib/pedidoOnline";
-import { COR_PADRAO_CARDAPIO, corSugeridaPelasFotos, corValida, textoSobre } from "../../../lib/corCardapio";
 import { salvarImagem } from "../../../lib/exportarArte";
 import { copiarTexto } from "../../../lib/copiar";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
@@ -28,7 +27,6 @@ interface Config {
 }
 
 const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", corCardapio: null, temPix: false };
-const CORES_PRONTAS = ["#b45309", "#dc2626", "#ea580c", "#16a34a", "#0f766e", "#2563eb", "#7c3aed", "#db2777", "#2f3036"];
 
 // Pedidos pelo site (lanchonete, restaurante, bar): a dona liga e escolhe como o cliente recebe.
 // O Pix usa a chave Pix da loja (a mesma das outras telas de pagamento), que dá para mudar aqui ou em Configurações.
@@ -49,25 +47,6 @@ export default function PedidosOnlinePage() {
   const [cartaoBlob, setCartaoBlob] = useState<Blob | null>(null);
   const cartaoRef = useRef<HTMLDivElement>(null);
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
-  const [buscandoCor, setBuscandoCor] = useState(false);
-  const corAtual = corValida(c.corCardapio) ?? COR_PADRAO_CARDAPIO;
-
-  // Sugestão automática: cor predominante da foto do produto, para combinar com o cardápio.
-  async function usarCorDaFoto() {
-    const t = token();
-    if (!t || !empresaId || buscandoCor) return;
-    setBuscandoCor(true);
-    setErro(null);
-    try {
-      const r = await fetch(`${API_URL}/api/empresas/${empresaId}/produtos`, { headers: { Authorization: `Bearer ${t}` } });
-      const produtos = r.ok ? await r.json() : [];
-      const cor = await corSugeridaPelasFotos((Array.isArray(produtos) ? produtos : []).map((p: { fotoUrl?: string | null }) => p.fotoUrl));
-      if (cor) setC((a) => ({ ...a, corCardapio: cor }));
-      else setErro("Não achei uma cor viva nas fotos dos produtos. Escolha a cor na mão aqui embaixo.");
-    } finally {
-      setBuscandoCor(false);
-    }
-  }
   const origem = typeof window !== "undefined" ? window.location.origin : "";
 
   const token = () => (typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null);
@@ -89,7 +68,7 @@ export default function PedidosOnlinePage() {
         if (r.status === 403) return setErro(`${MODULO_INDISPONIVEL_MSG} Só a dona da loja mexe aqui.`);
         if (r.ok) {
           const d = (await r.json()) as Config;
-          setC({ ...d, aviso: d.aviso ?? "", corCardapio: corValida(d.corCardapio) });
+          setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
         }
       } finally {
         setCarregando(false);
@@ -145,7 +124,7 @@ export default function PedidosOnlinePage() {
       });
       const d = await r.json().catch(() => null);
       if (!r.ok) return setErro(d?.mensagem ?? "Não foi possível salvar.");
-      setC({ ...d, aviso: d.aviso ?? "", corCardapio: corValida(d.corCardapio) });
+      setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
       setOk(d.ativo ? "Salvo. Os clientes já podem pedir pelo link." : "Salvo. O pedido pelo site está desligado.");
     } finally {
       setSalvando(false);
@@ -207,43 +186,9 @@ export default function PedidosOnlinePage() {
                   <input type="checkbox" checked={c.aceitaEntrega} onChange={marcar("aceitaEntrega")} /> Entrega
                 </label>
               </div>
-              <div className="flex flex-col gap-2">
-                <label className={labelStyle}>Cor do cardápio</label>
-                <p className="text-xs text-black/60 dark:text-white/60">
-                  É a cor do nome da loja, dos preços e dos botões que o cliente vê. Escolha a cor que você quer,
-                  ou toque em “Usar a cor da foto do produto” que o sistema pega a cor predominante da foto.
-                  Sem escolher, o cardápio já usa a cor da foto sozinho.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {CORES_PRONTAS.map((cor) => (
-                    <button key={cor} type="button" aria-label={`Usar a cor ${cor}`} aria-pressed={corAtual === cor}
-                      onClick={() => setC((a) => ({ ...a, corCardapio: cor }))}
-                      className={`h-11 w-11 rounded-full border-2 ${corAtual === cor ? "border-black dark:border-white" : "border-black/10"}`}
-                      style={{ backgroundColor: cor }} />
-                  ))}
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="color" value={corAtual} onChange={(e) => setC((a) => ({ ...a, corCardapio: e.target.value }))}
-                      className="h-11 w-14 cursor-pointer rounded-xl border border-black/10 bg-transparent" />
-                    Outra cor
-                  </label>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={usarCorDaFoto} disabled={buscandoCor} className={botaoSecundario}>
-                    {buscandoCor ? "Olhando as fotos…" : "Usar a cor da foto do produto"}
-                  </button>
-                  {c.corCardapio && (
-                    <button type="button" onClick={() => setC((a) => ({ ...a, corCardapio: null }))} className={botaoSecundario}>
-                      Voltar para a cor da foto sozinho
-                    </button>
-                  )}
-                </div>
-                <div className="rounded-2xl border border-black/10 p-3" aria-hidden="true">
-                  <p className="text-lg font-bold" style={{ color: corAtual }}>{empresaNome || "Nome da loja"}</p>
-                  <p className="font-semibold" style={{ color: corAtual }}>R$ 25,00</p>
-                  <span className="mt-2 inline-flex min-h-11 items-center rounded-full px-5 font-semibold"
-                    style={{ backgroundColor: corAtual, color: textoSobre(corAtual) }}>Continuar</span>
-                </div>
-              </div>
+              <p className="text-xs text-black/60 dark:text-white/60">
+                A cor do cardápio fica na aba <Link href="/marketing/cardapio" className="font-semibold underline">Cardápio</Link>, junto dos pratos.
+              </p>
               <div className="flex flex-col gap-1">
                 <label className={labelStyle}>Aviso no topo do cardápio (opcional)</label>
                 <input value={c.aviso ?? ""} onChange={escrever("aviso")} maxLength={200} placeholder="Ex.: Entrega só no Centro, taxa combinada no WhatsApp" className={inputStyle} />
