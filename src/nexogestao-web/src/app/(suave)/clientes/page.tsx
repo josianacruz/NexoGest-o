@@ -1,5 +1,6 @@
 "use client";
 
+import { combina } from "../../../lib/buscaRapida";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../../lib/api";
 import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho";
@@ -110,9 +111,7 @@ export default function ClientesPage() {
   }, [empresa?.id]);
 
   const filtrados = useMemo(() => {
-    const t = busca.trim().toLowerCase();
-    if (!t) return clientes;
-    return clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").toLowerCase().includes(t) || (c.email ?? "").toLowerCase().includes(t) || (soDigitos(t).length >= 3 && (c.documento ?? "").includes(soDigitos(t))));
+    return clientes.filter((c) => combina(busca, [c.nome, c.telefone, c.email, c.documento]));
   }, [clientes, busca]);
 
   // Rascunho automático: se o celular fechar o app no meio do cadastro, o que foi digitado volta ao reabrir.

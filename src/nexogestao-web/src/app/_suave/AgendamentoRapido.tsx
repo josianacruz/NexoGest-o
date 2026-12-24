@@ -1,5 +1,6 @@
 "use client";
 
+import { combina } from "../../lib/buscaRapida";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { criarLinkWhatsApp } from "../../lib/whatsapp";
 import { janelaDoDia, type DiaTrabalho } from "../../lib/horarioTrabalho";
@@ -136,8 +137,7 @@ export default function AgendamentoRapido({
   }, [aberto, carregado, livres]);
 
   const clientesFiltrados = useMemo(() => {
-    const t = busca.trim().toLowerCase();
-    const base = t ? clientes.filter((c) => c.nome.toLowerCase().includes(t) || (c.telefone ?? "").includes(t)) : clientes;
+    const base = clientes.filter((c) => combina(busca, [c.nome, c.telefone]));
     const escolhido = clientes.find((c) => c.id === clienteId);
     const lista = base.slice(0, 8);
     return escolhido && !lista.some((c) => c.id === escolhido.id) ? [escolhido, ...lista.slice(0, 7)] : lista;
