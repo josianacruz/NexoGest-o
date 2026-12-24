@@ -95,22 +95,24 @@ export interface BotaoDeBaixo {
   ativoEm: string; // caminho que acende o botão
 }
 
-// Os botões fixos embaixo no celular: Início, dois do dia a dia do ramo e "Mais" (que abre o menu completo).
+// Os botões fixos embaixo no celular: Início, o dia a dia do ramo e "Mais" (que abre o menu completo).
 //  - Salão: Agenda e Contas (fechar a conta de quem foi atendida).
 //  - Serviços com venda: Agenda e Vender.
-//  - Lanchonete/bar: Comandas e Vender.
+//  - Lanchonete/bar e depósito: Comandas, Vender e Entregas (entrega não fica escondida no "Mais").
 //  - Loja/revenda: Vender e Clientes.
 // Só entra botão de tela que o menu mostra para esta loja; se faltar, entra Clientes ou Cobranças.
 export function botoesDeBaixo(e: EmpresaDoMenu): BotaoDeBaixo[] {
   const pode = (href: string) => itemAparece(item(href), e);
   const meio: BotaoDeBaixo[] = [];
+  const limite = pode("/entregas") ? 3 : 2;
   const por = (b: BotaoDeBaixo) => {
-    if (meio.length < 2 && !meio.some((x) => x.ativoEm === b.ativoEm)) meio.push(b);
+    if (meio.length < limite && !meio.some((x) => x.ativoEm === b.ativoEm)) meio.push(b);
   };
   if (pode("/agenda")) por({ rotulo: "Agenda", href: "/agenda", icone: "📅", ativoEm: "/agenda" });
   else if (pode("/comandas")) por({ rotulo: "Comandas", href: "/comandas", icone: "🧾", ativoEm: "/comandas" });
   if (pode("/vendas")) por({ rotulo: "Vender", href: "/vendas?nova=1", icone: "🛍️", ativoEm: "/vendas" });
   else if (pode("/contas")) por({ rotulo: "Contas", href: "/contas", icone: "💳", ativoEm: "/contas" });
+  if (pode("/entregas")) por({ rotulo: "Entregas", href: "/entregas", icone: "🛵", ativoEm: "/entregas" });
   if (pode("/clientes")) por({ rotulo: "Clientes", href: "/clientes", icone: "👥", ativoEm: "/clientes" });
   if (pode("/cobrancas")) por({ rotulo: "Cobranças", href: "/cobrancas", icone: "💰", ativoEm: "/cobrancas" });
   return [{ rotulo: "Início", href: "/inicio", icone: "🏠", ativoEm: "/inicio" }, ...meio];

@@ -7,6 +7,7 @@ export interface BlocosDoInicio {
   agendarAgora: boolean;
   enviarNovidade: boolean;
   comandas: boolean;
+  entregas: boolean;
   interesses: boolean;
   novaVenda: boolean;
   divulgarProduto: boolean;
@@ -22,6 +23,7 @@ export function blocosDoInicio(modulos: readonly string[], opcoes: { podeAdminis
     agendarAgora: agenda,
     enviarNovidade: agenda && !!opcoes.podeAdministrar,
     comandas: tem("Comandas") && opcoes.comandasHabilitadas !== false,
+    entregas: tem("Comandas") && opcoes.comandasHabilitadas !== false,
     interesses: tem("Interesses"),
     novaVenda: tem("Vendas"),
     divulgarProduto: tem("Produtos") && tem("Interesses"),

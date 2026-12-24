@@ -98,6 +98,15 @@ export default function InicioPage() {
             <span className={`text-xs ${SUAVE.textoFraco}`}>Mesas e pedidos abertos</span>
           </Link>
         )}
+        {blocos.entregas && (
+          <Link href="/entregas" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 bg-emerald-50 p-5 ring-2 ring-emerald-300 dark:bg-emerald-300/10 dark:ring-emerald-300/40`}>
+            <span className="text-4xl" aria-hidden="true">
+              🛵
+            </span>
+            <span className="text-lg font-bold">Entregas</span>
+            <span className={`text-xs ${SUAVE.textoFraco}`}>Pedidos a caminho</span>
+          </Link>
+        )}
         {blocos.interesses && (
           <Link href="/interesses" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 p-4 ${interessesNovos > 0 ? "ring-2 ring-violet-300 dark:ring-violet-300/40" : ""}`}>
             <span className="text-2xl" aria-hidden="true">
