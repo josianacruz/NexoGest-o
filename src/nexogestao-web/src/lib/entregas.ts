@@ -78,3 +78,19 @@ export function pagamentoParaOMotoboy(p: { pagarPorPix: boolean; clienteAvisouPi
   if (p.pagarPorPix) return `O cliente escolheu Pix (${valor}) e ainda não avisou que pagou. Se ele não pagou, combine com a loja.`;
   return `Cobrar ${valor} na entrega.`;
 }
+
+// Entregador cadastrado pela loja (nome e WhatsApp, só dígitos com 55).
+export interface Entregador {
+  id: number;
+  nome: string;
+  telefone: string;
+}
+
+// "5516993090151" -> "(16) 99309-0151", para a loja conferir o número.
+export function mostrarTelefone(t: string | null | undefined): string {
+  if (!t) return "";
+  const d = t.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return t;
+}

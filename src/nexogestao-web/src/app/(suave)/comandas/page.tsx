@@ -72,6 +72,8 @@ interface Comanda {
   clienteAvisouPix?: boolean;
   etapa?: Etapa | null;
   entregador?: string | null;
+  entregadorId?: number | null;
+  telefoneEntregador?: string | null;
   codigoEntregador?: string | null;
 }
 

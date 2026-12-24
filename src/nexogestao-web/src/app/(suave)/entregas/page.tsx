@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
-import { botaoSecundario, cardStyle } from "../../_components/ui";
+import { botaoPrimario, botaoSecundario, botaoTexto, cardStyle, inputStyle } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG, tipoSemResposta } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
-import { haQuantoTempo, nomeDaEtapa, quantoLevou, type Etapa } from "../../../lib/entregas";
+import { haQuantoTempo, mostrarTelefone, nomeDaEtapa, quantoLevou, type Entregador, type Etapa } from "../../../lib/entregas";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 
 interface PedidoDeEntrega {
@@ -22,6 +22,8 @@ interface PedidoDeEntrega {
   fechada: boolean;
   entregador: string | null;
   codigoEntregador: string | null;
+  entregadorId?: number | null;
+  telefoneEntregador?: string | null;
   dataAbertura: string;
   saiuEm: string | null;
   entregueEm: string | null;
@@ -35,6 +37,7 @@ interface Painel {
   aCaminho: PedidoDeEntrega[];
   entregues: PedidoDeEntrega[];
   motoboys: string[];
+  entregadores?: Entregador[];
 }
 
 const brl = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
@@ -86,6 +89,36 @@ export default function EntregasPage() {
 
   const recarregar = () => empresaId && carregar(empresaId);
 
+  const [editando, setEditando] = useState<number | null>(null);
+  const [nomeEdit, setNomeEdit] = useState("");
+  const [telEdit, setTelEdit] = useState("");
+  const [erroEntregador, setErroEntregador] = useState<string | null>(null);
+
+  async function salvarEntregador(id: number) {
+    if (!empresaId) return;
+    const r = await fetch(`${API_URL}/api/empresas/${empresaId}/entregas/entregadores/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("nexo_token")}` },
+      body: JSON.stringify({ nome: nomeEdit, telefone: telEdit }),
+    }).catch(() => null);
+    if (!r) return setErroEntregador("Não foi possível salvar. Tente de novo.");
+    if (!r.ok) return setErroEntregador((await r.json().catch(() => null))?.mensagem ?? "Não foi possível salvar.");
+    setEditando(null);
+    setErroEntregador(null);
+    recarregar();
+  }
+
+  async function removerEntregador(m: Entregador) {
+    if (!empresaId || !window.confirm(`Tirar ${m.nome} da lista de entregadores? Os pedidos antigos continuam com o nome.`)) return;
+    const r = await fetch(`${API_URL}/api/empresas/${empresaId}/entregas/entregadores/${m.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${localStorage.getItem("nexo_token")}` },
+    }).catch(() => null);
+    if (!r?.ok) return setErroEntregador("Não foi possível remover. Tente de novo.");
+    setErroEntregador(null);
+    recarregar();
+  }
+
   function cartao(p: PedidoDeEntrega) {
     const pagamento = p.fechada ? "pago" : p.pagarPorPix ? (p.clienteAvisouPix ? "Pix: cliente diz que pagou" : "Pix pendente") : "cobrar na entrega";
     return (
@@ -105,7 +138,7 @@ export default function EntregasPage() {
           </p>
         </button>
         {aberto === p.id && empresaId && (
-          <EtapasDoPedido empresaId={empresaId} pedido={{ ...p, modo: "Entrega" }} motoboys={painel?.motoboys ?? []} aoMudar={recarregar} />
+          <EtapasDoPedido empresaId={empresaId} pedido={{ ...p, modo: "Entrega" }} aoMudar={recarregar} />
         )}
       </div>
     );
@@ -156,6 +189,68 @@ export default function EntregasPage() {
             {coluna("A caminho", "Quem levou e há quanto tempo saiu.", painel.aCaminho)}
             {coluna("Entregues hoje", "Quem levou e quanto tempo levou.", painel.entregues)}
           </div>
+        )}
+
+        {painel && (
+          <section className={`${cardStyle} p-4 mt-6 space-y-3`}>
+            <h2 className="text-sm font-semibold">Entregadores cadastrados</h2>
+            <p className="text-xs text-black/60 dark:text-white/60">
+              Para cadastrar, toque num pedido, depois em &quot;Saiu para entrega&quot; e em &quot;+ Cadastrar entregador&quot;. Aqui você corrige o
+              WhatsApp ou tira quem não trabalha mais com você.
+            </p>
+            {(painel.entregadores ?? []).length === 0 ? (
+              <p className="text-sm text-black/50 dark:text-white/50">Nenhum ainda.</p>
+            ) : (
+              <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+                {(painel.entregadores ?? []).map((m) => (
+                  <li key={m.id} className="py-2">
+                    {editando === m.id ? (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <input value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value.slice(0, 60))} className={`${inputStyle} w-40`} aria-label="Nome" />
+                        <input
+                          value={telEdit}
+                          onChange={(e) => setTelEdit(e.target.value.replace(/[^\d()\s+-]/g, "").slice(0, 20))}
+                          inputMode="tel"
+                          type="tel"
+                          className={`${inputStyle} w-44`}
+                          aria-label="WhatsApp com DDD"
+                        />
+                        <button type="button" onClick={() => salvarEntregador(m.id)} className={botaoPrimario}>
+                          Salvar
+                        </button>
+                        <button type="button" onClick={() => setEditando(null)} className={botaoTexto}>
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm">
+                          🛵 <strong>{m.nome}</strong> <span className="text-black/50 dark:text-white/50">· {mostrarTelefone(m.telefone)}</span>
+                        </span>
+                        <span className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditando(m.id);
+                              setNomeEdit(m.nome);
+                              setTelEdit(mostrarTelefone(m.telefone));
+                            }}
+                            className={botaoTexto}
+                          >
+                            Editar
+                          </button>
+                          <button type="button" onClick={() => removerEntregador(m)} className={botaoTexto}>
+                            Remover
+                          </button>
+                        </span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {erroEntregador && <p className="text-xs text-red-600">{erroEntregador}</p>}
+          </section>
         )}
       </main>
     </>

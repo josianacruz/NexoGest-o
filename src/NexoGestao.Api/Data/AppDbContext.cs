@@ -24,6 +24,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<ItemComanda> ItensComanda => Set<ItemComanda>();
     public DbSet<ConfiguracaoPedidoOnline> ConfiguracoesPedidoOnline => Set<ConfiguracaoPedidoOnline>();
     public DbSet<ConfiguracaoPix> ConfiguracoesPix => Set<ConfiguracaoPix>();
+    public DbSet<Entregador> Entregadores => Set<Entregador>();
     public DbSet<ContaReceber> ContasReceber => Set<ContaReceber>();
     public DbSet<RegistroVendaSemEstoque> RegistrosVendaSemEstoque => Set<RegistroVendaSemEstoque>();
     public DbSet<ModuloEmpresa> ModulosEmpresa => Set<ModuloEmpresa>();
@@ -96,6 +97,11 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Comanda>().HasIndex(c => c.CodigoEntregador).IsUnique();
         builder.Entity<Comanda>().Property(c => c.CodigoEntregador).HasMaxLength(40);
         builder.Entity<Comanda>().Property(c => c.Entregador).HasMaxLength(60);
+        builder.Entity<Comanda>().HasOne(c => c.EntregadorCadastrado).WithMany().HasForeignKey(c => c.EntregadorId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<Entregador>().HasQueryFilter(e => EmpresaAtualId != null && e.EmpresaId == EmpresaAtualId);
+        builder.Entity<Entregador>().HasIndex(e => e.EmpresaId);
+        builder.Entity<Entregador>().Property(e => e.Nome).HasMaxLength(60);
+        builder.Entity<Entregador>().Property(e => e.Telefone).HasMaxLength(20);
         // Uma configuração por empresa; sem filtro de empresa porque a página pública lê antes de saber se a loja está aberta.
         builder.Entity<ConfiguracaoPedidoOnline>().HasIndex(c => c.EmpresaId).IsUnique();
         builder.Entity<ConfiguracaoPix>().HasIndex(c => c.EmpresaId).IsUnique();

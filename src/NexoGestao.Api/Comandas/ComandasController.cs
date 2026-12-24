@@ -81,6 +81,8 @@ public class ComandasController : TenantControllerBase
                 c.Etapa,
                 c.Entregador,
                 c.CodigoEntregador,
+                c.EntregadorId,
+                TelefoneEntregador = c.EntregadorCadastrado != null ? c.EntregadorCadastrado.Telefone : null,
                 Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
@@ -103,6 +105,8 @@ public class ComandasController : TenantControllerBase
             c.Etapa,
             c.Entregador,
             c.CodigoEntregador,
+            c.EntregadorId,
+            c.TelefoneEntregador,
             Itens = c.Itens.Select(i => new
             {
                 i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,
