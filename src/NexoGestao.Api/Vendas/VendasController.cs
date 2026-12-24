@@ -246,6 +246,10 @@ public class VendasController : TenantControllerBase
         foreach (var (produtoId, estoqueFinal) in estoqueFinalPorProduto)
             await EstoqueUtil.DefinirEstoqueAsync(Context, produtoId, estoqueFinal);
 
+        // Copão: baixa a dose em ml de cada garrafa da ficha.
+        var combosMl = await Combos.CarregarMlAsync(Context, produtoIds);
+        await Combos.AplicarBaixasMlAsync(Context, Combos.BaixasMl(request.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl));
+
         await transacao.CommitAsync();
 
         var idsNegativos = estoqueFinalPorProduto.Where(e => e.Value < 0).Select(e => e.Key).ToList();

@@ -1103,6 +1103,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("ComandaId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Ml")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ProdutoId")
                         .HasColumnType("integer");
 
@@ -1540,6 +1543,9 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<int>("ConteudoMl")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("Custo")
                         .HasColumnType("numeric");
 
@@ -1551,6 +1557,9 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int>("Estoque")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("EstoqueMl")
+                        .HasColumnType("numeric");
 
                     b.Property<int>("EstoqueMinimo")
                         .HasColumnType("integer");

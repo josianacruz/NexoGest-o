@@ -44,6 +44,9 @@ interface Produto {
   faixasPreco?: FaixaPreco[] | null;
   mostrarItensCombo?: boolean;
   frase?: string | null; // frase curta embaixo do nome no Story e no link
+  conteudoMl?: number; // garrafa do copão: conteúdo em ml (ex.: 1000)
+  estoqueMl?: number; // ml que sobrou na garrafa aberta
+  lucro?: number; // preço menos custo da ficha (copão/combo)
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -59,7 +62,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", conteudoMl: "" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
@@ -209,10 +212,11 @@ export default function ProdutosPage() {
       codigoBarras: p.codigoBarras ?? "",
       frase: p.frase ?? "",
       ncm: p.ncm ?? "",
+      conteudoMl: p.conteudoMl ? String(p.conteudoMl) : "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
-    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })) } : comboVazio));
+    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ml: i.ml ?? 0 })) } : comboVazio));
     setFotoMidiaId(null);
     setConfirmarExcluir(false);
     setModalAberto("editar");
@@ -327,6 +331,7 @@ export default function ProdutosPage() {
           codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
           // NCM do cupom/nota: texto vazio apaga; rascunho antigo sem o campo não manda nada.
           ncm: form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
+          conteudoMl: form.conteudoMl === undefined ? undefined : Math.trunc(Number(form.conteudoMl)) || 0,
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
           atributos: nicho === "Outros" ? undefined : atributosParaApi(atrib),
         }),
@@ -433,7 +438,7 @@ export default function ProdutosPage() {
   ).sort();
 
   // Custo do combo que está no formulário: soma do custo de cada item vezes a quantidade.
-  const custoCombo = custoDoCombo(combo.itens.filter((i) => i.produtoId > 0), new Map(produtos.map((o) => [o.id, o.custo])));
+  const custoCombo = custoDoCombo(combo.itens.filter((i) => i.produtoId > 0), new Map(produtos.map((o) => [o.id, o.custo])), new Map(produtos.map((o) => [o.id, o.conteudoMl ?? 0])));
   // Produto com estoque próprio (ex.: a figura Jesus) não vira combo, senão o estoque dele some das vendas.
   const comboBloqueado = modalAberto === "editar" && !!produtoEditando && !produtoEditando.ehCombo && produtoEditando.estoque !== 0;
 
@@ -520,7 +525,8 @@ export default function ProdutosPage() {
                         )}
                         {p.nome}
                       </div>
-                      {p.ehCombo && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDoCombo(p.itensCombo)}</div>}
+                      {p.ehCombo && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDoCombo(p.itensCombo)}{p.lucro !== undefined && ` · lucro R$ ${p.lucro.toFixed(2).replace(".", ",")}`}</div>}
+                      {(p.conteudoMl ?? 0) > 0 && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Garrafa de {p.conteudoMl}ml{(p.estoqueMl ?? 0) > 0 && ` · aberta com ${Math.round(p.estoqueMl ?? 0)}ml`}</div>}
                       {p.codigoBarras && <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">{p.codigoBarras}</div>}
                       {resumoDosAtributos(nicho, p.atributos).length > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDosAtributos(nicho, p.atributos).join(" · ")}</div>
@@ -609,6 +615,20 @@ export default function ProdutosPage() {
               />
               <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
             </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (copão, opcional)</label>
+              <input
+                id="produto-conteudo-ml"
+                type="number"
+                min="0"
+                inputMode="numeric"
+                value={form.conteudoMl ?? ""}
+                onChange={(e) => setForm({ ...form, conteudoMl: e.target.value })}
+                placeholder="Ex.: 1000 para whisky de 1 litro"
+                className={inputStyle}
+              />
+              <span className="text-xs text-black/60 dark:text-white/55">Com o conteúdo, dá pra usar este produto em dose no copão e o sistema sabe o custo por ml.</span>
+            </div>
             <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input
@@ -635,7 +655,7 @@ export default function ProdutosPage() {
               {combo.ligado && (
                 <>
                   <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Na venda entra o preço do combo, e sai do estoque cada produto abaixo.
+                    Na venda entra o preço do combo, e sai do estoque cada produto abaixo. Para copão, ponha a dose em ml (ex.: 60) e deixe a quantidade 1.
                   </p>
                   {combo.itens.map((item, idx) => (
                     <div key={idx} className="flex items-center gap-2">
@@ -671,6 +691,19 @@ export default function ProdutosPage() {
                         value={item.quantidade}
                         onChange={(e) =>
                           setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, quantidade: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
+                        }
+                        className={`${inputStyle} w-20`}
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        inputMode="numeric"
+                        aria-label={`Dose em ml do produto ${idx + 1}`}
+                        title="Dose em ml (copão). Deixe 0 para unidade."
+                        placeholder="ml"
+                        value={item.ml || ""}
+                        onChange={(e) =>
+                          setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, ml: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
                         }
                         className={`${inputStyle} w-20`}
                       />

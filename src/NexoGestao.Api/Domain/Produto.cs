@@ -42,4 +42,9 @@ public class Produto
 
     // Detalhes que dependem do nicho (adicionais e tamanhos, cores e grade, duração), em JSON validado pela API.
     public string? AtributosJson { get; set; }
+
+    // Copão/dose (depósito): garrafa com conteúdo em ml (ex.: whisky 1000). 0 = produto comum.
+    // Estoque = garrafas fechadas; EstoqueMl = ml que sobrou na garrafa aberta. Custo por ml = Custo/ConteudoMl.
+    public int ConteudoMl { get; set; }
+    public decimal EstoqueMl { get; set; }
 }

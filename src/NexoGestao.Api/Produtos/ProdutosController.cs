@@ -8,14 +8,14 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null, int? ConteudoMl = null);
 // ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
 // CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null, int? ConteudoMl = null);
 // FaixasPreco na edição: null mantém, lista vazia apaga.
 // Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
-internal record ItemComboResposta(int ProdutoId, string Nome, int Quantidade, int Estoque, decimal Custo);
+internal record ItemComboResposta(int ProdutoId, string Nome, int Quantidade, int Estoque, decimal Custo, int Ml, int ConteudoMl, decimal EstoqueMl);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/produtos")]
@@ -72,6 +72,9 @@ public class ProdutosController : TenantControllerBase
         if (erroFaixas is not null)
             return BadRequest(new { mensagem = erroFaixas });
 
+        if (request.ConteudoMl is < 0 or > 100000)
+            return BadRequest(new { mensagem = "O conteúdo da garrafa vai de 1 a 100000 ml (ex.: 1000)." });
+
         List<ItemCombo>? itensCombo = null;
         decimal custoDoCombo = 0;
         if (request.ItensCombo is { Count: > 0 })
@@ -103,6 +106,7 @@ public class ProdutosController : TenantControllerBase
             AtributosJson = atributosJson,
             CodigoBarras = codigo,
             Ncm = ncm,
+            ConteudoMl = request.ConteudoMl ?? 0,
         };
         Context.Produtos.Add(produto);
         if (!await SalvarSemCodigoRepetidoAsync())
@@ -124,19 +128,19 @@ public class ProdutosController : TenantControllerBase
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase, p.ConteudoMl, p.EstoqueMl,
             })
             .ToListAsync();
 
         var itensCombo = await Context.ItensCombo
             .AsNoTracking()
-            .Select(i => new { i.ComboId, i.ProdutoId, i.Quantidade })
+            .Select(i => new { i.ComboId, i.ProdutoId, i.Quantidade, i.Ml })
             .ToListAsync();
         var porId = linhas.ToDictionary(p => p.Id);
         var itensPorCombo = itensCombo
             .Where(i => porId.ContainsKey(i.ProdutoId))
             .GroupBy(i => i.ComboId)
-            .ToDictionary(g => g.Key, g => g.Select(i => new ItemComboResposta(i.ProdutoId, porId[i.ProdutoId].Nome, i.Quantidade, porId[i.ProdutoId].Estoque, porId[i.ProdutoId].Custo)).ToList());
+            .ToDictionary(g => g.Key, g => g.Select(i => new ItemComboResposta(i.ProdutoId, porId[i.ProdutoId].Nome, i.Quantidade, porId[i.ProdutoId].Estoque, porId[i.ProdutoId].Custo, i.Ml, porId[i.ProdutoId].ConteudoMl, porId[i.ProdutoId].EstoqueMl)).ToList());
 
         return Ok(linhas.Select(p =>
         {
@@ -146,17 +150,22 @@ public class ProdutosController : TenantControllerBase
                 p.Id, p.Nome, p.Categoria, p.Preco,
                 // No combo, o custo é sempre a soma atual dos itens (se o custo de um item mudar, o combo acompanha).
                 // Caixa vende pelo preço, sem ver custo (nem o do combo).
-                Custo = PapelAtual == PapelUsuario.Caixa ? 0 : itens is null ? p.Custo : itens.Sum(i => i.Custo * i.Quantidade),
+                Custo = PapelAtual == PapelUsuario.Caixa ? 0 : itens is null ? p.Custo : itens.Sum(i => Combos.CustoItem(i.Custo, i.ConteudoMl, i.Quantidade, i.Ml)),
                 // No combo, "estoque" é quantos combos dá pra montar com o que tem dos itens.
-                Estoque = p.EhCombo ? Combos.Disponivel((itens ?? new()).Select(i => (i.Estoque, i.Quantidade))) : p.Estoque,
+                Estoque = p.EhCombo ? ((itens ?? new()).Count == 0 ? 0 : Math.Max(0, (itens ?? new()).Min(i => i.Ml > 0 ? (int)((i.Estoque * (decimal)i.ConteudoMl + i.EstoqueMl) / i.Ml) : i.Quantidade <= 0 ? 0 : i.Estoque / i.Quantidade))) : p.Estoque,
                 p.EstoqueMinimo, p.Ativo,
                 p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras, p.Ncm,
                 Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
                 p.EhCombo,
-                ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade }),
+                ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade, i.Ml }),
                 FaixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),
                 p.MostrarItensCombo,
                 p.Frase,
+                p.ConteudoMl,
+                p.EstoqueMl,
+                CustoPorMl = PapelAtual == PapelUsuario.Caixa ? 0 : Combos.CustoPorMl(p.Custo, p.ConteudoMl),
+                // Lucro do copão/combo: preço menos o custo da ficha (caixa não vê).
+                Lucro = PapelAtual == PapelUsuario.Caixa ? 0 : p.Preco - (itens is null ? p.Custo : itens.Sum(i => Combos.CustoItem(i.Custo, i.ConteudoMl, i.Quantidade, i.Ml))),
             };
         }));
     }
@@ -283,6 +292,12 @@ public class ProdutosController : TenantControllerBase
         // "Tirar do cardápio" no salão: some da vitrine sem apagar o histórico de vendas.
         if (request.Ativo is { } ativo)
             produto.Ativo = ativo;
+        if (request.ConteudoMl is { } conteudoMl)
+        {
+            if (conteudoMl < 0 || conteudoMl > 100000)
+                return BadRequest(new { mensagem = "O conteúdo da garrafa vai de 1 a 100000 ml (ex.: 1000)." });
+            produto.ConteudoMl = conteudoMl;
+        }
 
         if (!await SalvarSemCodigoRepetidoAsync())
             return CodigoEmUsoGenerico();
@@ -314,8 +329,8 @@ public class ProdutosController : TenantControllerBase
         if (p.EhCombo)
         {
             var itens = await Context.ItensCombo.AsNoTracking().Where(i => i.ComboId == p.Id)
-                .Select(i => new { i.Produto.Estoque, i.Quantidade }).ToListAsync();
-            estoque = Combos.Disponivel(itens.Select(i => (i.Estoque, i.Quantidade)));
+                .Select(i => new { i.Produto.Estoque, i.Produto.ConteudoMl, i.Produto.EstoqueMl, i.Quantidade, i.Ml }).ToListAsync();
+            estoque = itens.Count == 0 ? 0 : Math.Max(0, itens.Min(i => i.Ml > 0 ? (int)((i.Estoque * (decimal)i.ConteudoMl + i.EstoqueMl) / i.Ml) : i.Quantidade <= 0 ? 0 : i.Estoque / i.Quantidade));
         }
         return Ok(new { p.Id, p.Nome, p.Preco, Estoque = estoque, p.Ativo, p.CodigoBarras, p.EhCombo });
     }
