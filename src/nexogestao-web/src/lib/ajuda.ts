@@ -32,17 +32,17 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/vendas": [
     { alvo: "venda-nova", titulo: "Nova venda", texto: "Abre o formulário para registrar uma venda." },
-    { alvo: "venda-codigo", titulo: "Produto", texto: "Procure pelo nome ou código e toque no produto, confira a quantidade e toque em + Adicionar. Pela 📷, o produto já entra no carrinho. Código novo abre o cadastro." },
+    { alvo: "venda-codigo", titulo: "Produto", texto: "Procure pelo nome ou código, confira a quantidade e toque em + Adicionar. 📷 já põe no carrinho; código novo cadastra." },
     { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Cobranças até você receber." },
     { alvo: "venda-finalizar", titulo: "Finalizar venda", texto: "Confira o total e toque aqui para salvar a venda." },
     { alvo: "venda-historico", titulo: "Histórico", texto: "Todas as vendas já feitas ficam aqui embaixo." },
   ],
   "/comandas": [
     { alvo: "comanda-abrir", titulo: "Abrir comanda", texto: "Abre uma comanda nova para uma mesa ou cliente. O nome é opcional." },
-    { alvo: "comanda-codigo", titulo: "Produto", texto: "Com a comanda aberta, bipe com a câmera ou procure pelo nome ou código (digite / para ver todos). Toque no produto, confira a quantidade e toque em + Adicionar." },
+    { alvo: "comanda-codigo", titulo: "Produto", texto: "Bipe com a câmera ou procure pelo nome ou código (/ mostra todos). Toque no produto, confira a quantidade e + Adicionar." },
     { alvo: "comanda-dividir", titulo: "Dividir a conta", texto: "Divide o total por pessoas ou deixa cada um puxar os itens que pediu. Mostra quanto cada um paga." },
-    { alvo: "comanda-filtro", titulo: "Filtrar comandas", texto: "Veja só entregas, retirada, mesa ou Pix pendente. A cor da borda mostra a situação: vermelho é entrega atrasada, roxo é entregue faltando fechar." },
-    { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui. Entregou, fechou: não deixe comanda entregue aberta." },
+    { alvo: "comanda-filtro", titulo: "Filtrar comandas", texto: "Veja só entregas, retirada, mesa ou Pix pendente. Vermelho é atraso; roxo, entregue faltando fechar." },
+    { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Ao pagar, escolha a forma de pagamento e toque aqui. Entregou, fechou: não deixe entregue aberta." },
   ],
   "/produtos": [
     { alvo: "produto-ler-codigo", titulo: "Ler código", texto: "Leia o código com a câmera: produto novo abre o cadastro, o que já existe abre para editar." },
