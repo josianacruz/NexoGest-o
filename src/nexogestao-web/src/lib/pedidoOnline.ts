@@ -35,8 +35,11 @@ export interface DadosDoCliente {
   mesa: string;
   endereco: string;
   observacao: string;
-  pagarPorPix: boolean;
+  // null = a pessoa ainda não escolheu. Nada vem marcado: quem escolhe "Comer aqui" não está escolhendo Pix agora.
+  pagarPorPix: boolean | null;
 }
+
+export const DADOS_VAZIOS: DadosDoCliente = { nome: "", celular: "", modo: null, mesa: "", endereco: "", observacao: "", pagarPorPix: null };
 
 export type Quantidades = Record<number, number>;
 
@@ -80,17 +83,105 @@ export function porCategoria<T extends { categoria: string | null }>(itens: T[])
 }
 
 // O que falta para mandar (mesmas regras do servidor), ou nulo se está tudo certo.
-export function oQueFalta(d: DadosDoCliente, unidades: number): string | null {
+// temPix: a loja recebe Pix pelo site, então a pessoa precisa escolher entre Pix agora e pagar na hora.
+export function oQueFalta(d: DadosDoCliente, unidades: number, temPix = false): string | null {
   if (unidades === 0) return "Escolha pelo menos um item.";
   if (!d.nome.trim()) return "Diga o seu nome para a gente saber de quem é o pedido.";
   if (!d.modo) return "Escolha como quer receber.";
   if (d.modo === "Entrega" && !d.endereco.trim()) return "Informe o endereço da entrega.";
   if (d.modo === "Entrega" && !d.celular.trim()) return "Informe um celular para a entrega.";
+  if (temPix && d.pagarPorPix === null) return "Escolha como vai pagar.";
   return null;
 }
 
+// Os dois jeitos de pagar, com o nome que combina com o jeito de receber. Pagar na hora nunca abre QR Code:
+// a pessoa paga na mesa, no balcão ou na entrega (cartão na maquininha, dinheiro ou Pix lá na hora).
+export function opcoesDePagamento(modo: Modo | null) {
+  const naHora = modo === "NoLocal" ? "Pagar na mesa" : modo === "Retirar" ? "Pagar no balcão" : modo === "Entrega" ? "Pagar na entrega" : "Pagar na hora";
+  return {
+    pixAgora: { rotulo: "Pix agora", explicacao: "O QR Code do Pix aparece depois que você mandar o pedido." },
+    naHora: { rotulo: naHora, explicacao: "Cartão na maquininha, dinheiro ou Pix lá na hora. Não abre QR Code agora." },
+  };
+}
+
+// Frase da página do pedido sobre como a pessoa escolheu pagar.
+export function fraseDoPagamento(pagarPorPix: boolean, modo: Modo | null): string {
+  if (pagarPorPix) return "Pagamento: Pix agora";
+  return `Pagamento: ${opcoesDePagamento(modo).naHora.rotulo.toLowerCase()} (cartão, dinheiro ou Pix na hora)`;
+}
+
+// ---------- rascunho no aparelho ----------
+// O que a pessoa estava montando fica guardado neste aparelho, separado por loja: se ela voltar da tela do Pix, fechar
+// o site ou a internet cair, o pedido volta como estava. Nunca guarda dados de pagamento (só a escolha "Pix agora" ou
+// "pagar na hora"). Depois de mandar, o rascunho fica ligado ao pedido enquanto ele ainda pode mudar.
+
+export const VALIDADE_DO_RASCUNHO_MS = 3 * 60 * 60 * 1000; // 3 horas
+export const VALIDADE_PARA_MUDAR_MS = 15 * 60 * 1000; // igual ao servidor (PedidoOnlinePublicoController.JanelaParaMudar)
+
+export interface Rascunho {
+  qtd: Quantidades;
+  dados: DadosDoCliente;
+  enviado: { codigo: string; numero: number; em: number } | null; // pedido que ela está mudando
+  salvoEm: number;
+}
+
+export const chaveDoRascunho = (empresaId: number) => `nexo_pedido_rascunho_${empresaId}`;
+
+const texto = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+// Lê o rascunho guardado, conferindo tudo (o aparelho pode ter qualquer coisa ali). Vencido ou estragado: null.
+export function lerRascunho(guardado: string | null, agora: number): Rascunho | null {
+  if (!guardado) return null;
+  let r: unknown;
+  try {
+    r = JSON.parse(guardado);
+  } catch {
+    return null;
+  }
+  if (!r || typeof r !== "object") return null;
+  const o = r as Record<string, unknown>;
+  const salvoEm = typeof o.salvoEm === "number" ? o.salvoEm : 0;
+  if (!(salvoEm > 0) || agora - salvoEm > VALIDADE_DO_RASCUNHO_MS || salvoEm > agora + 60_000) return null;
+
+  const qtd: Quantidades = {};
+  if (o.qtd && typeof o.qtd === "object")
+    for (const [id, q] of Object.entries(o.qtd as Record<string, unknown>)) {
+      const n = Number(id);
+      if (Number.isInteger(n) && n > 0 && typeof q === "number" && Number.isInteger(q) && q > 0) qtd[n] = Math.min(q, MAXIMO_POR_ITEM);
+    }
+
+  const d = (o.dados && typeof o.dados === "object" ? o.dados : {}) as Record<string, unknown>;
+  const modo = d.modo === "NoLocal" || d.modo === "Retirar" || d.modo === "Entrega" ? d.modo : null;
+  const dados: DadosDoCliente = {
+    nome: texto(d.nome, 80),
+    celular: texto(d.celular, 20),
+    modo,
+    mesa: texto(d.mesa, 10),
+    endereco: texto(d.endereco, 200),
+    observacao: texto(d.observacao, 200),
+    pagarPorPix: typeof d.pagarPorPix === "boolean" ? d.pagarPorPix : null,
+  };
+
+  let enviado: Rascunho["enviado"] = null;
+  const e = o.enviado as Record<string, unknown> | null | undefined;
+  if (e && typeof e === "object" && typeof e.codigo === "string" && /^[A-Za-z0-9_-]{16,40}$/.test(e.codigo) && typeof e.numero === "number" && typeof e.em === "number")
+    if (agora - e.em <= VALIDADE_PARA_MUDAR_MS) enviado = { codigo: e.codigo, numero: e.numero, em: e.em };
+    else return null; // o pedido já foi mandado e não muda mais: começa um pedido novo, limpo
+
+  return { qtd, dados, enviado, salvoEm };
+}
+
+export function guardarRascunho(r: Omit<Rascunho, "salvoEm">, agora: number): string {
+  return JSON.stringify({ ...r, salvoEm: agora });
+}
+
+// Vale a pena guardar? Sem item e sem nada escrito, não ocupa o aparelho.
+export function temAlgoParaGuardar(qtd: Quantidades, d: DadosDoCliente): boolean {
+  return Object.keys(qtd).length > 0 || !!d.observacao.trim();
+}
+
 // Só manda o que ainda está na lista (um item que saiu do cardápio não vai junto).
-export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente) {
+export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente, trocarCodigo?: string | null) {
   return {
     nomeCliente: d.nome.trim(),
     celular: d.celular.trim() || null,
@@ -98,11 +189,15 @@ export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[],
     mesa: d.modo === "NoLocal" ? d.mesa.trim() || null : null,
     endereco: d.modo === "Entrega" ? d.endereco.trim() || null : null,
     observacao: d.observacao.trim() || null,
-    pagarPorPix: d.pagarPorPix,
+    pagarPorPix: d.pagarPorPix === true,
     itens: itens.filter((i) => (quantidades[i.id] ?? 0) > 0).map((i) => ({ produtoId: i.id, quantidade: quantidades[i.id] })),
+    trocarCodigo: trocarCodigo ?? null,
   };
 }
 
 // Endereço que a loja manda para os clientes (e que vira o QR Code da mesa).
 export const linkDoCardapio = (origem: string, empresaId: number) => `${origem}/pedir/${empresaId}`;
 export const linkDoPedido = (origem: string, codigo: string) => `${origem}/pedido/${codigo}`;
+
+// Nesta aba, qual pedido acabou de sair do cardápio: o "← Mudar o pedido" volta uma página do navegador em vez de abrir outra.
+export const CHAVE_VEIO_DO_CARDAPIO = "nexo_pedido_veio_do_cardapio";

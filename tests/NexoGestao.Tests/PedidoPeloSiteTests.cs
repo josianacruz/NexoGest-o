@@ -318,4 +318,118 @@ public class PedidoPeloSiteTests
         Assert.IsType<BadRequestObjectResult>(await Publico(db).Pedir(1, Pedido((refri, 1))));
         Assert.IsType<OkObjectResult>(await Publico(db).Pedir(1, Pedido((xbacon, 1))));
     }
+
+    // ---------- voltar da tela do pedido e mudar ----------
+
+    private static PedidoOnlineRequest Mudado(PedidoOnlineRequest r, string? trocar = null, bool? pix = null, ModoPedido? modo = null, params (int Id, int Qtd)[] itens) =>
+        r with
+        {
+            TrocarCodigo = trocar,
+            PagarPorPix = pix ?? r.PagarPorPix,
+            Modo = modo ?? r.Modo,
+            Itens = itens.Length > 0 ? itens.Select(i => new ItemPedidoOnline(i.Id, i.Qtd)).ToList() : r.Itens,
+        };
+
+    [Fact]
+    public async Task Trocar_Pix_agora_por_pagar_na_hora_no_mesmo_pedido_tira_o_QR()
+    {
+        // Era o erro: mandou com Pix, voltou, escolheu pagar na mesa e mandou de novo; o servidor devolvia o pedido
+        // antigo (com Pix) e o QR abria do mesmo jeito.
+        var (db, xbacon, _) = await Lanchonete();
+        var comPix = Pedido((xbacon, 1));
+        var codigo = Json(await Publico(db).Pedir(1, comPix)).GetProperty("codigo").GetString()!;
+        Assert.NotEqual(JsonValueKind.Null, Json(await Publico(db).Acompanhar(codigo)).GetProperty("pix").ValueKind);
+
+        // Aparelho antigo, sem o código: cai no "mesmo pedido em 2 minutos" e leva a escolha nova.
+        var b = Json(await Publico(db).Pedir(1, Mudado(comPix, pix: false)));
+        Assert.Equal(codigo, b.GetProperty("codigo").GetString());
+        var semPix = Json(await Publico(db).Acompanhar(codigo));
+        Assert.Equal(JsonValueKind.Null, semPix.GetProperty("pix").ValueKind);
+        Assert.False(semPix.GetProperty("PagarPorPix").GetBoolean());
+
+        // E volta para o Pix agora pelo código do pedido.
+        Json(await Publico(db).Pedir(1, Mudado(comPix, trocar: codigo, pix: true)));
+        Assert.NotEqual(JsonValueKind.Null, Json(await Publico(db).Acompanhar(codigo)).GetProperty("pix").ValueKind);
+        Assert.Equal(1, await db.Comandas.IgnoreQueryFilters().CountAsync());
+    }
+
+    [Fact]
+    public async Task Mudar_o_pedido_troca_itens_e_jeito_de_receber_sem_criar_outro()
+    {
+        var (db, xbacon, refri) = await Lanchonete();
+        var primeiro = Pedido((xbacon, 1));
+        var a = Json(await Publico(db).Pedir(1, primeiro));
+        var codigo = a.GetProperty("codigo").GetString()!;
+
+        var b = Json(await Publico(db).Pedir(1, Mudado(primeiro, trocar: codigo, pix: false, modo: ModoPedido.Retirar, itens: new[] { (xbacon, 2), (refri, 1) })));
+        Assert.Equal(codigo, b.GetProperty("codigo").GetString());
+        Assert.Equal(a.GetProperty("numero").GetInt32(), b.GetProperty("numero").GetInt32());
+        Assert.True(b.GetProperty("mudado").GetBoolean());
+        Assert.Equal(49.8m, b.GetProperty("total").GetDecimal());
+
+        var c = await db.Comandas.IgnoreQueryFilters().Include(x => x.Itens).SingleAsync();
+        Assert.Equal(ModoPedido.Retirar, c.Modo);
+        Assert.Null(c.Mesa); // mesa só para comer aqui
+        Assert.False(c.PagarPorPix);
+        Assert.Equal(2, c.Itens.Count);
+        Assert.Equal(2, await db.ItensComanda.CountAsync());
+
+        var acompanhar = Json(await Publico(db).Acompanhar(codigo));
+        Assert.True(acompanhar.GetProperty("podeMudar").GetBoolean());
+        Assert.Equal(1, acompanhar.GetProperty("empresaId").GetInt32());
+        Assert.Equal(49.8m, acompanhar.GetProperty("total").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Depois_que_a_loja_comeca_ou_o_cliente_avisa_que_pagou_o_pedido_nao_muda_mais()
+    {
+        var (db, xbacon, _) = await Lanchonete();
+        var primeiro = Pedido((xbacon, 1));
+        var codigo = Json(await Publico(db).Pedir(1, primeiro)).GetProperty("codigo").GetString()!;
+        var c = await db.Comandas.IgnoreQueryFilters().SingleAsync();
+
+        c.Etapa = EtapaPedido.Preparando;
+        await db.SaveChangesAsync();
+        var r = await Publico(db).Pedir(1, Mudado(primeiro, trocar: codigo, itens: new[] { (xbacon, 3) }));
+        Assert.IsType<ConflictObjectResult>(r);
+        Assert.Contains("já começou", Mensagem(r));
+        Assert.False(Json(await Publico(db).Acompanhar(codigo)).GetProperty("podeMudar").GetBoolean());
+
+        c.Etapa = EtapaPedido.Recebido;
+        c.ClienteAvisouPix = true;
+        await db.SaveChangesAsync();
+        Assert.IsType<ConflictObjectResult>(await Publico(db).Pedir(1, Mudado(primeiro, trocar: codigo, pix: false)));
+
+        // O mesmo pedido mandado de novo em 2 minutos também não troca o Pix de quem já avisou que pagou.
+        Json(await Publico(db).Pedir(1, Mudado(primeiro, pix: false)));
+        Assert.True((await db.Comandas.IgnoreQueryFilters().AsNoTracking().SingleAsync()).PagarPorPix);
+        Assert.Equal(1, await db.ItensComanda.CountAsync());
+    }
+
+    [Fact]
+    public async Task Codigo_de_pedido_fechado_ou_de_outra_loja_nao_muda_nada_e_vira_pedido_novo()
+    {
+        var (db, xbacon, _) = await Lanchonete();
+        var primeiro = Pedido((xbacon, 1));
+        var codigo = Json(await Publico(db).Pedir(1, primeiro)).GetProperty("codigo").GetString()!;
+        var c = await db.Comandas.IgnoreQueryFilters().SingleAsync();
+        c.EmpresaId = 2; // como se o código fosse de outra loja
+        await db.SaveChangesAsync();
+
+        var novo = Json(await Publico(db).Pedir(1, Mudado(primeiro, trocar: codigo, itens: new[] { (xbacon, 2) })));
+        Assert.NotEqual(codigo, novo.GetProperty("codigo").GetString());
+        Assert.Equal(2, await db.Comandas.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(1, (await db.Comandas.IgnoreQueryFilters().Include(x => x.Itens).SingleAsync(x => x.CodigoPublico == codigo)).Itens.Single().Quantidade);
+    }
+
+    [Fact]
+    public void Pode_mudar_so_nos_primeiros_minutos()
+    {
+        var agora = DateTime.UtcNow;
+        var c = new Comanda { Origem = OrigemComanda.Site, DataAbertura = agora.AddMinutes(-5) };
+        Assert.True(PedidoOnlinePublicoController.PodeMudar(c, agora));
+        c.DataAbertura = agora - PedidoOnlinePublicoController.JanelaParaMudar - TimeSpan.FromMinutes(1);
+        Assert.False(PedidoOnlinePublicoController.PodeMudar(c, agora));
+        Assert.False(PedidoOnlinePublicoController.PodeMudar(new Comanda { Origem = OrigemComanda.Balcao, DataAbertura = agora }, agora));
+    }
 }
