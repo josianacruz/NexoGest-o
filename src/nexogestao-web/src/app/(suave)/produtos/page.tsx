@@ -39,6 +39,7 @@ interface Produto {
   linkStoryToken?: string | null;
   linkStoryAtivo: boolean;
   codigoBarras?: string | null;
+  ncm?: string | null;
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
@@ -59,7 +60,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
@@ -208,6 +209,7 @@ export default function ProdutosPage() {
       fotoUrl: p.fotoUrl ?? "",
       codigoBarras: p.codigoBarras ?? "",
       frase: p.frase ?? "",
+      ncm: p.ncm ?? "",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
@@ -323,6 +325,8 @@ export default function ProdutosPage() {
           itensCombo: combo.ligado ? itensDoCombo : editando && produtoEditando?.ehCombo ? [] : undefined,
           // Texto vazio apaga o código; rascunho antigo sem o campo não manda nada e a API mantém o que tinha.
           codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
+          // NCM do cupom/nota: texto vazio apaga; rascunho antigo sem o campo não manda nada.
+          ncm: form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
           atributos: nicho === "Outros" ? undefined : atributosParaApi(atrib),
         }),
@@ -749,6 +753,19 @@ export default function ProdutosPage() {
                   </button>
                 </div>
               )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle} htmlFor="produto-ncm">NCM para nota fiscal (opcional)</label>
+              <input
+                id="produto-ncm"
+                value={form.ncm ?? ""}
+                onChange={(e) => setForm({ ...form, ncm: e.target.value.replace(/\D/g, "").slice(0, 8) })}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="8 números, ex.: 22030000"
+                className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+              />
+              <span className="text-xs text-slate-600 dark:text-slate-300">Só precisa se a loja emitir cupom/nota. Quem sabe o código é o contador ou a nota de compra.</span>
             </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>

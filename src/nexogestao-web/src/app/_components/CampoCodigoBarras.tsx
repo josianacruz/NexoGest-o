@@ -144,10 +144,10 @@ const CampoCodigoBarras = forwardRef<
         <button
           type="button"
           onClick={() => setCamera(true)}
-          aria-label="Ler com a câmera"
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-200 text-xl text-violet-950 hover:bg-violet-300 sm:h-11 sm:w-11 dark:bg-violet-300/25 dark:text-violet-50"
+          aria-label="Ler código de barras com a câmera"
+          className="flex h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-violet-600 px-4 text-base font-bold text-white shadow-sm hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400"
         >
-          📷
+          <span aria-hidden="true" className="text-xl leading-none">📷</span> Bipar
         </button>
       </div>
       {aviso && (

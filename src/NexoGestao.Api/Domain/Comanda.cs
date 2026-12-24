@@ -28,7 +28,10 @@ public enum EtapaPedido
     Recebido,
     Preparando,
     Pronto,
-    Entregue
+    Entregue,
+    // Pronto na bancada, esperando o motoboy (só entrega). Valor novo no fim para não
+    // mudar o número das etapas já gravadas no banco.
+    AguardandoMotoboy
 }
 
 public class Comanda

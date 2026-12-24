@@ -19,6 +19,9 @@ public class Produto
     public const int MaxCodigoBarras = 32;
     public string? CodigoBarras { get; set; }
 
+    // NCM: código fiscal de 8 números, exigido no cupom/nota. Opcional até a loja ligar a nota.
+    public string? Ncm { get; set; }
+
     // Link público da Story (Interesses): token opaco, nunca o Id. Nulo até a
     // primeira geração; LinkStoryAtivo permite desativar sem perder o token.
     public string? LinkStoryToken { get; set; }

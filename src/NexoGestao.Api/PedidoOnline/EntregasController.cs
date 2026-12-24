@@ -43,7 +43,9 @@ public class EntregasController : TenantControllerBase
                 c.Id,
                 c.Numero,
                 c.NomeCliente,
+                c.Celular,
                 c.Endereco,
+                c.Observacao,
                 c.Etapa,
                 c.Status,
                 c.Entregador,
@@ -51,6 +53,7 @@ public class EntregasController : TenantControllerBase
                 c.EntregadorId,
                 TelefoneEntregador = c.EntregadorCadastrado != null ? c.EntregadorCadastrado.Telefone : null,
                 c.DataAbertura,
+                c.PreparandoEm,
                 c.SaiuEm,
                 c.EntregueEm,
                 c.PagarPorPix,
@@ -65,7 +68,9 @@ public class EntregasController : TenantControllerBase
             c.Id,
             c.Numero,
             c.NomeCliente,
+            c.Celular,
             c.Endereco,
+            c.Observacao,
             c.Etapa,
             fechada = c.Status == StatusComanda.Fechada,
             c.Entregador,
@@ -73,6 +78,7 @@ public class EntregasController : TenantControllerBase
             c.EntregadorId,
             c.TelefoneEntregador,
             c.DataAbertura,
+            c.PreparandoEm,
             c.SaiuEm,
             c.EntregueEm,
             c.PagarPorPix,
@@ -95,6 +101,7 @@ public class EntregasController : TenantControllerBase
         return Ok(new
         {
             naCozinha = pedidos.Where(p => p.Etapa is EtapaPedido.Recebido or EtapaPedido.Preparando),
+            prontosEsperando = pedidos.Where(p => p.Etapa == EtapaPedido.AguardandoMotoboy),
             aCaminho = pedidos.Where(p => p.Etapa == EtapaPedido.Pronto),
             entregues = pedidos.Where(p => p.Etapa == EtapaPedido.Entregue).OrderByDescending(p => p.EntregueEm),
             motoboys,
@@ -121,7 +128,18 @@ public class EntregasController : TenantControllerBase
         var agora = DateTime.UtcNow;
         var ehEntrega = comanda.Modo == ModoPedido.Entrega;
 
-        if (etapa == EtapaPedido.Pronto && ehEntrega)
+        if (etapa == EtapaPedido.AguardandoMotoboy)
+        {
+            if (!ehEntrega)
+                return BadRequest(new { mensagem = "Só pedido para entregar espera o motoboy." });
+            // Pronto na bancada: ainda não saiu, então o link do motoboy não vale.
+            comanda.CodigoEntregador = null;
+            comanda.Entregador = null;
+            comanda.EntregadorId = null;
+            comanda.SaiuEm = null;
+            comanda.EntregueEm = null;
+        }
+        else if (etapa == EtapaPedido.Pronto && ehEntrega)
         {
             Entregador? cadastrado = null;
             if (request.EntregadorId is { } entregadorId)

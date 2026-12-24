@@ -277,6 +277,12 @@ public class PermissoesTests
         // Salão e Loja nunca enxergam comandas
         Assert.DoesNotContain(Modulo.Comandas, PerfisDeAcesso.Modulos["Salao"]);
         Assert.DoesNotContain(Modulo.Comandas, PerfisDeAcesso.Modulos["Loja"]);
+        // Depósito = loja + comandas/entregas (acompanhar o motoboy igual ao restaurante).
+        Assert.Contains(Modulo.Comandas, PerfisDeAcesso.Modulos["Deposito"]);
+        Assert.Contains(Modulo.Produtos, PerfisDeAcesso.Modulos["Deposito"]);
+        Assert.Contains(Modulo.Vendas, PerfisDeAcesso.Modulos["Deposito"]);
+        Assert.Contains(Modulo.Interesses, PerfisDeAcesso.Modulos["Deposito"]);
+        Assert.Equal("Deposito", PerfisDeAcesso.Inferir(PerfisDeAcesso.Modulos["Deposito"]));
     }
 
     [Fact]

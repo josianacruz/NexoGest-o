@@ -23,6 +23,7 @@ import { textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } fro
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
+import { mascaraTelefone } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -68,6 +69,22 @@ interface Venda {
   data: string;
   cancelada?: boolean;
 }
+
+interface NotaFiscal {
+  vendaId: number;
+  status: string;
+  mensagem?: string | null;
+  chaveAcesso?: string | null;
+  urlDanfe?: string | null;
+}
+
+const TEXTO_DA_NOTA: Record<string, string> = {
+  NaoEmitida: "Cupom não emitido",
+  Pendente: "Cupom pendente",
+  Autorizada: "Cupom autorizado",
+  Rejeitada: "Cupom recusado",
+  Cancelada: "Cupom cancelado",
+};
 
 interface ItemSemEstoque {
   produtoId: number;
@@ -139,6 +156,10 @@ function VendasConteudo() {
   const [erroDetalhe, setErroDetalhe] = useState<string | null>(null);
   const [itensSemEstoque, setItensSemEstoque] = useState<ItemSemEstoque[]>([]);
   const [periodoSemEstoque, setPeriodoSemEstoque] = useState<PeriodoSemEstoque>("dia");
+  // Cupom da venda que acabou de sair e do detalhe aberto (nota desligada também mostra o status, sem gastar).
+  const [ultimaVendaId, setUltimaVendaId] = useState<number | null>(null);
+  const [nota, setNota] = useState<NotaFiscal | null>(null);
+  const [emitindoNota, setEmitindoNota] = useState(false);
 
   const [mostrarNovaVenda, setMostrarNovaVenda] = useState(false);
   const [interesseId, setInteresseId] = useState<number | null>(null);
@@ -443,6 +464,10 @@ function VendasConteudo() {
         setClienteInteresseNome(null);
         router.replace("/vendas");
       }
+      if (data?.id) {
+        setUltimaVendaId(Number(data.id));
+        setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
+      }
       await carregarTudo();
       return data?.id ? { id: Number(data.id), total: totalVenda > 0 ? totalVenda : totalCarrinho } : null; // vinda de Interesse: a API não devolve o total
     } finally {
@@ -541,7 +566,53 @@ function VendasConteudo() {
     setConfirmarAcao(null);
     setErroDetalhe(null);
     setVendaDetalhe(v);
+    setNota(v ? { vendaId: v.id, status: "NaoEmitida" } : null);
+    if (v && empresaId) {
+      const token = getToken();
+      if (token)
+        fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${v.id}/nota`, { headers: { Authorization: `Bearer ${token}` } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => d && setNota(d))
+          .catch(() => {});
+    }
   }
+
+  async function emitirCupom(vendaId: number) {
+    const token = getToken();
+    if (!token || !empresaId || emitindoNota) return;
+    setEmitindoNota(true);
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${vendaId}/nota`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ modelo: 65 }),
+      });
+      const d = await res.json().catch(() => null);
+      if (d?.status) setNota(d);
+      else setNota({ vendaId, status: "Pendente", mensagem: d?.mensagem ?? "Não consegui emitir o cupom agora." });
+    } catch {
+      setNota({ vendaId, status: "Pendente", mensagem: textoSemResposta() });
+    } finally {
+      setEmitindoNota(false);
+    }
+  }
+
+  const blocoDoCupom = (vendaId: number) => (
+    <div className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{TEXTO_DA_NOTA[nota && nota.vendaId === vendaId ? nota.status : "NaoEmitida"] ?? "Cupom"}</span>
+        <button onClick={() => emitirCupom(vendaId)} disabled={emitindoNota} className={botaoSecundario}>
+          {emitindoNota ? "Emitindo…" : "Emitir cupom"}
+        </button>
+      </div>
+      {nota?.vendaId === vendaId && nota.mensagem && <p className="mt-1 text-sm text-black/60 dark:text-white/60">{nota.mensagem}</p>}
+      {nota?.vendaId === vendaId && nota.urlDanfe && (
+        <a href={nota.urlDanfe} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-semibold underline">
+          Abrir o cupom
+        </a>
+      )}
+    </div>
+  );
 
   // Cancelar: a venda fica na lista marcada como cancelada. Excluir: some de vez. Nos dois o estoque volta.
   async function desfazerVenda(acao: "cancelar" | "excluir") {
@@ -592,6 +663,8 @@ function VendasConteudo() {
         />
 
         <AvisoCaixaFechado mostrar={!caixaLiberado} />
+
+        {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
 
         {mostrarNovaVenda && caixaLiberado && (
         <div className={`${cardStyle} p-5 mb-6`}>
@@ -842,7 +915,7 @@ function VendasConteudo() {
                   />
                   <input
                     value={clienteNovoTelefone}
-                    onChange={(e) => setClienteNovoTelefone(e.target.value)}
+                    onChange={(e) => setClienteNovoTelefone(mascaraTelefone(e.target.value))}
                     placeholder="Celular (opcional)"
                     className={`${inputStyle} w-36`}
                   />
@@ -1008,20 +1081,44 @@ function VendasConteudo() {
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
 
-          <div className="flex justify-end">
-            <button data-ajuda="venda-finalizar"
-              onClick={() => finalizarVenda()}
-              disabled={
-                carrinho.length === 0 ||
-                salvando ||
-                (precisaDeCliente && !clienteSelecionado) ||
-                (formaPagamento === "Fiado" && !dataVencimento) ||
-                !!erroValorFinal
-              }
-              className={`${botaoPrimario} w-full sm:w-auto`}
-            >
-              {salvando ? "Salvando..." : "Finalizar venda"}
-            </button>
+          {/* Barra fixa acima do menu de baixo: no balcão, finalizar não pode exigir rolar a tela. */}
+          <div className="sticky bottom-24 z-20 -mx-1 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-800/95 md:bottom-4">
+            {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
+              <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
+                {carrinho.length === 0
+                  ? "Bipe ou procure um produto para começar a venda."
+                  : precisaDeCliente && !clienteSelecionado
+                    ? "Escolha o cliente para poder finalizar."
+                    : "Informe a data de vencimento do fiado para poder finalizar."}
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
+                <div className="truncate text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
+                disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
+                className={botaoSecundario}
+              >
+                Finalizar e vender outra
+              </button>
+              <button data-ajuda="venda-finalizar"
+                onClick={() => finalizarVenda()}
+                disabled={
+                  carrinho.length === 0 ||
+                  salvando ||
+                  (precisaDeCliente && !clienteSelecionado) ||
+                  (formaPagamento === "Fiado" && !dataVencimento) ||
+                  !!erroValorFinal
+                }
+                className={`${botaoPrimario} flex-1 sm:flex-none`}
+              >
+                {salvando ? "Salvando..." : "Finalizar venda"}
+              </button>
+            </div>
           </div>
         </div>
         )}
@@ -1258,6 +1355,8 @@ function VendasConteudo() {
             {vendaDetalhe.saldoDevedor != null && vendaDetalhe.saldoDevedor > 0 && (
               <p className="text-amber-600 font-medium">Saldo devedor: R$ {vendaDetalhe.saldoDevedor.toFixed(2)}</p>
             )}
+
+            {!vendaDetalhe.cancelada && blocoDoCupom(vendaDetalhe.id)}
 
             {vendaDetalhe.cancelada && (
               <p className="rounded-lg bg-rose-50 px-3 py-2 font-medium text-rose-700 dark:bg-rose-400/10 dark:text-rose-200">

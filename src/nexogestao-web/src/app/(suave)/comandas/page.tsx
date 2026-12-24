@@ -15,7 +15,8 @@ import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
-import { nomeDaEtapa, type Etapa } from "../../../lib/entregas";
+import { entregaAtrasada, haQuantoTempo, horaCurta, mostrarTelefone, nomeDaEtapa, seloDePagamento, type Etapa } from "../../../lib/entregas";
+import { criarLinkWhatsApp } from "../../../lib/whatsapp";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 import Link from "next/link";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
@@ -74,6 +75,9 @@ interface Comanda {
   pagarPorPix?: boolean;
   clienteAvisouPix?: boolean;
   etapa?: Etapa | null;
+  preparandoEm?: string | null;
+  saiuEm?: string | null;
+  entregueEm?: string | null;
   entregador?: string | null;
   entregadorId?: number | null;
   telefoneEntregador?: string | null;
@@ -87,6 +91,32 @@ function resumoDoSite(c: Comanda): string {
   if (c.etapa && c.etapa !== "Recebido") partes.push(nomeDaEtapa(c.etapa, c.modo));
   if (c.pagarPorPix) partes.push(c.clienteAvisouPix ? "Pix: cliente diz que pagou" : "Pix pendente");
   return partes.join(" · ");
+}
+
+type FiltroComanda = "Todas" | "Entregas" | "Retirada" | "Mesa" | "PixPendente";
+const FILTROS: { chave: FiltroComanda; rotulo: string }[] = [
+  { chave: "Todas", rotulo: "Todas" },
+  { chave: "Entregas", rotulo: "🛵 Entregas" },
+  { chave: "Retirada", rotulo: "Retirada" },
+  { chave: "Mesa", rotulo: "Mesa" },
+  { chave: "PixPendente", rotulo: "Pix pendente" },
+];
+function passaNoFiltro(c: Comanda, f: FiltroComanda): boolean {
+  if (f === "Entregas") return c.modo === "Entrega";
+  if (f === "Retirada") return c.modo === "Retirar";
+  if (f === "Mesa") return c.modo === "NoLocal" || !!c.mesa;
+  if (f === "PixPendente") return !!c.pagarPorPix && !c.clienteAvisouPix;
+  return true;
+}
+// Cor da borda do cartão pela situação: amarelo preparando, azul a caminho, vermelho atrasado,
+// roxo entregue e ainda aberto, verde pronto esperando motoboy.
+function corDaSituacao(c: Comanda): string {
+  if (c.modo === "Entrega" && c.etapa === "Pronto" && entregaAtrasada(c.saiuEm)) return "!border-red-500 ring-1 ring-red-500";
+  if (c.etapa === "Entregue") return "!border-violet-500 ring-1 ring-violet-400";
+  if (c.etapa === "AguardandoMotoboy") return "!border-emerald-500 ring-1 ring-emerald-400";
+  if (c.modo === "Entrega" && c.etapa === "Pronto") return "!border-sky-500 ring-1 ring-sky-400";
+  if (c.etapa === "Preparando") return "!border-amber-400 ring-1 ring-amber-300";
+  return "";
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -108,6 +138,8 @@ export default function ComandasPage() {
   const salvandoRef = useRef(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<FiltroComanda>("Todas");
+  const [avisoEntrega, setAvisoEntrega] = useState<string | null>(null);
   const [nomeNovaComanda, setNomeNovaComanda] = useState("");
   const [selecionadas, setSelecionadas] = useState<number[]>([]);
 
@@ -529,9 +561,7 @@ export default function ComandasPage() {
     }
   }
 
-  const comandasFiltradas = comandas.filter((c) => {
-    return combina(busca, [String(c.numero), c.nomeCliente]);
-  });
+  const comandasFiltradas = comandas.filter((c) => passaNoFiltro(c, filtro) && combina(busca, [String(c.numero), c.nomeCliente, c.endereco]));
 
   return (
     <>
@@ -576,6 +606,29 @@ export default function ComandasPage() {
           />
         )}
 
+        {comandas.length > 0 && (
+          <div data-ajuda="comanda-filtro" className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar comandas">
+            {FILTROS.map((f) => {
+              const qtd = comandas.filter((c) => passaNoFiltro(c, f.chave)).length;
+              return (
+                <button
+                  key={f.chave}
+                  type="button"
+                  onClick={() => setFiltro(f.chave)}
+                  aria-pressed={filtro === f.chave}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    filtro === f.chave
+                      ? "bg-indigo-600 text-white"
+                      : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-600"
+                  }`}
+                >
+                  {f.rotulo} ({qtd})
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {erro && !comandaAbertaId && <p className="text-sm text-red-600 mb-4">{erro}</p>}
 
         {selecionadas.length > 0 && (
@@ -612,7 +665,7 @@ export default function ComandasPage() {
                 <div
                   key={c.id}
                   onClick={() => abrirDrawer(c)}
-                  className={`${cardStyle} relative flex flex-col gap-1 p-4 pl-9 text-left cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all ${
+                  className={`${cardStyle} relative flex flex-col gap-1 p-4 pl-9 text-left cursor-pointer hover:shadow-md transition-all ${corDaSituacao(c)} ${
                     selecionada ? "border-indigo-500 ring-1 ring-indigo-500" : ""
                   }`}
                 >
@@ -632,8 +685,19 @@ export default function ComandasPage() {
                     <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🌐 Pelo site{resumoDoSite(c) ? ` · ${resumoDoSite(c)}` : ""}</span>
                   )}
                   <span className="text-xs text-black/60 dark:text-white/60">
-                    {qtdItens} {qtdItens === 1 ? "item" : "itens"}
+                    {qtdItens} {qtdItens === 1 ? "item" : "itens"} · pedido às {horaCurta(c.dataAbertura)} ({haQuantoTempo(c.dataAbertura)})
                   </span>
+                  {c.modo === "Entrega" && c.endereco && <span className="text-xs text-black/60 dark:text-white/60">📍 {c.endereco}</span>}
+                  {c.modo === "Entrega" && c.etapa === "Pronto" && (
+                    <span className={`text-xs font-semibold ${entregaAtrasada(c.saiuEm) ? "text-red-600" : "text-sky-700 dark:text-sky-400"}`}>
+                      🛵 {c.entregador ?? "motoboy"} · saiu {haQuantoTempo(c.saiuEm)}
+                      {entregaAtrasada(c.saiuEm) ? " · ⚠️ atrasado" : ""}
+                    </span>
+                  )}
+                  {c.etapa === "Entregue" && <span className="text-xs font-semibold text-violet-700 dark:text-violet-400">Entregue, falta fechar</span>}
+                  {c.origem === "Site" && (
+                    <span className="text-xs font-bold">{seloDePagamento({ pagarPorPix: c.pagarPorPix, clienteAvisouPix: c.clienteAvisouPix, total }).texto}</span>
+                  )}
                   <span className="font-semibold mt-1">R$ {total.toFixed(2)}</span>
                 </div>
               );
@@ -656,14 +720,31 @@ export default function ComandasPage() {
                 <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>
                 {resumoDoSite(comandaAberta) && <p>{resumoDoSite(comandaAberta)}</p>}
                 {comandaAberta.endereco && <p>Entregar em: {comandaAberta.endereco}</p>}
-                {comandaAberta.celular && <p>WhatsApp: {comandaAberta.celular}</p>}
+                <p className="font-bold">{seloDePagamento({ pagarPorPix: comandaAberta.pagarPorPix, clienteAvisouPix: comandaAberta.clienteAvisouPix, total: subtotalAberta }).texto}</p>
+                {comandaAberta.celular && (
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span>Cliente: {mostrarTelefone(comandaAberta.celular)}</span>
+                    <a href={`tel:${comandaAberta.celular.replace(/\D/g, "")}`} className={botaoTexto}>Ligar</a>
+                    {criarLinkWhatsApp(comandaAberta.celular) && (
+                      <a href={criarLinkWhatsApp(comandaAberta.celular)!} target="_blank" rel="noopener noreferrer" className={botaoTexto}>
+                        WhatsApp do cliente
+                      </a>
+                    )}
+                  </p>
+                )}
+                {avisoEntrega && <p className="font-medium text-violet-700 dark:text-violet-400">{avisoEntrega}</p>}
                 {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
                 {comandaAberta.pagarPorPix && (
                   <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
                 )}
                 {empresaId && (
                   <div className="pt-2">
-                    <EtapasDoPedido empresaId={empresaId} pedido={comandaAberta} aoMudar={carregarTudo} />
+                    <EtapasDoPedido
+                      empresaId={empresaId}
+                      pedido={comandaAberta}
+                      aoMudar={carregarTudo}
+                      aoEntregar={() => setAvisoEntrega("Entregue e pagamento recebido: escolha a forma abaixo e toque em Fechar comanda.")}
+                    />
                   </div>
                 )}
               </div>

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
 import { definirEmpresaAtiva } from "../../lib/empresaAtiva";
-import { TIPOS_DE_NEGOCIO, tipoPorNumero } from "../../lib/tiposDeNegocio";
+import { TIPOS_DE_NEGOCIO, tipoPorNumero, tipoPorPerfil } from "../../lib/tiposDeNegocio";
 import { CartoesDeRamo } from "../_suave/CartoesDeRamo";
 import { perfilDoParametro } from "../../lib/landing";
 import { salvarSessao } from "../../lib/auth";
@@ -74,7 +74,8 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
   const [tipo, setTipo] = useState<number | null>(tipoInicial);
   // 1º passo: só a pergunta do ramo. O formulário aparece depois, já dizendo o ramo escolhido (com "Trocar").
   const [passo, setPasso] = useState<"ramo" | "dados">(tipoInicial === null ? "ramo" : "dados");
-  const ramo = tipoPorNumero(tipo);
+  const [perfil, setPerfil] = useState<string | null>(null); // Loja e Depósito têm o mesmo tipo (Comercio): o perfil separa
+  const ramo = tipoPorPerfil(perfil) ?? tipoPorNumero(tipo);
   const [email, setEmail] = useState("");
   const [telefone, setTelefone] = useState("");
   const [senha, setSenha] = useState("");
@@ -160,7 +161,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
       const resEmpresa = await apiFetch(`${API_URL}/api/empresas`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ nome: nomeNegocio.trim(), tipoNegocio: tipo }),
+        body: JSON.stringify({ nome: nomeNegocio.trim(), tipoNegocio: tipo, perfil: ramo?.perfil ?? null }),
       });
       if (!resEmpresa.ok) {
         const corpo = await resEmpresa.json().catch(() => null);
@@ -200,6 +201,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
                 escolhido={ramo?.perfil}
                 aoEscolher={(t) => {
                   setTipo(t.tipoNegocio);
+                  setPerfil(t.perfil);
                   setErro(null);
                 }}
               />

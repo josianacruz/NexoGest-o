@@ -12,6 +12,7 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
+import FiscalDaLojaForm from "../../_suave/fiscal/FiscalDaLojaForm";
 import RamoDoNegocio from "../../_suave/RamoDoNegocio";
 import { SalvarAlteracoesProvider, usePendente } from "../../_suave/SalvarAlteracoes";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
@@ -327,6 +328,8 @@ function Configuracoes() {
         </section>
 
         <PixDaLojaForm />
+
+        <FiscalDaLojaForm />
 
         {empresaId && !demonstracao && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
 
