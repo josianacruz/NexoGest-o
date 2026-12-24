@@ -119,7 +119,7 @@ export default function VendasPage() {
 function VendasConteudo() {
   const searchParams = useSearchParams();
   // Igual ao balcão de verdade: sem caixa aberto, a venda não começa (a API também confere).
-  const { liberado: caixaLiberado } = useCaixa();
+  const { liberado: caixaLiberado, recarregar: recarregarCaixa } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -162,6 +162,8 @@ function VendasConteudo() {
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
   const [erro, setErro] = useState<string | null>(null);
   const [avisoEstoque, setAvisoEstoque] = useState<string | null>(null);
+  const [mensagemSucesso, setMensagemSucesso] = useState<{ texto: string; entrega: boolean } | null>(null);
+  const jaPreencheuDaUrl = useRef(false);
   const [valorPagamento, setValorPagamento] = useState<Record<number, string>>({});
   const [formaPagamentoQuitacao, setFormaPagamentoQuitacao] = useState<Record<number, string>>({});
   // Aviso ao lado do "registrar" de cada venda fiado (valor vazio, zero, acima da dívida ou erro da API).
@@ -250,6 +252,9 @@ function VendasConteudo() {
 
   // Chegando de um Interesse já vem tudo escolhido — só falta o pagamento.
   function preencherAPartirDaUrl() {
+    // Só na abertura da tela: recarregar depois de finalizar não pode reabrir a Nova venda (?nova=1).
+    if (jaPreencheuDaUrl.current) return;
+    jaPreencheuDaUrl.current = true;
     const idInteresse = searchParams.get("interesseId");
     const clienteId = searchParams.get("clienteId");
     const produtoId = searchParams.get("produtoId");
@@ -297,10 +302,11 @@ function VendasConteudo() {
   function adicionarAoCarrinho() {
     const produto = produtos.find((p) => p.id === Number(produtoSelecionado));
     if (!produto) return;
-
-    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
+    // Limpa a escolha antes de somar: toque repetido não adiciona a mesma quantidade de novo.
     setProdutoSelecionado("");
     setQuantidade("1");
+    campoCodigo.current?.limparAviso();
+    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
   }
 
   // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1). Digitado também aceita o nome.
@@ -394,6 +400,7 @@ function VendasConteudo() {
   async function finalizarVenda(manterAberta = false): Promise<{ id: number; total: number } | null> {
     if (salvando) return null;
     setErro(null);
+    setMensagemSucesso(null);
     const token = getToken();
     if (!token || !empresaId || carrinho.length === 0) return null;
 
@@ -442,9 +449,11 @@ function VendasConteudo() {
         const comanda = await resEntrega.json().catch(() => null);
         setCarrinho([]); setCepEntrega(""); setEnderecoEntrega(""); setNumeroEntrega(""); setBairroEntrega(""); setCidadeEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
         setModoEntrega("Retirada");
+        setProdutoSelecionado(""); setQuantidade("1"); setFormaPagamento("PIX");
         if (!manterAberta) setMostrarNovaVenda(false);
-        setAvisoEstoque(`Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""}: acompanhe em Entregas.`);
+        setMensagemSucesso({ texto: `Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""} — Total: R$ ${totalCarrinho.toFixed(2).replace(".", ",")}. Acompanhe em Entregas.`, entrega: true });
         await carregarTudo();
+        recarregarCaixa();
         return { id: Number(comanda?.id ?? 0), total: totalCarrinho };
       }
 
@@ -492,11 +501,9 @@ function VendasConteudo() {
       }
 
       const data = await res.json().catch(() => null);
-      if (data?.estoqueNegativo?.length > 0) {
-        setAvisoEstoque(
-          `Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
-        );
-      }
+      const avisoNegativo = data?.estoqueNegativo?.length > 0
+        ? ` Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
+        : "";
 
       // Confirmação para o caixa: só depois que o servidor gravou. Venda no fiado sem entrada ainda não é pagamento.
       const totalVenda = Number(data?.total ?? 0);
@@ -505,6 +512,11 @@ function VendasConteudo() {
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalVenda || undefined, forma: formaPagamento });
 
       setCarrinho([]);
+      setProdutoSelecionado("");
+      setQuantidade("1");
+      setFormaPagamento("PIX");
+      setTipoDesconto("R$");
+      setModoEntrega("Retirada");
       setValorRecebido("");
       setPrecosCombinados({});
       setEditandoPreco(null);
@@ -522,8 +534,11 @@ function VendasConteudo() {
         setUltimaVendaId(Number(data.id));
         setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
       }
+      const totalFinal = totalVenda > 0 ? totalVenda : totalCarrinho;
+      setMensagemSucesso({ texto: `Venda finalizada — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${avisoNegativo}`, entrega: false });
       await carregarTudo();
-      return data?.id ? { id: Number(data.id), total: totalVenda > 0 ? totalVenda : totalCarrinho } : null; // vinda de Interesse: a API não devolve o total
+      recarregarCaixa();
+      return data?.id ? { id: Number(data.id), total: totalFinal } : null; // vinda de Interesse: a API não devolve o total
     } finally {
       setSalvando(false);
     }
@@ -718,6 +733,17 @@ function VendasConteudo() {
 
         <AvisoCaixaFechado mostrar={!caixaLiberado} />
 
+        {mensagemSucesso && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-200" role="status">
+            <span className="flex-1">{mensagemSucesso.texto}</span>
+            {mensagemSucesso.entrega && (
+              <button type="button" onClick={() => router.push("/entregas")} className={`${botaoPrimario} whitespace-nowrap`}>
+                Ver em Entregas
+              </button>
+            )}
+          </div>
+        )}
+
         {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
 
         {mostrarNovaVenda && caixaLiberado && (
@@ -776,7 +802,7 @@ function VendasConteudo() {
                     className={`${inputStyle} w-20`}
                   />
                 </div>
-                <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario}>
+                <button type="button" onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={produtoSelecionado ? botaoPrimario : botaoSecundario}>
                   + Adicionar
                 </button>
                 {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>}
@@ -786,21 +812,11 @@ function VendasConteudo() {
 
           {carrinho.length > 0 && (
             <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden mb-4">
-              <table className="tabela-cartoes w-full text-sm">
-                <thead>
-                  <tr className="text-left text-black/60 dark:text-white/60 bg-black/[0.02] dark:bg-white/[0.03]">
-                    <th className="py-2 px-3 font-medium">Produto</th>
-                    <th className="py-2 px-3 font-medium">Qtd.</th>
-                    <th className="py-2 px-3 font-medium">Preço</th>
-                    <th className="py-2 px-3 font-medium">Subtotal</th>
-                    <th className="py-2 px-3"></th>
-                  </tr>
-                </thead>
-                <tbody>
+              <ul className="divide-y divide-black/5 dark:divide-white/5 text-sm">
                   {carrinho.map((item) => (
-                    <tr key={item.produtoId} className="border-t border-black/5 dark:border-white/5">
-                      <td className="py-2 px-3">{item.nome}</td>
-                      <td className="py-2 px-3">
+                    <li key={item.produtoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                      <span className="min-w-28 flex-1 truncate font-medium">{item.nome}</span>
+                      <span className="flex items-center">
                         {interesseId ? (
                           item.quantidade
                         ) : (
@@ -809,23 +825,23 @@ function VendasConteudo() {
                               type="button"
                               aria-label={`Tirar um ${item.nome}`}
                               onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, -1))}
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                              className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
                             >
                               −
                             </button>
-                            <span className="min-w-6 text-center font-semibold">{item.quantidade}</span>
+                            <span className="min-w-5 text-center font-semibold">{item.quantidade}</span>
                             <button
                               type="button"
                               aria-label={`Mais um ${item.nome}`}
                               onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, 1))}
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                              className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
                             >
                               +
                             </button>
                           </div>
                         )}
-                      </td>
-                      <td className="py-2 px-3">
+                      </span>
+                      <span className="text-xs text-black/60 dark:text-white/60">
                         <span className={precoCombinado(item) !== null ? "text-slate-500 line-through" : ""}>
                           {textoDasFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco)}
                         </span>
@@ -860,19 +876,18 @@ function VendasConteudo() {
                           conferirPrecoCombinado(lerValor(precosCombinados[item.produtoId]), subtotalNormal(item), item.quantidade).erro && (
                             <div className="mt-1 text-xs text-red-600">O preço combinado não pode ser maior que o normal.</div>
                           )}
-                      </td>
-                      <td className="py-2 px-3 font-medium">R$ {subtotalDoItem(item).toFixed(2)}</td>
-                      <td className="py-2 px-3 text-right">
+                      </span>
+                      <span className="font-semibold">R$ {subtotalDoItem(item).toFixed(2)}</span>
+                      <span>
                         {!interesseId && (
                           <button onClick={() => removerDoCarrinho(item.produtoId)} className="text-red-600 hover:underline text-xs font-medium">
                             remover
                           </button>
                         )}
-                      </td>
-                    </tr>
+                      </span>
+                    </li>
                   ))}
-                </tbody>
-              </table>
+              </ul>
             </div>
           )}
 
@@ -961,11 +976,6 @@ function VendasConteudo() {
               )}
             </div>
           )}
-
-          <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3 mb-4">
-            <span className="text-sm font-medium text-black/70 dark:text-white/70">Total da venda</span>
-            <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</span>
-          </div>
 
           <div className="flex flex-wrap gap-3 items-end mb-4">
             <div className="flex flex-col gap-1">
@@ -1178,19 +1188,11 @@ function VendasConteudo() {
                     : "Informe a data de vencimento do fiado para poder finalizar."}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="shrink-0">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
                 <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
                 <div className="whitespace-nowrap text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
               </div>
-              <button
-                type="button"
-                onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
-                disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
-                className={`${botaoSecundario} min-w-0 flex-1 px-2 text-center leading-tight`}
-              >
-                Finalizar e vender outra
-              </button>
               <button data-ajuda="venda-finalizar"
                 onClick={() => finalizarVenda()}
                 disabled={
@@ -1200,7 +1202,7 @@ function VendasConteudo() {
                   (formaPagamento === "Fiado" && !dataVencimento) ||
                   !!erroValorFinal
                 }
-                className={`${botaoPrimario} min-w-0 flex-1 px-2 text-center leading-tight`}
+                className={`${botaoPrimario} w-full whitespace-nowrap`}
               >
                 {salvando ? "Salvando..." : "Finalizar venda"}
               </button>
@@ -1250,6 +1252,8 @@ function VendasConteudo() {
           </div>
         )}
 
+        {!mostrarNovaVenda && (
+        <section className="mt-10 border-t border-black/10 pt-6 dark:border-white/10">
         <h2 data-ajuda="venda-historico" className="text-sm font-semibold mb-4">Histórico de vendas</h2>
 
         {vendas.length > 0 && (
@@ -1381,6 +1385,8 @@ function VendasConteudo() {
             </tbody>
           </table>
         </div>
+        </section>
+        )}
       </main>
 
       {vendaDetalhe && (
