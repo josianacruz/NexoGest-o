@@ -10,6 +10,7 @@ import { PreviewEscalado, fotoDaBiblioteca } from "../../../_suave/arte-chic/com
 import BibliotecaRapida from "../../../_suave/BibliotecaRapida";
 import { useEmpresa } from "../../../_suave/EmpresaContext";
 import { SUAVE } from "../../../_suave/tokens";
+import { COR_PADRAO_CARDAPIO, corSugeridaPelasFotos, corValida, textoSobre } from "../../../../lib/corCardapio";
 
 interface Produto {
   id: number;
@@ -17,6 +18,7 @@ interface Produto {
   categoria?: string | null;
   preco: number;
   ativo: boolean;
+  fotoUrl?: string | null;
   atributos?: {
     adicionais?: { nome: string; preco: number }[] | null;
     ingredientes?: string | null;
@@ -30,6 +32,7 @@ interface Foto {
 }
 
 const CHAVE_CONTATO = "nexo_cardapio_contato";
+const CORES_PRONTAS = ["#b45309", "#dc2626", "#ea580c", "#16a34a", "#0f766e", "#2563eb", "#7c3aed", "#db2777", "#2f3036"];
 
 // (11) 99999-0000 a partir dos números digitados (com ou sem DDI 55).
 function formatarZap(texto: string) {
@@ -58,6 +61,11 @@ export default function CardapioComidaPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [podeCompartilhar, setPodeCompartilhar] = useState(false);
+  // Cor do cardápio que o cliente vê (link/QR): mora aqui na aba Cardápio, salva na config do pedido online.
+  const [configPedido, setConfigPedido] = useState<Record<string, unknown> | null>(null);
+  const [corCardapio, setCorCardapio] = useState<string | null>(null);
+  const [buscandoCor, setBuscandoCor] = useState(false);
+  const corAtual = corValida(corCardapio) ?? COR_PADRAO_CARDAPIO;
   const arteRef = useRef<HTMLDivElement>(null);
   const nome = useMemo(() => separarNomeEslogan(empresa?.nome ?? ""), [empresa?.nome]);
 
@@ -86,6 +94,12 @@ export default function CardapioComidaPage() {
     if (!empresa) return;
     (async () => {
       try {
+        const rc = await api("/pedido-online").catch(() => null);
+        if (rc?.ok) {
+          const d = await rc.json();
+          setConfigPedido(d);
+          setCorCardapio(corValida(d.corCardapio));
+        }
         const r = await api("/produtos");
         if (r.ok) {
           const lista: Produto[] = (await r.json()).filter((p: Produto) => p.ativo !== false);
@@ -138,6 +152,32 @@ export default function CardapioComidaPage() {
       definir({ id: m.id, url: await fotoDaBiblioteca(api, m, dados) });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não consegui carregar a foto.");
+    }
+  }
+
+  async function salvarCor(cor: string | null) {
+    setCorCardapio(cor);
+    if (!configPedido) return;
+    const corpo = { ...configPedido, corCardapio: cor };
+    const r = await api("/pedido-online", { method: "PUT", body: JSON.stringify(corpo) }).catch(() => null);
+    if (r?.ok) {
+      setConfigPedido(await r.json());
+      setAviso("Cor do cardápio salva.");
+    } else {
+      setErro("Não consegui salvar a cor. Só a dona da loja mexe aqui.");
+    }
+  }
+
+  async function usarCorDaFoto() {
+    if (buscandoCor) return;
+    setBuscandoCor(true);
+    setErro(null);
+    try {
+      const cor = await corSugeridaPelasFotos([capa?.url, ...produtos.map((p) => p.fotoUrl)]);
+      if (cor) await salvarCor(cor);
+      else setErro("Não achei uma cor viva nas fotos dos produtos. Escolha a cor na mão aqui embaixo.");
+    } finally {
+      setBuscandoCor(false);
     }
   }
 
@@ -239,6 +279,43 @@ export default function CardapioComidaPage() {
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className={`${SUAVE.cartao} grid gap-3 p-5`}>
+            <h2 className="font-semibold">Cor do cardápio</h2>
+            <p className={`text-sm ${SUAVE.textoSuave}`}>
+              É a cor do nome da loja, dos preços e dos botões que o cliente vê no cardápio pelo link e pelo QR Code.
+              Escolha a cor que você quer, ou toque em “Usar a cor da foto do produto”. Sem escolher, o cardápio já usa a cor da foto sozinho.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {CORES_PRONTAS.map((cor) => (
+                <button key={cor} type="button" aria-label={`Usar a cor ${cor}`} aria-pressed={corAtual === cor} disabled={!configPedido}
+                  onClick={() => salvarCor(cor)}
+                  className={`h-11 w-11 rounded-full border-2 disabled:opacity-50 ${corAtual === cor ? "border-black dark:border-white" : "border-black/10"}`}
+                  style={{ backgroundColor: cor }} />
+              ))}
+              <label className="flex items-center gap-2 text-sm">
+                <input type="color" value={corAtual} disabled={!configPedido} onChange={(e) => salvarCor(e.target.value)}
+                  className="h-11 w-14 cursor-pointer rounded-xl border border-black/10 bg-transparent" />
+                Outra cor
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={usarCorDaFoto} disabled={buscandoCor || !configPedido} className={SUAVE.botaoSecundario}>
+                {buscandoCor ? "Olhando as fotos…" : "Usar a cor da foto do produto"}
+              </button>
+              {corCardapio && (
+                <button type="button" onClick={() => salvarCor(null)} className={SUAVE.botaoSecundario}>
+                  Voltar para a cor da foto sozinho
+                </button>
+              )}
+            </div>
+            <div className="rounded-2xl border border-black/10 p-3" aria-hidden="true">
+              <p className="text-lg font-bold" style={{ color: corAtual }}>{nome.nome || "Nome da loja"}</p>
+              <p className="font-semibold" style={{ color: corAtual }}>R$ 25,00</p>
+              <span className="mt-2 inline-flex min-h-11 items-center rounded-full px-5 font-semibold"
+                style={{ backgroundColor: corAtual, color: textoSobre(corAtual) }}>Continuar</span>
+            </div>
           </section>
 
           <section className={`${SUAVE.cartao} grid gap-4 p-5`}>
