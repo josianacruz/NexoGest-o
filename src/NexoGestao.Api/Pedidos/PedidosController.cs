@@ -74,9 +74,9 @@ public class PedidosController : TenantControllerBase
         Comanda? comanda = null;
         if (request.ComandaId is { } comandaId)
         {
-            comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
-            if (comanda is null)
-                return NotFound(new { mensagem = "Comanda não encontrada." });
+            comanda = await Context.Comandas.Include(c => c.Itens).FirstOrDefaultAsync(c => c.Id == comandaId);
+            if (comanda is null || comanda.Status != StatusComanda.Aberta)
+                return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
         }
         var itens = request.Itens ?? new();
         if (itens.Any(i => i.Quantidade <= 0 || string.IsNullOrWhiteSpace(i.Nome)))
@@ -97,18 +97,44 @@ public class PedidosController : TenantControllerBase
             Observacao = request.Observacao,
         };
         foreach (var i in itens)
+        {
+            // Com comanda, o item entra na conta (total/estoque/fechamento saem dela, uma vez só)
+            // e o snapshot usa nome/preço do produto, não o que veio no pedido.
+            var produto = i.ProdutoId is { } pid
+                ? await Context.Produtos.FirstOrDefaultAsync(x => x.Id == pid && x.Ativo)
+                : null;
+            if (comanda is not null && produto is null)
+                return BadRequest(new { mensagem = "Item do pedido precisa ser um produto ativo da loja." });
+            if (comanda is not null && produto is not null)
+            {
+                var linha = comanda.Itens.FirstOrDefault(x => x.ProdutoId == produto.Id);
+                if (linha is null)
+                    comanda.Itens.Add(new ItemComanda { ComandaId = comanda.Id, ProdutoId = produto.Id, Quantidade = i.Quantidade });
+                else
+                    linha.Quantidade += i.Quantidade;
+            }
             pedido.Itens.Add(new ItemPedido
             {
-                EmpresaId = autorizada.Value, ProdutoId = i.ProdutoId, Nome = i.Nome.Trim(),
-                Quantidade = i.Quantidade, PrecoUnitario = i.PrecoUnitario, Observacao = i.Observacao,
+                EmpresaId = autorizada.Value, ProdutoId = i.ProdutoId,
+                Nome = produto?.Nome ?? i.Nome.Trim(),
+                Quantidade = i.Quantidade, PrecoUnitario = produto?.Preco ?? i.PrecoUnitario, Observacao = i.Observacao,
             });
+        }
         pedido.Historico.Add(new HistoricoPedido
         {
             EmpresaId = autorizada.Value, Campo = "Criacao",
             Para = $"{pedido.Origem}/{pedido.Modalidade}", UsuarioId = UsuarioId,
         });
         Context.Pedidos.Add(pedido);
-        await Context.SaveChangesAsync();
+        for (var tentativa = 0; ; tentativa++)
+        {
+            try { await Context.SaveChangesAsync(); break; }
+            catch (DbUpdateException) when (tentativa < 2)
+            {
+                // Número repetiu numa criação simultânea: índice único barrou, tenta o próximo.
+                pedido.Numero = (await Context.Pedidos.AsNoTracking().MaxAsync(x => (int?)x.Numero) ?? 0) + 1 + tentativa;
+            }
+        }
         return Ok(new { pedido.Id, pedido.Numero, pedido.ComandaId, pedido.Producao, pedido.Destino, pedido.Pagamento });
     }
 
@@ -134,6 +160,36 @@ public class PedidosController : TenantControllerBase
         // Espelho na Etapa antiga, para Comandas/Entregas/cliente continuarem vendo o mesmo andamento.
         if (pedido.Comanda is not null)
             pedido.Comanda.Etapa = PedidoFluxo.EtapaAntigaEquivalente(pedido);
+        await Context.SaveChangesAsync();
+        return Ok(new { pedido.Id, pedido.Producao, pedido.Destino, pedido.Pagamento });
+    }
+
+    [HttpPut("{pedidoId:int}/cancelar")]
+    public async Task<IActionResult> Cancelar(int empresaId, int pedidoId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas) is null)
+            return Forbid();
+        var pedido = await Context.Pedidos.FirstOrDefaultAsync(x => x.Id == pedidoId);
+        if (pedido is null)
+            return NotFound(new { mensagem = "Pedido não encontrado." });
+        if (PedidoFluxo.Cancelar(pedido, UsuarioId) is { } erro)
+            return BadRequest(new { mensagem = erro });
+        await Context.SaveChangesAsync();
+        return Ok(new { pedido.Id, pedido.Producao, pedido.Destino, pedido.Pagamento });
+    }
+
+    // Loja conferiu o Pix no banco: marca Pago sem mexer em produção/destino.
+    [HttpPut("{pedidoId:int}/confirmar-pix")]
+    public async Task<IActionResult> ConfirmarPix(int empresaId, int pedidoId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas) is null)
+            return Forbid();
+        var pedido = await Context.Pedidos.Include(x => x.Comanda).Include(x => x.Historico).FirstOrDefaultAsync(x => x.Id == pedidoId);
+        if (pedido is null)
+            return NotFound(new { mensagem = "Pedido não encontrado." });
+        if (pedido.Comanda is not { PagarPorPix: true, ClienteAvisouPix: true })
+            return BadRequest(new { mensagem = "Esse pedido não tem Pix avisado pelo cliente." });
+        PedidoFluxo.SincronizarPix(pedido, clienteAvisou: true, lojaConfirmou: true, UsuarioId);
         await Context.SaveChangesAsync();
         return Ok(new { pedido.Id, pedido.Producao, pedido.Destino, pedido.Pagamento });
     }

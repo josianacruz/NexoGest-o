@@ -149,12 +149,18 @@ public class PedidoEtapa1Tests
         };
         var controller = new PedidosController(db) { ControllerContext = new ControllerContext { HttpContext = http } };
 
-        var itens = new List<ItemPedidoRequest> { new(null, "X-bacon", 1, 20m) };
+        db.Produtos.Add(new Produto { Id = 10, EmpresaId = 1, Nome = "X-bacon", Preco = 20m, Estoque = 50 });
+        await db.SaveChangesAsync();
+        var itens = new List<ItemPedidoRequest> { new(10, "nome errado", 1, 999m) };
         var um = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(
             await controller.Criar(1, new(comanda.Id, OrigemComanda.QrCodeMesa, ModoPedido.NoLocal, Mesa: "4", Itens: itens))).Value);
         var dois = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(
             await controller.Criar(1, new(comanda.Id, OrigemComanda.QrCodeMesa, ModoPedido.NoLocal, Mesa: "4", Itens: itens))).Value);
         Assert.NotEqual(um.GetProperty("Id").GetInt32(), dois.GetProperty("Id").GetInt32());
+        Assert.NotEqual(um.GetProperty("Numero").GetInt32(), dois.GetProperty("Numero").GetInt32());
+        // Segundo pedido entra na conta da comanda (1+1) e snapshot usa preço do produto.
+        Assert.Equal(2, (await db.ItensComanda.SingleAsync()).Quantidade);
+        Assert.All(await db.ItensPedido.ToListAsync(), i => Assert.Equal(20m, i.PrecoUnitario));
 
         var lista = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(
             await controller.Listar(1, comanda.Id)).Value);
@@ -166,5 +172,47 @@ public class PedidoEtapa1Tests
         Assert.IsType<OkObjectResult>(await controller.Transicionar(1, id, new(StatusProducao.Preparando)));
         Assert.Equal(EtapaPedido.Preparando,
             (await db.Comandas.IgnoreQueryFilters().SingleAsync(c => c.Id == comanda.Id)).Etapa);
+    }
+
+    [Fact]
+    public void Cancelamento_registra_historico_e_estorna_pago()
+    {
+        var pedido = NovoPedido();
+        pedido.Pagamento = StatusPagamentoPedido.Pago;
+        Assert.Null(PedidoFluxo.Cancelar(pedido, "dona"));
+        Assert.Equal(StatusProducao.Cancelado, pedido.Producao);
+        Assert.Equal(StatusDestino.Cancelado, pedido.Destino);
+        Assert.Equal(StatusPagamentoPedido.Estornado, pedido.Pagamento);
+        Assert.Equal(3, pedido.Historico.Count);
+        Assert.NotNull(PedidoFluxo.TransicionarProducao(pedido, StatusProducao.Preparando));
+        var entregue = NovoPedido();
+        entregue.Destino = StatusDestino.Entregue;
+        Assert.NotNull(PedidoFluxo.Cancelar(entregue));
+    }
+
+    [Fact]
+    public void Pix_avisado_nao_confirma_e_confirmado_nao_mexe_na_producao()
+    {
+        var pedido = NovoPedido();
+        PedidoFluxo.SincronizarPix(pedido, clienteAvisou: true, lojaConfirmou: false);
+        Assert.Equal(StatusPagamentoPedido.Pendente, pedido.Pagamento);
+        PedidoFluxo.SincronizarPix(pedido, clienteAvisou: true, lojaConfirmou: true, "caixa");
+        Assert.Equal(StatusPagamentoPedido.Pago, pedido.Pagamento);
+        Assert.Equal(StatusProducao.Recebido, pedido.Producao);
+        Assert.Equal(StatusDestino.AguardandoExpedicao, pedido.Destino);
+        Assert.Equal(2, pedido.Historico.Count);
+    }
+
+    [Fact]
+    public void Balcao_antigo_sem_modalidade_e_snapshot_acompanha()
+    {
+        var comanda = new Comanda { EmpresaId = 1, Numero = 5, Origem = OrigemComanda.Balcao, Modo = null };
+        var pedido = PedidoFluxo.CriarAPartirDaComanda(comanda, new[] { ((int?)1, "X-bacon", 1, 20m) }, numero: 9);
+        Assert.Equal(ModoPedido.NoLocal, pedido.Modalidade);
+        Assert.Equal(9, pedido.Numero);
+        PedidoFluxo.SincronizarItens(pedido, new[] { ((int?)2, "Batata", 2, 12m) });
+        Assert.Equal("Batata", pedido.Itens.Single().Nome);
+        Assert.Equal(2, pedido.Itens.Single().Quantidade);
+        Assert.Equal(3, (int)OrigemComanda.AtendimentoInterno);
     }
 }

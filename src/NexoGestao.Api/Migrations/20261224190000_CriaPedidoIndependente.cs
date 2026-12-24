@@ -89,7 +89,7 @@ namespace NexoGestao.Api.Migrations
                 });
 
             migrationBuilder.CreateIndex("IX_Pedidos_ComandaId", "Pedidos", "ComandaId");
-            migrationBuilder.CreateIndex("IX_Pedidos_EmpresaId_Numero", "Pedidos", new[] { "EmpresaId", "Numero" });
+            migrationBuilder.CreateIndex("IX_Pedidos_EmpresaId_Numero", "Pedidos", new[] { "EmpresaId", "Numero" }, unique: true);
             migrationBuilder.CreateIndex("IX_Pedidos_EmpresaId_Producao", "Pedidos", new[] { "EmpresaId", "Producao" });
             migrationBuilder.CreateIndex("IX_ItensPedido_PedidoId", "ItensPedido", "PedidoId");
             migrationBuilder.CreateIndex("IX_HistoricosPedido_PedidoId_CriadoEm", "HistoricosPedido", new[] { "PedidoId", "CriadoEm" });
@@ -101,7 +101,7 @@ namespace NexoGestao.Api.Migrations
                 INSERT INTO "Pedidos" ("EmpresaId", "ComandaId", "Numero", "Origem", "Modalidade",
                     "Producao", "Destino", "Pagamento", "NomeCliente", "Celular", "Mesa", "Endereco",
                     "Observacao", "CriadoEm", "AtualizadoEm")
-                SELECT c."EmpresaId", c."Id", c."Numero", c."Origem", c."Modo",
+                SELECT c."EmpresaId", c."Id", c."Numero", c."Origem", COALESCE(c."Modo", 0),
                     CASE c."Etapa" WHEN 0 THEN 0 WHEN 1 THEN 1 ELSE 2 END,
                     CASE c."Etapa"
                         WHEN 4 THEN 5
@@ -118,7 +118,7 @@ namespace NexoGestao.Api.Migrations
                     c."DataAbertura", c."DataAbertura"
                 FROM "Comandas" c
                 LEFT JOIN "Vendas" v ON v."Id" = c."VendaId"
-                WHERE c."Modo" IS NOT NULL;
+                ;
                 """);
 
             migrationBuilder.Sql(

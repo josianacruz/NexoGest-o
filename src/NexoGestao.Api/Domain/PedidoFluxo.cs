@@ -8,13 +8,13 @@ public static class PedidoFluxo
 {
     public static Pedido CriarAPartirDaComanda(
         Comanda comanda, IEnumerable<(int? ProdutoId, string Nome, int Quantidade, decimal PrecoUnitario)> itens,
-        string? usuarioId = null)
+        string? usuarioId = null, int? numero = null)
     {
         var pedido = new Pedido
         {
             EmpresaId = comanda.EmpresaId,
             Comanda = comanda,
-            Numero = comanda.Numero,
+            Numero = numero ?? comanda.Numero,
             Origem = comanda.Origem,
             Modalidade = comanda.Modo ?? ModoPedido.NoLocal,
             NomeCliente = comanda.NomeCliente,
@@ -93,6 +93,10 @@ public static class PedidoFluxo
     {
         if (nova == pedido.Producao)
             return null;
+        if (nova == StatusProducao.Cancelado)
+            return Cancelar(pedido, usuarioId);
+        if (pedido.Producao == StatusProducao.Cancelado)
+            return "Pedido cancelado não volta para a produção.";
         var valida = (pedido.Producao, nova) switch
         {
             (StatusProducao.Recebido, StatusProducao.Preparando) => true,
@@ -115,6 +119,10 @@ public static class PedidoFluxo
     {
         if (novo == pedido.Destino)
             return null;
+        if (novo == StatusDestino.Cancelado)
+            return Cancelar(pedido, usuarioId);
+        if (pedido.Destino == StatusDestino.Cancelado)
+            return "Pedido cancelado não muda de destino.";
         var aguardandoCerto = pedido.Modalidade switch
         {
             ModoPedido.Entrega => StatusDestino.AguardandoEntregador,
@@ -149,6 +157,8 @@ public static class PedidoFluxo
     // Telas atuais mudam a Etapa da comanda: o Pedido acompanha, com histórico do que mudou.
     public static void SincronizarComEtapaAntiga(Pedido pedido, EtapaPedido etapa, string? usuarioId = null)
     {
+        if (pedido.Producao == StatusProducao.Cancelado)
+            return;
         var producaoAntes = pedido.Producao;
         var destinoAntes = pedido.Destino;
         AplicarEtapaAntiga(pedido, etapa);
@@ -174,6 +184,61 @@ public static class PedidoFluxo
             return;
         Registrar(pedido, "Pagamento", pedido.Pagamento.ToString(), novo.ToString(), usuarioId);
         pedido.Pagamento = novo;
+        pedido.AtualizadoEm = DateTime.UtcNow;
+    }
+
+
+    // Cancelar mexe nos dois status operacionais com histórico; pagamento pago/parcial vira estornado.
+    public static string? Cancelar(Pedido pedido, string? usuarioId = null)
+    {
+        if (pedido.Producao == StatusProducao.Cancelado)
+            return null;
+        if (pedido.Destino is StatusDestino.Entregue or StatusDestino.Retirado or StatusDestino.Servido)
+            return "Pedido já concluído não pode ser cancelado.";
+        Registrar(pedido, "Producao", pedido.Producao.ToString(), nameof(StatusProducao.Cancelado), usuarioId);
+        Registrar(pedido, "Destino", pedido.Destino.ToString(), nameof(StatusDestino.Cancelado), usuarioId);
+        pedido.Producao = StatusProducao.Cancelado;
+        pedido.Destino = StatusDestino.Cancelado;
+        if (pedido.Pagamento is StatusPagamentoPedido.Pago or StatusPagamentoPedido.Parcial)
+        {
+            Registrar(pedido, "Pagamento", pedido.Pagamento.ToString(), nameof(StatusPagamentoPedido.Estornado), usuarioId);
+            pedido.Pagamento = StatusPagamentoPedido.Estornado;
+        }
+        pedido.AtualizadoEm = DateTime.UtcNow;
+        return null;
+    }
+
+    // Pix: aviso do cliente não confirma (segue Pendente, com histórico); confirmação da loja
+    // marca Pago. Nenhum dos dois mexe em produção/destino.
+    public static void SincronizarPix(Pedido pedido, bool clienteAvisou, bool lojaConfirmou, string? usuarioId = null)
+    {
+        if (lojaConfirmou && pedido.Pagamento == StatusPagamentoPedido.Pendente)
+        {
+            Registrar(pedido, "Pagamento", nameof(StatusPagamentoPedido.Pendente), "PagoPix", usuarioId);
+            pedido.Pagamento = StatusPagamentoPedido.Pago;
+            pedido.AtualizadoEm = DateTime.UtcNow;
+        }
+        else if (clienteAvisou && pedido.Pagamento == StatusPagamentoPedido.Pendente
+                 && !pedido.Historico.Any(h => h.Campo == "Pagamento" && h.Para == "PixAvisado"))
+        {
+            Registrar(pedido, "Pagamento", nameof(StatusPagamentoPedido.Pendente), "PixAvisado", usuarioId);
+            pedido.AtualizadoEm = DateTime.UtcNow;
+        }
+    }
+
+    // Snapshot acompanha a comanda (mudar pedido/item) só no pedido espelhado único;
+    // com vários pedidos, a edição da comanda é da conta e não reescreve cada pedido.
+    public static void SincronizarItens(Pedido pedido,
+        IEnumerable<(int? ProdutoId, string Nome, int Quantidade, decimal PrecoUnitario)> itens, string? usuarioId = null)
+    {
+        pedido.Itens.Clear();
+        foreach (var i in itens)
+            pedido.Itens.Add(new ItemPedido
+            {
+                EmpresaId = pedido.EmpresaId, ProdutoId = i.ProdutoId, Nome = i.Nome,
+                Quantidade = i.Quantidade, PrecoUnitario = i.PrecoUnitario,
+            });
+        Registrar(pedido, "Itens", null!, $"{pedido.Itens.Count} linha(s)", usuarioId);
         pedido.AtualizadoEm = DateTime.UtcNow;
     }
 

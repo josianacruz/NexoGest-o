@@ -1658,7 +1658,8 @@ namespace NexoGestao.Api.Migrations
 
                     b.HasIndex("ComandaId");
 
-                    b.HasIndex("EmpresaId", "Numero");
+                    b.HasIndex("EmpresaId", "Numero")
+                        .IsUnique();
 
                     b.HasIndex("EmpresaId", "Producao");
 

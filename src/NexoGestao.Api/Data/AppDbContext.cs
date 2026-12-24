@@ -119,7 +119,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Comanda>().HasOne(c => c.EntregadorCadastrado).WithMany().HasForeignKey(c => c.EntregadorId).OnDelete(DeleteBehavior.SetNull);
         // Pedido (etapa 1): sempre da empresa atual, ligado à comanda sem apagar o pedido se ela sair.
         builder.Entity<Pedido>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
-        builder.Entity<Pedido>().HasIndex(p => new { p.EmpresaId, p.Numero });
+        builder.Entity<Pedido>().HasIndex(p => new { p.EmpresaId, p.Numero }).IsUnique();
         builder.Entity<Pedido>().HasIndex(p => new { p.EmpresaId, p.Producao });
         builder.Entity<Pedido>().HasIndex(p => p.ComandaId);
         builder.Entity<Pedido>().Property(p => p.NomeCliente).HasMaxLength(80);

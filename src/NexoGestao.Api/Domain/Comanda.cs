@@ -12,7 +12,8 @@ public enum OrigemComanda
     Balcao,
     Site,
     // Valor novo no fim: pedido pelo QR Code da mesa, sem mudar os números já gravados.
-    QrCodeMesa
+    QrCodeMesa,
+    AtendimentoInterno
 }
 
 // Como o cliente do site quer receber: comer no local (mesa), retirar no balcão ou entrega.

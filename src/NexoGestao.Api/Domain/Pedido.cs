@@ -9,7 +9,8 @@ public enum StatusProducao
 {
     Recebido,
     Preparando,
-    Pronto
+    Pronto,
+    Cancelado
 }
 
 public enum StatusDestino
@@ -22,7 +23,8 @@ public enum StatusDestino
     AguardandoEntregador,
     Coletado,
     SaiuParaEntrega,
-    Entregue
+    Entregue,
+    Cancelado
 }
 
 public enum StatusPagamentoPedido

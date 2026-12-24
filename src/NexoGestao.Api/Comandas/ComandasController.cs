@@ -80,10 +80,10 @@ public class ComandasController : TenantControllerBase
             Itens = itens,
         };
         Context.Comandas.Add(comanda);
-        // Pedido operacional espelhado (só quando há modalidade: retirada/entrega/mesa pelo caixa).
+        // Pedido operacional espelhado sempre (balcão sem modalidade vira NoLocal).
         // Estoque e caixa continuam saindo da comanda ao fechar, sem duplicar.
-        if (request.Modo is not null)
-            Context.Pedidos.Add(PedidoFluxo.CriarAPartirDaComanda(comanda, produtosDoPedido, UsuarioId));
+        var numeroPedido = (await Context.Pedidos.MaxAsync(x => (int?)x.Numero) ?? 0) + 1;
+        Context.Pedidos.Add(PedidoFluxo.CriarAPartirDaComanda(comanda, produtosDoPedido, UsuarioId, numeroPedido));
         await Context.SaveChangesAsync();
 
         return Ok(new { comanda.Id, comanda.Numero, comanda.NomeCliente, comanda.Status });
@@ -189,6 +189,7 @@ public class ComandasController : TenantControllerBase
         {
             itemExistente.Quantidade += request.Quantidade;
             await Context.SaveChangesAsync();
+            await SincronizarSnapshotAsync(comanda.Id);
             return Ok(new { itemExistente.Id, itemExistente.ProdutoId, produto.Nome, itemExistente.Quantidade });
         }
 
@@ -200,6 +201,7 @@ public class ComandasController : TenantControllerBase
         };
         Context.ItensComanda.Add(item);
         await Context.SaveChangesAsync();
+        await SincronizarSnapshotAsync(comanda.Id);
 
         return Ok(new { item.Id, item.ProdutoId, produto.Nome, item.Quantidade });
     }
@@ -223,6 +225,7 @@ public class ComandasController : TenantControllerBase
         {
             Context.ItensComanda.Remove(item);
             await Context.SaveChangesAsync();
+            await SincronizarSnapshotAsync(comanda.Id);
             return Ok(new { removido = true });
         }
 
@@ -233,8 +236,23 @@ public class ComandasController : TenantControllerBase
 
         item.Quantidade = request.Quantidade;
         await Context.SaveChangesAsync();
+        await SincronizarSnapshotAsync(comanda.Id);
 
         return Ok(new { item.Id, item.Quantidade });
+    }
+
+    private async Task SincronizarSnapshotAsync(int comandaId)
+    {
+        var pedidos = await Context.Pedidos.Include(x => x.Itens)
+            .Where(x => x.ComandaId == comandaId && x.Producao != StatusProducao.Cancelado).ToListAsync();
+        if (pedidos.Count != 1)
+            return;
+        var itens = await Context.ItensComanda.Where(i => i.ComandaId == comandaId)
+            .Join(Context.Produtos, i => i.ProdutoId, pr => pr.Id,
+                (i, pr) => new { i.ProdutoId, pr.Nome, i.Quantidade, pr.Preco }).ToListAsync();
+        PedidoFluxo.SincronizarItens(pedidos[0],
+            itens.Select(i => ((int?)i.ProdutoId, i.Nome, i.Quantidade, i.Preco)), UsuarioId);
+        await Context.SaveChangesAsync();
     }
 
     // Avisa na hora de anotar, e não só no fechamento, quando a quantidade passa do estoque (combo depende dos itens,
@@ -267,6 +285,7 @@ public class ComandasController : TenantControllerBase
 
         Context.ItensComanda.Remove(item);
         await Context.SaveChangesAsync();
+        await SincronizarSnapshotAsync(comanda.Id);
 
         return Ok(new { removido = true });
     }
@@ -285,6 +304,8 @@ public class ComandasController : TenantControllerBase
         if (comanda is null || comanda.Status != StatusComanda.Aberta)
             return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
 
+        foreach (var pedidoDaComanda in await Context.Pedidos.Where(x => x.ComandaId == comanda.Id).ToListAsync())
+            PedidoFluxo.Cancelar(pedidoDaComanda, UsuarioId);
         Context.ItensComanda.RemoveRange(comanda.Itens);
         Context.Comandas.Remove(comanda);
         await Context.SaveChangesAsync();
