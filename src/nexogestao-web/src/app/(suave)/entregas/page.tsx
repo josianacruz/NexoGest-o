@@ -58,6 +58,7 @@ export default function EntregasPage() {
   const [fechando, setFechando] = useState<number | null>(null);
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [aviso, setAviso] = useState<string | null>(null);
+  const [aba, setAba] = useState<"andamento" | "falta" | "fechadas">("andamento");
   const [, setAgora] = useState(0); // redesenha o "há quanto tempo"
 
   const carregar = useCallback(async (id: number) => {
@@ -209,18 +210,53 @@ export default function EntregasPage() {
           <p className="text-sm text-black/60 dark:text-white/60">Carregando...</p>
         ) : (
           <>
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-              {painel.entregues.some((p) => !p.fechada) && coluna("Entregue, falta fechar", "Receba e feche aqui mesmo.", painel.entregues.filter((p) => !p.fechada))}
-              {coluna("Na cozinha", "Recebidos e em preparo.", painel.naCozinha)}
-              {coluna("Pronto, esperando motoboy", "Pronto na bancada.", painel.prontosEsperando ?? [])}
-              {coluna("A caminho", "Quem levou e há quanto tempo saiu.", painel.aCaminho)}
-            </div>
-            {painel.entregues.some((p) => p.fechada) && (
-              <details className="mt-6">
-                <summary className="cursor-pointer text-sm font-semibold">Entregues e fechadas hoje ({painel.entregues.filter((p) => p.fechada).length})</summary>
-                <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">{painel.entregues.filter((p) => p.fechada).map(cartao)}</div>
-              </details>
-            )}
+            {(() => {
+              const faltaFechar = painel.entregues.filter((p) => !p.fechada);
+              const fechadasHoje = painel.entregues.filter((p) => p.fechada);
+              const emAndamento = painel.naCozinha.length + (painel.prontosEsperando?.length ?? 0) + painel.aCaminho.length;
+              const abas = [
+                { id: "andamento" as const, rotulo: "Em andamento", total: emAndamento },
+                { id: "falta" as const, rotulo: "Falta fechar", total: faltaFechar.length },
+                { id: "fechadas" as const, rotulo: "Fechadas hoje", total: fechadasHoje.length },
+              ];
+              return (
+                <>
+                  <div className="mb-5 grid grid-cols-3 gap-2" role="tablist" aria-label="Situação das entregas">
+                    {abas.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={aba === a.id}
+                        onClick={() => setAba(a.id)}
+                        className={`min-h-12 rounded-2xl px-2 py-2 text-sm font-bold ${aba === a.id ? "bg-violet-600 text-white" : "bg-black/5 text-black/70 dark:bg-white/10 dark:text-white/70"}`}
+                      >
+                        {a.rotulo} ({a.total})
+                      </button>
+                    ))}
+                  </div>
+                  {aba === "andamento" && (
+                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                      {coluna("Na cozinha", "Recebidos e em preparo.", painel.naCozinha)}
+                      {coluna("Pronto, esperando motoboy", "Pronto na bancada.", painel.prontosEsperando ?? [])}
+                      {coluna("A caminho", "Quem levou e há quanto tempo saiu.", painel.aCaminho)}
+                    </div>
+                  )}
+                  {aba === "falta" &&
+                    (faltaFechar.length === 0 ? (
+                      <div className={`${cardStyle} py-4 px-3 text-center text-sm text-black/50 dark:text-white/50`}>Nenhuma entrega esperando fechar.</div>
+                    ) : (
+                      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{faltaFechar.map(cartao)}</div>
+                    ))}
+                  {aba === "fechadas" &&
+                    (fechadasHoje.length === 0 ? (
+                      <div className={`${cardStyle} py-4 px-3 text-center text-sm text-black/50 dark:text-white/50`}>Nenhuma entrega fechada hoje.</div>
+                    ) : (
+                      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{fechadasHoje.map(cartao)}</div>
+                    ))}
+                </>
+              );
+            })()}
           </>
         )}
 
