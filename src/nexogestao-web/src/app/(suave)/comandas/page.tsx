@@ -24,7 +24,7 @@ import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
-import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
+import type { ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
@@ -302,7 +302,7 @@ export default function ComandasPage() {
         : buscarPorCodigoOuNome(produtos, digitado);
     if (busca.tipo === "varios") {
       const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
-      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Toque no produto na lista.`, tipo: "erro" };
     }
     if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
     if (busca.tipo === "codigoNovo") {
@@ -311,20 +311,24 @@ export default function ComandasPage() {
       return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
     }
     const produto = busca.produto;
+    // Pela câmera, entra direto na comanda (dá para bipar vários seguidos).
+    // Digitando, só fica escolhido: confere a quantidade e toca em + Adicionar, igual à Nova venda.
+    if (digitado !== undefined) {
+      setProdutoSelecionado(String(produto.id));
+      return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
+    }
     const ok = await lancarNaComanda(produto.id, 1);
     return ok
       ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
       : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
   }
 
-  // Toque numa sugestão da lista que aparece enquanto digita.
-  async function escolherSugestao(produtoId: number): Promise<AvisoDaLeitura> {
+  // Toque numa sugestão da lista: só escolhe, quem lança na comanda é o + Adicionar (com a quantidade).
+  function escolherSugestao(produtoId: number): AvisoDaLeitura {
     const produto = produtos.find((p) => p.id === produtoId);
     if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
-    const ok = await lancarNaComanda(produto.id, 1);
-    return ok
-      ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
-      : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
+    setProdutoSelecionado(String(produto.id));
+    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
   async function lancarNaComanda(produtoId: number, qtd: number): Promise<boolean> {
@@ -795,46 +799,39 @@ export default function ComandasPage() {
             )}
 
             <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
-              <label className={labelStyle}>Código de barras ou nome</label>
+              <label className={labelStyle}>Produto</label>
               <CampoCodigoBarras
                 ref={campoCodigo}
                 aoLer={lerCodigo}
                 cameraContinua
+                placeholder="Procure pelo nome ou código (/ mostra todos)"
                 tituloDaCamera="Passe os produtos da comanda"
                 sugestoes={(t) => linhasDeProduto(produtos, t)}
                 aoEscolher={escolherSugestao}
               />
-            </div>
-
-            <div className="flex gap-2 items-end">
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Ou escolha pelo nome</label>
-                <select
-                  value={produtoSelecionado}
-                  onChange={(e) => setProdutoSelecionado(e.target.value)}
-                  className={`${inputStyle} w-full`}
-                >
-                  <option value="">Selecione um produto</option>
-                  {produtos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {rotuloParaVenda(p)}
-                    </option>
-                  ))}
-                </select>
+              {produtoSelecionado && (
+                <p className="mt-1 text-sm font-medium">
+                  Escolhido: {produtos.find((p) => p.id === Number(produtoSelecionado))?.nome}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-3 items-end">
+                <div className="flex flex-col gap-1">
+                  <label className={labelStyle}>Qtd.</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={quantidade}
+                    onChange={(e) => setQuantidade(e.target.value)}
+                    className={`${inputStyle} w-20`}
+                  />
+                </div>
+                <button onClick={adicionarItem} disabled={salvando || !produtoSelecionado} className={botaoSecundario}>
+                  + Adicionar
+                </button>
+                {!produtoSelecionado && (
+                  <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>
+                )}
               </div>
-              <div className="flex flex-col gap-1 w-16">
-                <label className={labelStyle}>Qtd.</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={quantidade}
-                  onChange={(e) => setQuantidade(e.target.value)}
-                  className={inputStyle}
-                />
-              </div>
-              <button onClick={adicionarItem} disabled={salvando || !produtoSelecionado} className={botaoSecundario}>
-                + Add
-              </button>
             </div>
 
             {comandaAberta.itens.length > 0 && (
