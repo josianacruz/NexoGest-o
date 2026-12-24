@@ -11,5 +11,6 @@ public class ConfiguracaoPedidoOnline
     public bool AceitaNoLocal { get; set; } = true;
     public bool AceitaRetirar { get; set; } = true;
     public bool AceitaEntrega { get; set; }
-    public string? Aviso { get; set; } // ex.: "Entrega só no bairro Centro" ou "Taxa de entrega R$ 5 combinada no WhatsApp"
+    public string? Aviso { get; set; }
+    public string? CorCardapio { get; set; } // cor do cardápio escolhida pela dona, "#RRGGBB"; sem cor, o cardápio sugere pela foto do produto // ex.: "Entrega só no bairro Centro" ou "Taxa de entrega R$ 5 combinada no WhatsApp"
 }

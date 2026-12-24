@@ -699,6 +699,10 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("CorCardapio")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 

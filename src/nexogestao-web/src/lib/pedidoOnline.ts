@@ -23,6 +23,7 @@ export interface ItemCardapio {
 export interface CardapioOnline {
   loja: { nome: string; whatsApp: string | null };
   aviso: string | null;
+  corCardapio?: string | null; // cor escolhida pela dona; sem cor, o cardápio sugere pela foto do produto
   modos: { noLocal: boolean; retirar: boolean; entrega: boolean };
   temPix: boolean;
   itens: ItemCardapio[];

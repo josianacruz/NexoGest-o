@@ -27,6 +27,7 @@ import {
   type Rascunho,
 } from "../../../../lib/pedidoOnline";
 import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../../lib/campos";
+import { COR_PADRAO_CARDAPIO, corSugeridaPelasFotos, corValida, textoSobre } from "../../../../lib/corCardapio";
 import { E } from "../../_estilo";
 import SetaVoltar from "../../_SetaVoltar";
 import { buscarCardapioOnline, enviarPedidoOnline } from "../../_pedidoOnline";
@@ -98,6 +99,16 @@ function Pedir() {
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
   const formRef = useRef<HTMLElement>(null);
   const [avisoCep, setAvisoCep] = useState<string | null>(null);
+  const [corDaFoto, setCorDaFoto] = useState<string | null>(null);
+  // Cor do cardápio: a que a dona escolheu; se ela não escolheu, a cor predominante da foto do produto.
+  const corCardapio = corValida(cardapio?.corCardapio) ?? corDaFoto ?? COR_PADRAO_CARDAPIO;
+  const textoNaCor = textoSobre(corCardapio);
+  useEffect(() => {
+    if (!cardapio || corValida(cardapio.corCardapio)) return;
+    let vivo = true;
+    corSugeridaPelasFotos(cardapio.itens.map((i) => i.fotoUrl)).then((cor) => vivo && cor && setCorDaFoto(cor));
+    return () => { vivo = false; };
+  }, [cardapio]);
   const ruaAutomatica = useRef(""); // última rua preenchida pelo CEP (não apaga o que a pessoa escreveu à mão)
 
   useEffect(() => {
@@ -267,7 +278,7 @@ function Pedir() {
   return (
     <main className="mx-auto max-w-lg px-5 pb-40 pt-8">
       <header className="mb-6 text-center">
-        <h1 className={`${E.titulo} text-3xl ${E.texto}`}>{nomeLoja}</h1>
+        <h1 className={`${E.titulo} text-3xl`} style={{ color: corCardapio }}>{nomeLoja}</h1>
         {slogan && <p className={`mt-1 ${E.suave}`}>{slogan}</p>}
         {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
       </header>
@@ -302,7 +313,7 @@ function Pedir() {
 
       {porCategoria(cardapio.itens).map(([grupo, itens]) => (
         <section key={grupo} className="mb-6">
-          <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide ${E.dourado}`}>{grupo}</h2>
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide" style={{ color: corCardapio }}>{grupo}</h2>
           <ul className="space-y-3">
             {itens.map((i) => {
               const q = qtd[i.id] ?? 0;
@@ -314,7 +325,7 @@ function Pedir() {
                   ) : null}
                   <div className="min-w-0 flex-1">
                     <p className={`font-semibold ${E.texto}`}>{i.nome}</p>
-                    <p className={E.suave}>{i.faixasPreco?.length ? textoDasFaixas(i.preco, i.faixasPreco) : brl(i.preco)}</p>
+                    <p className="font-semibold" style={{ color: corCardapio }}>{i.faixasPreco?.length ? textoDasFaixas(i.preco, i.faixasPreco) : brl(i.preco)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     {q > 0 && (
@@ -325,7 +336,7 @@ function Pedir() {
                         <span className={`w-6 text-center font-semibold ${E.texto}`}>{q}</span>
                       </>
                     )}
-                    <button type="button" aria-label={`Pôr um ${i.nome}`} className={`${E.chipAtivo} w-12`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
+                    <button type="button" aria-label={`Pôr um ${i.nome}`} className="inline-flex min-h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
                       +
                     </button>
                   </div>
@@ -429,11 +440,11 @@ function Pedir() {
               {total.unidades} {total.unidades === 1 ? "item" : "itens"} · <strong className={E.texto}>{brl(total.valor)}</strong>
             </p>
             {abrirForm ? (
-              <button type="button" className={E.botaoEscuro} disabled={enviando} onClick={enviar}>
+              <button type="button" className={E.botaoEscuro} style={{ backgroundColor: corCardapio, color: textoNaCor }} disabled={enviando} onClick={enviar}>
                 {enviando ? "Mandando…" : enviado ? "Mandar o pedido mudado" : "Mandar pedido"}
               </button>
             ) : (
-              <button type="button" className={E.botaoEscuro} onClick={irParaDados}>
+              <button type="button" className={E.botaoEscuro} style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={irParaDados}>
                 Continuar
               </button>
             )}
