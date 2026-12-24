@@ -5,6 +5,8 @@
 # - Pacotes com falha de segurança conhecida.
 # Roda em todo pedido (pull request), em toda mudança na main e todo dia às 05:00 de Brasília (08:00 UTC).
 # O relatório aparece no resumo da execução e fica guardado 14 dias como artefato "relatorio-qa".
+# Fora dos pedidos, o resultado também vai para o ramo qa-status. A Vercel publica esse ramo numa prévia fechada
+# (só quem entra na conta da Vercel vê), e a verificação diária lê o arquivo /qa-status.txt de lá, sem precisar do GitHub.
 name: Verificação completa (ponta a ponta)
 
 on:
@@ -26,6 +28,8 @@ concurrency:
 jobs:
   verificar:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 40
     services:
       postgres:
@@ -58,6 +62,7 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Rodar a verificação
+        id: verificar
         run: tools/qa/diario.sh "$RUNNER_TEMP/relatorio-qa"
       - name: Guardar o relatório
         if: always()
@@ -67,3 +72,26 @@ jobs:
           path: ${{ runner.temp }}/relatorio-qa
           retention-days: 14
           if-no-files-found: ignore
+      - name: Publicar o resultado para a verificação diária
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          RESULTADO: ${{ steps.verificar.outcome }}
+        run: |
+          REL=$(ls "$RUNNER_TEMP"/relatorio-qa/*.md 2>/dev/null | tail -1 || true)
+          ARQ=src/nexogestao-web/public/qa-status.txt
+          [ "$RESULTADO" = "success" ] && SITU=passou || SITU=falhou
+          {
+            echo "verificacao: $SITU"
+            echo "data: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "evento: $GITHUB_EVENT_NAME"
+            echo "commit: $GITHUB_SHA"
+            echo "execucao: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            if [ -n "$REL" ]; then cat "$REL"; else echo "Relatório não foi gerado (a verificação parou antes)."; fi
+          } > "$ARQ"
+          git config user.name "Verificação diária"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B qa-status
+          git add -f "$ARQ"
+          git commit -q -m "Verificação $SITU em $(date -u +%Y-%m-%d) (commit ${GITHUB_SHA::7})"
+          git push -q -f origin qa-status
