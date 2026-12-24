@@ -84,6 +84,11 @@ builder.Services.Configure<PasswordHasherOptions>(o => o.IterationCount = NexoGe
 // em repouso — nativa do ASP.NET Core, sem serviço externo.
 builder.Services.AddDataProtection();
 
+// Nota fiscal preparada e desligada: cofre dos segredos fiscais e ligação com o provedor (Brasil NFe).
+// Só chama o provedor quando a loja liga a nota e completa a configuração.
+builder.Services.AddSingleton<NexoGestao.Api.Fiscal.SegredoFiscal>();
+builder.Services.AddHttpClient<NexoGestao.Api.Fiscal.IProvedorFiscal, NexoGestao.Api.Fiscal.BrasilNFeProvedor>(c => c.Timeout = TimeSpan.FromSeconds(30));
+
 // Aviso no celular (ntfy.sh, grátis) de novas contas e de banco enchendo; só funciona se Alertas__NtfyTopico existir.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.MonitorDeUsoService>();

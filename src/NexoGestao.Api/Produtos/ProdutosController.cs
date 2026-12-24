@@ -8,10 +8,10 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null);
 // ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
 // CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null);
 // FaixasPreco na edição: null mantém, lista vazia apaga.
 // Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
@@ -60,6 +60,9 @@ public class ProdutosController : TenantControllerBase
         var codigo = CodigoDeBarras.Normalizar(request.CodigoBarras);
         if (CodigoDeBarras.Validar(codigo) is { } erroCodigo)
             return BadRequest(new { mensagem = erroCodigo });
+        var ncm = NormalizarNcm(request.Ncm);
+        if (request.Ncm is not null && request.Ncm.Trim().Length > 0 && ncm is null)
+            return BadRequest(new { mensagem = "O NCM tem 8 números (ex.: 22030000). Confira no cadastro ou com o contador." });
         if (await ProdutoComCodigoAsync(codigo, ignorarId: null) is { } dono)
             return CodigoEmUso(codigo!, dono);
 
@@ -97,12 +100,13 @@ public class ProdutosController : TenantControllerBase
             ItensCombo = itensCombo ?? new(),
             AtributosJson = atributosJson,
             CodigoBarras = codigo,
+            Ncm = ncm,
         };
         Context.Produtos.Add(produto);
         if (!await SalvarSemCodigoRepetidoAsync())
             return CodigoEmUsoGenerico();
 
-        return Ok(new { produto.Id, produto.Nome, produto.Preco, produto.CodigoBarras });
+        return Ok(new { produto.Id, produto.Nome, produto.Preco, produto.CodigoBarras, produto.Ncm });
     }
 
     [HttpGet]
@@ -118,7 +122,7 @@ public class ProdutosController : TenantControllerBase
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase,
             })
             .ToListAsync();
 
@@ -143,7 +147,7 @@ public class ProdutosController : TenantControllerBase
                 // No combo, "estoque" é quantos combos dá pra montar com o que tem dos itens.
                 Estoque = p.EhCombo ? Combos.Disponivel((itens ?? new()).Select(i => (i.Estoque, i.Quantidade))) : p.Estoque,
                 p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras, p.Ncm,
                 Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
                 p.EhCombo,
                 ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade }),
@@ -223,6 +227,15 @@ public class ProdutosController : TenantControllerBase
             produto.CodigoBarras = codigo;
         }
 
+        // NCM: null mantém (telas antigas), texto vazio apaga, 8 números grava.
+        if (request.Ncm is not null)
+        {
+            var ncm = NormalizarNcm(request.Ncm);
+            if (request.Ncm.Trim().Length > 0 && ncm is null)
+                return BadRequest(new { mensagem = "O NCM tem 8 números (ex.: 22030000). Confira no cadastro ou com o contador." });
+            produto.Ncm = ncm;
+        }
+
         produto.Nome = Campos.Limpar(request.Nome);
         produto.Categoria = string.IsNullOrWhiteSpace(request.Categoria) ? null : Campos.Limpar(request.Categoria);
         produto.Preco = request.Preco;
@@ -269,7 +282,7 @@ public class ProdutosController : TenantControllerBase
         if (!await SalvarSemCodigoRepetidoAsync())
             return CodigoEmUsoGenerico();
 
-        return Ok(new { produto.Id, produto.Nome, produto.Estoque, produto.CodigoBarras });
+        return Ok(new { produto.Id, produto.Nome, produto.Estoque, produto.CodigoBarras, produto.Ncm });
     }
 
     // Leitor (câmera, USB ou digitado): acha o produto da empresa por esse código.
@@ -314,6 +327,12 @@ public class ProdutosController : TenantControllerBase
         Conflict(new { mensagem = "Esse código de barras já está em outro produto." });
 
     // Dois celulares cadastrando o mesmo código no mesmo segundo: o índice único do banco segura o segundo.
+    private static string? NormalizarNcm(string? ncm)
+    {
+        var digitos = new string((ncm ?? "").Where(char.IsDigit).ToArray());
+        return digitos.Length == 8 ? digitos : null;
+    }
+
     private async Task<bool> SalvarSemCodigoRepetidoAsync()
     {
         try
