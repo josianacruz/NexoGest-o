@@ -9,7 +9,7 @@ using System.Security.Claims;
 
 namespace NexoGestao.Api.Empresas;
 
-public record CriarEmpresaRequest(string Nome, string? Segmento, bool ComandasHabilitadas = true, TipoNegocio? TipoNegocio = null);
+public record CriarEmpresaRequest(string Nome, string? Segmento, bool ComandasHabilitadas = true, TipoNegocio? TipoNegocio = null, string? Perfil = null);
 public record AtualizarEmpresaRequest(bool ComandasHabilitadas, string? Nome = null, string? Nicho = null, string? WhatsApp = null);
 public record ModuloConfigDto(string Modulo, bool Habilitado);
 public record AtualizarModulosRequest(List<ModuloConfigDto> Modulos);
@@ -85,8 +85,14 @@ public class EmpresasController : ControllerBase
         // Sem TipoNegocio informado, a empresa fica sem linhas em ModulosEmpresa —
         // o que, por design (ver TenantControllerBase), equivale a "todos os módulos
         // liberados". Com TipoNegocio, já nasce só com os módulos daquele segmento.
-        if (request.TipoNegocio is not null && ModulosPadrao.PorTipoNegocio.TryGetValue(request.TipoNegocio.Value, out var modulos))
+        // Perfil informado no cadastro (ex.: "Deposito", que é Comercio com comandas/entregas) manda nos módulos;
+        // sem perfil, vale o padrão do TipoNegocio. Perfil fora da lista escolhível é ignorado.
+        var modulosDoPerfil = request.Perfil is not null
+            && PerfisDeAcesso.EscolhiveisPelaDona.Contains(request.Perfil, StringComparer.OrdinalIgnoreCase)
+            && PerfisDeAcesso.Modulos.TryGetValue(request.Perfil, out var doPerfil) ? doPerfil : null;
+        if (modulosDoPerfil is not null || (request.TipoNegocio is not null && ModulosPadrao.PorTipoNegocio.TryGetValue(request.TipoNegocio.Value, out modulosDoPerfil)))
         {
+            var modulos = modulosDoPerfil!;
             foreach (var modulo in modulos)
             {
                 _context.ModulosEmpresa.Add(new ModuloEmpresa { Empresa = empresa, Modulo = modulo, Habilitado = true });
