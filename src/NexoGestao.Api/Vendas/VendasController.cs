@@ -286,6 +286,7 @@ public class VendasController : TenantControllerBase
                 v.SaldoDevedor,
                 v.Data,
                 v.Cancelada,
+                v.ClienteId,
                 ClienteNome = v.Cliente != null ? v.Cliente.Nome : null,
                 Itens = v.Itens.Select(i => new { i.ProdutoId, i.Quantidade, i.PrecoUnitario })
             })

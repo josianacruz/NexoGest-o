@@ -10,6 +10,7 @@ import AvisoCaixaFechado from "../../_suave/caixa/AvisoCaixaFechado";
 import { useCaixa } from "../../_suave/caixa/useCaixa";
 import { SUAVE, brl, horaDoAgendamento } from "../../_suave/tokens";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import CampoDesconto from "../../_components/CampoDesconto";
 import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
 
@@ -187,6 +188,17 @@ export default function ContasPage() {
                 <p className="mb-2 text-sm font-semibold">Como ela pagou {brl(totalComDesconto)}?</p>
                 <div className="mb-2">
                   <PixNaHora valor={totalComDesconto} referencia={`CONTA${c.id}`} />
+                </div>
+                <div className="mb-2">
+                  <PixPeloWhatsApp
+                    valor={descontoDaConta.erro ? 0 : totalComDesconto}
+                    referencia={`CONTA${c.id}`}
+                    assunto="atendimento"
+                    para={{ id: c.clienteId ?? null, nome: c.nome, telefone: c.telefone ?? null }}
+                    aoSalvarTelefone={(clienteId, telefone) =>
+                      setContas((atual) => atual?.map((x) => (x.clienteId === clienteId ? { ...x, telefone } : x)) ?? atual)
+                    }
+                  />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {FORMAS_DE_PAGAR.map((f) => (

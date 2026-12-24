@@ -12,6 +12,7 @@ import { abrirWhatsApp, mensagemAgendamentoConfirmacao } from "../../../lib/what
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
 
 interface Cliente {
@@ -770,6 +771,18 @@ export default function AgendaPage() {
               </div>
             </div>
             {formaPagamentoConclusao === "PIX" && <PixNaHora valor={Number(valorRecebidoConclusao || "0")} referencia={`ATEND${a.id}`} />}
+            {formaPagamentoConclusao === "PIX" && (
+              <PixPeloWhatsApp
+                valor={Number(valorRecebidoConclusao || "0")}
+                referencia={`ATEND${a.id}`}
+                assunto="atendimento"
+                para={{ id: a.clienteId, nome: a.clienteNome, telefone: a.clienteTelefone ?? null }}
+                aoSalvarTelefone={(clienteId, telefone) => {
+                  setAgendamentos((atual) => atual.map((x) => (x.clienteId === clienteId ? { ...x, clienteTelefone: telefone } : x)));
+                  setClientes((atual) => atual.map((x) => (x.id === clienteId ? { ...x, telefone } : x)));
+                }}
+              />
+            )}
             {Number(valorRecebidoConclusao || "0") < a.valor && (
               <p className="text-xs text-amber-600 dark:text-amber-500">
                 Restante de R$ {(a.valor - Number(valorRecebidoConclusao || "0")).toFixed(2)} vira cobrança pendente.

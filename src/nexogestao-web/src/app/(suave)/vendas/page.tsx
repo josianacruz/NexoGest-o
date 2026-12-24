@@ -21,6 +21,7 @@ import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
 import { conferirPrecoCombinado, descontoEmReais, descontoPorValorFinal, lerValor } from "../../../lib/desconto";
 import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
 
 interface Produto {
@@ -61,6 +62,7 @@ interface Venda {
   troco?: number | null;
   parcelas?: number | null;
   saldoDevedor?: number | null;
+  clienteId?: number | null;
   clienteNome?: string | null;
   itens: ItemVenda[];
   data: string;
@@ -344,11 +346,13 @@ function VendasConteudo() {
   const clienteFiadoSelecionado = clientes.find((c) => c.id === Number(clienteSelecionado));
   const fiadoSemTelefone = formaPagamento === "Fiado" && !!clienteFiadoSelecionado && !clienteFiadoSelecionado.telefone;
 
-  async function finalizarVenda() {
-    if (salvando) return;
+  // manterAberta: a venda saiu pelo botão do Pix no WhatsApp, então a tela fica aberta com o aviso de que mandou.
+  // Devolve o número e o total que o servidor gravou (o link do Pix sai com esse total), ou null se não registrou.
+  async function finalizarVenda(manterAberta = false): Promise<{ id: number; total: number } | null> {
+    if (salvando) return null;
     setErro(null);
     const token = getToken();
-    if (!token || !empresaId || carrinho.length === 0) return;
+    if (!token || !empresaId || carrinho.length === 0) return null;
 
     if (precisaDeCliente && !clienteSelecionado) {
       setErro(
@@ -356,12 +360,12 @@ function VendasConteudo() {
           ? "Selecione o cliente que está comprando fiado."
           : "Selecione um cliente para registrar o valor que ficou faltando como fiado."
       );
-      return;
+      return null;
     }
 
     if (formaPagamento === "Fiado" && !dataVencimento) {
       setErro("Informe a data de vencimento da venda fiado.");
-      return;
+      return null;
     }
 
     setSalvando(true);
@@ -407,7 +411,7 @@ function VendasConteudo() {
 
       if (!res.ok) {
         setErro(await mensagemDeErro(res, "Não foi possível registrar a venda."));
-        return;
+        return null;
       }
 
       const data = await res.json().catch(() => null);
@@ -431,16 +435,22 @@ function VendasConteudo() {
       setParcelas("1");
       setClienteSelecionado("");
       setDataVencimento("");
-      setMostrarNovaVenda(false);
+      if (!manterAberta) setMostrarNovaVenda(false);
       if (interesseId) {
         setInteresseId(null);
         setClienteInteresseNome(null);
         router.replace("/vendas");
       }
       await carregarTudo();
+      return data?.id ? { id: Number(data.id), total: totalVenda > 0 ? totalVenda : totalCarrinho } : null; // vinda de Interesse: a API não devolve o total
     } finally {
       setSalvando(false);
     }
+  }
+
+  // O cliente ganhou WhatsApp pela tela do Pix: a lista já mostra o número sem recarregar.
+  function guardarTelefone(clienteId: number, telefone: string) {
+    setClientes((atual) => atual.map((c) => (c.id === clienteId ? { ...c, telefone } : c)));
   }
 
   async function salvarClienteNovo() {
@@ -894,6 +904,21 @@ function VendasConteudo() {
             </div>
 
             {formaPagamento === "PIX" && <PixNaHora valor={totalCarrinho} referencia="VENDA" />}
+            {formaPagamento === "PIX" && (
+              <PixPeloWhatsApp
+                valor={carrinho.length > 0 ? totalCarrinho : 0}
+                referencia="VENDA"
+                para={clienteFiadoSelecionado ? { id: clienteFiadoSelecionado.id, nome: clienteFiadoSelecionado.nome, telefone: clienteFiadoSelecionado.telefone } : null}
+                rotulo={clienteFiadoSelecionado ? `Finalizar e mandar Pix no WhatsApp de ${clienteFiadoSelecionado.nome.trim().split(/\s+/)[0]}` : undefined}
+                avisoSemCliente="Escolha o cliente para mandar o link do Pix no WhatsApp dele."
+                desligado={salvando || !!erroValorFinal}
+                aoSalvarTelefone={guardarTelefone}
+                antesDeMandar={async () => {
+                  const venda = await finalizarVenda(true);
+                  return venda ? { valor: venda.total, referencia: `VENDA${venda.id}` } : null;
+                }}
+              />
+            )}
 
             {formaPagamento === "Crédito" && (
               <div className="flex flex-col gap-1">
@@ -1012,7 +1037,7 @@ function VendasConteudo() {
 
           <div className="flex justify-end">
             <button data-ajuda="venda-finalizar"
-              onClick={finalizarVenda}
+              onClick={() => finalizarVenda()}
               disabled={
                 carrinho.length === 0 ||
                 salvando ||
@@ -1155,6 +1180,15 @@ function VendasConteudo() {
                           ))}
                         </select>
                         {(formaPagamentoQuitacao[v.id] ?? "Pix") === "Pix" && <PixNaHora valor={Number(valorPagamento[v.id] || "0")} referencia={`FIADO${v.id}`} />}
+                        {(formaPagamentoQuitacao[v.id] ?? "Pix") === "Pix" && v.clienteId && (
+                          <PixPeloWhatsApp
+                            valor={Number(valorPagamento[v.id] || "0")}
+                            referencia={`FIADO${v.id}`}
+                            assunto="pendente"
+                            para={{ id: v.clienteId, nome: v.clienteNome ?? null, telefone: clientes.find((c) => c.id === v.clienteId)?.telefone ?? null }}
+                            aoSalvarTelefone={guardarTelefone}
+                          />
+                        )}
                         <button
                           onClick={() => registrarPagamentoFiado(v.id)}
                           disabled={salvando}
