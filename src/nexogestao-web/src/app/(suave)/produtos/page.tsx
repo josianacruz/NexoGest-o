@@ -19,6 +19,7 @@ import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import LeitorDeCodigo from "../../_components/LeitorDeCodigo";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
+import EntradaXml from "../../_suave/EntradaXml";
 import StoryDoProduto from "../../_suave/StoryDoProduto";
 import { linkDoProduto } from "../../../lib/storyProduto";
 import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
@@ -458,6 +459,7 @@ export default function ProdutosPage() {
             </div>
           }
         />
+        <div className="mb-4"><EntradaXml empresaId={empresaId} aoImportar={carregarEmpresaEProdutos} /></div>
 
         {produtos.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">

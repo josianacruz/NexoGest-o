@@ -39,4 +39,7 @@ public class Produto
 
     // Detalhes que dependem do nicho (adicionais e tamanhos, cores e grade, duração), em JSON validado pela API.
     public string? AtributosJson { get; set; }
+
+    // NCM (8 números) vindo da nota do fornecedor; usado depois na nota/cupom da loja.
+    public string? Ncm { get; set; }
 }

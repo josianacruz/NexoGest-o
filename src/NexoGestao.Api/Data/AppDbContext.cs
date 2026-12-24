@@ -17,6 +17,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MembroEmpresa> MembrosEmpresa => Set<MembroEmpresa>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Produto> Produtos => Set<Produto>();
+    public DbSet<NotaFornecedorImportada> NotasFornecedorImportadas => Set<NotaFornecedorImportada>();
     public DbSet<ItemCombo> ItensCombo => Set<ItemCombo>();
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
@@ -170,6 +171,13 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<MidiaLoja>().Property(m => m.ContentType).HasMaxLength(30);
         builder.Entity<MidiaLoja>().Property(m => m.Hash).HasMaxLength(64);
         builder.Entity<Produto>().Property(p => p.AtributosJson).HasMaxLength(4000);
+        builder.Entity<Produto>().Property(p => p.Ncm).HasMaxLength(8);
+        // Nota do fornecedor já importada: a mesma chave nunca entra duas vezes na mesma empresa.
+        builder.Entity<NotaFornecedorImportada>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.Chave).HasMaxLength(44);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.Fornecedor).HasMaxLength(120);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.Numero).HasMaxLength(20);
+        builder.Entity<NotaFornecedorImportada>().HasIndex(n => new { n.EmpresaId, n.Chave }).IsUnique();
         builder.Entity<RefreshToken>().HasIndex(r => r.TokenHash).IsUnique();
         builder.Entity<RefreshToken>().HasIndex(r => r.UsuarioId);
 
