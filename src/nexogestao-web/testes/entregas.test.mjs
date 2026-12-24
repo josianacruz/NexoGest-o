@@ -51,3 +51,10 @@ test("pagamento para o motoboy diz se cobra ou não", () => {
   assert.match(pagamentoParaOMotoboy({ pagarPorPix: true, clienteAvisouPix: false, jaPago: false, total: 10 }), /ainda não avisou/);
   assert.match(pagamentoParaOMotoboy({ pagarPorPix: false, clienteAvisouPix: false, jaPago: true, total: 10 }), /Já pago/);
 });
+
+test("telefone do entregador aparece formatado para a loja", async () => {
+  const { mostrarTelefone } = await import("../src/lib/entregas.ts");
+  assert.equal(mostrarTelefone("5516993090151"), "(16) 99309-0151");
+  assert.equal(mostrarTelefone("551633334444"), "(16) 3333-4444");
+  assert.equal(mostrarTelefone(null), "");
+});

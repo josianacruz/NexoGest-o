@@ -218,4 +218,86 @@ public class EntregasTests
         Assert.Equal("João", c.GetProperty("Entregador").GetString());
         Assert.True(PedidoOnlinePublicoController.CodigoValido(c.GetProperty("CodigoEntregador").GetString()));
     }
+
+    // ---------- cadastro de entregadores ----------
+
+    [Fact]
+    public async Task Cadastro_de_entregador_pede_nome_e_whatsapp_e_guarda_so_digitos()
+    {
+        var (db, _) = await Lanchonete();
+        Assert.Contains("nome", Mensagem(await Loja(db).CriarEntregador(1, new("  ", "16991234567"))));
+        Assert.Contains("WhatsApp", Mensagem(await Loja(db).CriarEntregador(1, new("Mariana", null))));
+        Assert.Contains("DDD", Mensagem(await Loja(db).CriarEntregador(1, new("Mariana", "1234"))));
+
+        var r = Json(await Loja(db).CriarEntregador(1, new(" Mariana  Lima ", "(16) 99309-0151")));
+        Assert.Equal("Mariana Lima", r.GetProperty("Nome").GetString());
+        Assert.Equal("5516993090151", r.GetProperty("Telefone").GetString());
+
+        // Mesmo WhatsApp de novo não duplica: só atualiza o nome.
+        Json(await Loja(db).CriarEntregador(1, new("Mari", "16993090151")));
+        var lista = Json(await Loja(db).ListarEntregadores(1)).EnumerateArray().ToList();
+        Assert.Single(lista);
+        Assert.Equal("Mari", lista[0].GetProperty("Nome").GetString());
+    }
+
+    [Fact]
+    public async Task Entregador_de_uma_loja_nao_aparece_nem_vale_em_outra()
+    {
+        var (db, lanche) = await Lanchonete();
+        var id = Json(await Loja(db).CriarEntregador(1, new("Mariana", "16993090151"))).GetProperty("Id").GetInt32();
+
+        Assert.Empty(Json(await Loja(db, "de-fora").ListarEntregadores(2)).EnumerateArray());
+        Assert.IsType<NotFoundObjectResult>(await Loja(db, "de-fora").EditarEntregador(2, id, new("Outro", "16988887777")));
+        Assert.IsType<NotFoundObjectResult>(await Loja(db, "de-fora").RemoverEntregador(2, id));
+        Assert.IsType<ForbidResult>(await Loja(db, "de-fora").ListarEntregadores(1));
+
+        // A outra loja não consegue mandar o pedido dela com o entregador desta.
+        db.ConfiguracoesPedidoOnline.Add(new ConfiguracaoPedidoOnline { EmpresaId = 2, Ativo = true, AceitaEntrega = true });
+        var comandaDeFora = new Comanda { EmpresaId = 2, Numero = 1, Origem = OrigemComanda.Site, Modo = ModoPedido.Entrega, CodigoPublico = PedidoOnlinePublicoController.NovoCodigo() };
+        db.Comandas.Add(comandaDeFora);
+        await db.SaveChangesAsync();
+        Assert.Contains("não está mais cadastrado", Mensagem(await Loja(db, "de-fora").MudarEtapa(2, comandaDeFora.Id, new(EtapaPedido.Pronto, null, id))));
+        _ = lanche;
+    }
+
+    [Fact]
+    public async Task Saiu_com_entregador_cadastrado_devolve_o_whatsapp_dele_so_para_a_loja()
+    {
+        var (db, lanche) = await Lanchonete();
+        var id = Json(await Loja(db).CriarEntregador(1, new("Mariana", "16993090151"))).GetProperty("Id").GetInt32();
+        var (codigoCliente, comandaId) = await PedirEntrega(db, lanche);
+
+        var r = Json(await Loja(db).MudarEtapa(1, comandaId, new(EtapaPedido.Pronto, null, id)));
+        Assert.Equal("Mariana", r.GetProperty("Entregador").GetString());
+        Assert.Equal("5516993090151", r.GetProperty("telefoneEntregador").GetString());
+        var codigo = r.GetProperty("CodigoEntregador").GetString()!;
+
+        var lista = Json(await new ComandasController(db) { ControllerContext = Contexto("dona") }.Listar(1));
+        Assert.Equal("5516993090151", lista.EnumerateArray().Single().GetProperty("TelefoneEntregador").GetString());
+        var painel = Json(await Loja(db).Painel(1));
+        Assert.Equal("5516993090151", painel.GetProperty("aCaminho").EnumerateArray().Single().GetProperty("TelefoneEntregador").GetString());
+        Assert.Equal("Mariana", painel.GetProperty("entregadores").EnumerateArray().Single().GetProperty("Nome").GetString());
+
+        // O telefone do motoboy não vai para o cliente nem para a página do motoboy.
+        Assert.DoesNotContain("993090151", Json(await Publico(db).Acompanhar(codigoCliente)).GetRawText());
+        Assert.DoesNotContain("993090151", Json(await Motoboy(db).Ver(codigo)).GetRawText());
+    }
+
+    [Fact]
+    public async Task Remover_entregador_tira_da_lista_mas_o_pedido_antigo_continua_com_o_nome()
+    {
+        var (db, lanche) = await Lanchonete();
+        var id = Json(await Loja(db).CriarEntregador(1, new("Mariana", "16993090151"))).GetProperty("Id").GetInt32();
+        var (_, comandaId) = await PedirEntrega(db, lanche);
+        Json(await Loja(db).MudarEtapa(1, comandaId, new(EtapaPedido.Pronto, null, id)));
+
+        Assert.IsType<OkObjectResult>(await Loja(db).RemoverEntregador(1, id));
+        Assert.Empty(Json(await Loja(db).ListarEntregadores(1)).EnumerateArray());
+        Assert.Equal("Mariana", (await db.Comandas.IgnoreQueryFilters().SingleAsync(c => c.Id == comandaId)).Entregador);
+        Assert.Contains("não está mais cadastrado", Mensagem(await Loja(db).MudarEtapa(1, comandaId, new(EtapaPedido.Pronto, null, id))));
+
+        var editado = Json(await Loja(db).CriarEntregador(1, new("Pedro", "16988887777")));
+        var outro = Json(await Loja(db).EditarEntregador(1, editado.GetProperty("Id").GetInt32(), new("Pedro Silva", "16977776666")));
+        Assert.Equal("5516977776666", outro.GetProperty("Telefone").GetString());
+    }
 }
