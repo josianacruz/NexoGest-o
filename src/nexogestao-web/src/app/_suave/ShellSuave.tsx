@@ -1,7 +1,7 @@
 "use client";
 
 import { AvisoDoTeste, TelaDeContratar } from "./TesteGratis";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
@@ -13,6 +13,7 @@ import { encerrarSessao } from "../../lib/auth";
 import { CHAVE_VER_COMO_CLIENTE, destinoDaAdministradora, mostraCoisasDaDona, mostraFaixaDeSuporte, mostraMenuPlataforma, mostraSeletorDeEmpresa, naAreaDaPlataforma } from "../../lib/verComoCliente";
 import { CHAVE_EMPRESA_ATIVA } from "../../lib/empresaAtiva";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
+import { mostraSetaVoltar, telaDeCima } from "../../lib/voltar";
 import { EmpresaProvider, useEmpresa, type Avisos } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
 import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
@@ -182,6 +183,21 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   const { empresa, empresas, ehAdmin, modoSuporte, verComoCliente, alternarVerComoCliente, trocarEmpresa, lojaEscolhida, sairDoModoSuporte, carregando, erro } = useEmpresa();
   const [recolhido, setRecolhido] = useState(false);
   const [gavetaAberta, setGavetaAberta] = useState(false);
+  // Quantas telas a pessoa já abriu dentro do sistema nesta visita: com alguma, a seta volta para a anterior de verdade.
+  const telasAbertas = useRef<string[]>([]);
+  useEffect(() => {
+    const lista = telasAbertas.current;
+    if (lista[lista.length - 1] !== pathname) lista.push(pathname);
+  }, [pathname]);
+
+  function voltar() {
+    const lista = telasAbertas.current;
+    if (lista.length > 1) {
+      lista.pop(); // a tela de agora; a anterior entra de novo quando o caminho mudar
+      lista.pop();
+      router.back();
+    } else router.push(telaDeCima(pathname));
+  }
 
   useEffect(() => {
     try {
@@ -286,6 +302,17 @@ function Estrutura({ children }: { children: React.ReactNode }) {
           >
             ☰
           </button>
+          {mostraSetaVoltar(pathname) && (
+            <button
+              type="button"
+              onClick={voltar}
+              aria-label="Voltar para a tela anterior"
+              title="Voltar"
+              className="grid h-10 min-w-10 place-items-center rounded-2xl bg-white px-2 text-xl font-semibold shadow-sm hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700"
+            >
+              ←
+            </button>
+          )}
           <div className={`min-w-0 flex-1 ${comSeletor ? "order-last basis-full sm:order-none sm:basis-0" : ""}`}>
             {comSeletor ? (
               // Seletor de empresa/ambiente: aparece para a administradora (todas as empresas) e para quem tem mais de uma.

@@ -1,41 +1,101 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
 import { textoDasFaixas, totalComFaixas } from "../../../../lib/combos";
 import {
+  CHAVE_VEIO_DO_CARDAPIO,
+  DADOS_VAZIOS,
   NOMES_DOS_MODOS,
+  chaveDoRascunho,
   corpoDoPedido,
+  guardarRascunho,
+  lerRascunho,
   modosAceitos,
   mudarQuantidade,
+  opcoesDePagamento,
   oQueFalta,
   porCategoria,
+  temAlgoParaGuardar,
   totalDoPedido,
   type CardapioOnline,
   type DadosDoCliente,
   type Quantidades,
+  type Rascunho,
 } from "../../../../lib/pedidoOnline";
 import { E } from "../../_estilo";
+import SetaVoltar from "../../_SetaVoltar";
 import { buscarCardapioOnline, enviarPedidoOnline } from "../../_pedidoOnline";
 
 const CHAVE_CLIENTE = "nexo_cliente_pedido"; // nome, celular e endereço ficam só neste aparelho
+// Marca, nesta aba, que a tela "Quase lá" foi aberta por cima do cardápio: o "← Voltar" volta uma página do navegador.
+const CHAVE_EMPILHOU = "nexo_pedir_empilhou";
 
-// Cardápio da lanchonete, restaurante ou bar: o cliente escolhe com + e −, diz como quer receber e manda.
-// Depois abre a página do pedido, onde paga o Pix (se a loja cadastrou) e acompanha.
+function ler(chave: string): string | null {
+  try {
+    return localStorage.getItem(chave);
+  } catch {
+    return null;
+  }
+}
+
+function lerDaAba(chave: string): string | null {
+  try {
+    return sessionStorage.getItem(chave);
+  } catch {
+    return null;
+  }
+}
+
+function marcarNaAba(chave: string, valor: string) {
+  try {
+    sessionStorage.setItem(chave, valor);
+  } catch {
+    /* aba sem armazenamento */
+  }
+}
+
+// Endereço desta mesma página com ou sem a etapa "Quase lá" (mantém a mesa do QR Code).
+function enderecoComEtapa(dados: boolean): string {
+  const busca = new URLSearchParams(window.location.search);
+  if (dados) busca.set("etapa", "dados");
+  else busca.delete("etapa");
+  const q = busca.toString();
+  return `${window.location.pathname}${q ? `?${q}` : ""}`;
+}
+
 export default function PedirPage() {
+  return (
+    <Suspense fallback={<main className="mx-auto max-w-lg px-5 py-12" />}>
+      <Pedir />
+    </Suspense>
+  );
+}
+
+// Cardápio da lanchonete, restaurante ou bar: o cliente escolhe com + e −, diz como quer receber, como vai pagar e manda.
+// Depois abre a página do pedido, onde paga o Pix (só se escolheu Pix agora) e acompanha. Tudo o que ele vai
+// escolhendo fica guardado neste aparelho: se voltar da tela do pedido ou fechar o site, continua de onde parou.
+function Pedir() {
   const params = useParams();
   const router = useRouter();
+  const busca = useSearchParams();
   const empresaId = Number(params.empresaId);
+  const naEtapaDados = busca.get("etapa") === "dados";
   // A mesa pode vir no QR Code colado na mesa: /pedir/7?mesa=4
   const [cardapio, setCardapio] = useState<CardapioOnline | null>(null);
   const [fechada, setFechada] = useState<string | null>(null);
   const [qtd, setQtd] = useState<Quantidades>({});
-  const [dados, setDados] = useState<DadosDoCliente>({ nome: "", celular: "", modo: null, mesa: "", endereco: "", observacao: "", pagarPorPix: true });
-  const [abrirForm, setAbrirForm] = useState(false);
+  const [dados, setDados] = useState<DadosDoCliente>(DADOS_VAZIOS);
+  const [enviado, setEnviado] = useState<Rascunho["enviado"]>(null);
+  const [recuperado, setRecuperado] = useState(false);
+  const [carregou, setCarregou] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
+  const formRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -44,27 +104,63 @@ export default function PedirPage() {
       if (!r.ok) return setFechada(r.mensagem);
       setCardapio(r.dados);
       const modos = modosAceitos(r.dados.modos);
-      const mesa = new URLSearchParams(window.location.search).get("mesa")?.slice(0, 10) ?? "";
+      const mesaDoQr = new URLSearchParams(window.location.search).get("mesa")?.slice(0, 10) ?? "";
       let salvo: Partial<DadosDoCliente> = {};
       try {
-        salvo = JSON.parse(localStorage.getItem(CHAVE_CLIENTE) ?? "{}") ?? {};
+        salvo = JSON.parse(ler(CHAVE_CLIENTE) ?? "{}") ?? {};
       } catch {
         /* nada guardado */
       }
-      setDados((d) => ({
-        ...d,
-        nome: String(salvo.nome ?? "").slice(0, 80),
-        celular: String(salvo.celular ?? "").slice(0, 20),
-        endereco: String(salvo.endereco ?? "").slice(0, 200),
-        mesa,
-        modo: mesa && modos.includes("NoLocal") ? "NoLocal" : modos.length === 1 ? modos[0] : null,
-        pagarPorPix: r.dados.temPix,
-      }));
+      const rascunho = lerRascunho(ler(chaveDoRascunho(empresaId)), Date.now());
+      // Só volta o que ainda está no cardápio (um item que acabou não volta para o carrinho).
+      const ids = new Set(r.dados.itens.map((i) => i.id));
+      const qtdSalva: Quantidades = {};
+      for (const [id, q] of Object.entries(rascunho?.qtd ?? {})) if (ids.has(Number(id))) qtdSalva[Number(id)] = q;
+      const d = rascunho?.dados;
+      const modo = d?.modo && modos.includes(d.modo) ? d.modo : mesaDoQr && modos.includes("NoLocal") ? "NoLocal" : modos.length === 1 ? modos[0] : null;
+      setQtd(qtdSalva);
+      setEnviado(rascunho?.enviado ?? null);
+      setRecuperado(Object.keys(qtdSalva).length > 0);
+      setDados({
+        nome: d?.nome || String(salvo.nome ?? "").slice(0, 80),
+        celular: d?.celular || String(salvo.celular ?? "").slice(0, 20),
+        endereco: d?.endereco || String(salvo.endereco ?? "").slice(0, 200),
+        mesa: mesaDoQr || d?.mesa || "",
+        observacao: d?.observacao ?? "",
+        modo,
+        // Nada vem marcado: a pessoa escolhe. Loja sem Pix: paga direto com a loja.
+        pagarPorPix: r.dados.temPix ? (d?.pagarPorPix ?? null) : false,
+      });
+      setCarregou(true);
     });
     return () => {
       vivo = false;
     };
   }, [empresaId]);
+
+  // Guarda a cada mudança. Sem nada escolhido e sem pedido mandado, apaga.
+  useEffect(() => {
+    if (!carregou) return;
+    try {
+      if (temAlgoParaGuardar(qtd, dados) || enviado) localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado }, Date.now()));
+      else localStorage.removeItem(chaveDoRascunho(empresaId));
+    } catch {
+      /* aparelho sem espaço: segue sem guardar */
+    }
+  }, [carregou, qtd, dados, enviado, empresaId]);
+
+  const total = cardapio ? totalDoPedido(qtd, cardapio.itens, (i, q) => totalComFaixas(i.preco, i.faixasPreco, q)) : { unidades: 0, valor: 0 };
+  const abrirForm = naEtapaDados && total.unidades > 0;
+
+  // Endereço com "Quase lá" mas carrinho vazio (pedido já trocado, rascunho vencido): volta ao cardápio limpo.
+  useEffect(() => {
+    if (carregou && naEtapaDados && total.unidades === 0) window.history.replaceState(null, "", enderecoComEtapa(false));
+  }, [carregou, naEtapaDados, total.unidades]);
+
+  // Ao abrir (ou voltar para) o "Quase lá", leva a pessoa até ele.
+  useEffect(() => {
+    if (abrirForm) requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [abrirForm]);
 
   if (fechada)
     return (
@@ -85,25 +181,63 @@ export default function PedirPage() {
 
   const { nome: nomeLoja, slogan } = separarNomeEslogan(cardapio.loja.nome);
   const modos = modosAceitos(cardapio.modos);
-  const total = totalDoPedido(qtd, cardapio.itens, (i, q) => totalComFaixas(i.preco, i.faixasPreco, q));
+  const pagamento = opcoesDePagamento(dados.modo);
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
+
+  // "Continuar": abre o "Quase lá" como uma tela nova do navegador, então o voltar do celular volta ao cardápio.
+  function irParaDados() {
+    setErro(null);
+    marcarNaAba(CHAVE_EMPILHOU, "1");
+    window.history.pushState(null, "", enderecoComEtapa(true));
+  }
+
+  function voltarAoCardapio() {
+    setErro(null);
+    if (lerDaAba(CHAVE_EMPILHOU)) window.history.back();
+    else window.history.replaceState(null, "", enderecoComEtapa(false));
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+  }
+
+  // Começa do zero: tira os itens e as escolhas deste pedido (nome e celular continuam).
+  function comecarDeNovo() {
+    setQtd({});
+    setEnviado(null);
+    setNaoMuda(null);
+    setRecuperado(false);
+    setErro(null);
+    setDados((d) => ({ ...d, observacao: "", pagarPorPix: cardapio?.temPix ? null : false }));
+    if (naEtapaDados) window.history.replaceState(null, "", enderecoComEtapa(false));
+  }
+
+  // O pedido mandado antes já não muda (a loja começou): o que está no carrinho vira um pedido novo.
+  function fazerPedidoNovo() {
+    setEnviado(null);
+    setNaoMuda(null);
+    setErro(null);
+  }
 
   async function enviar() {
     if (!cardapio) return;
-    const falta = oQueFalta(dados, total.unidades);
+    const falta = oQueFalta(dados, total.unidades, cardapio.temPix);
     if (falta) return setErro(falta);
     setEnviando(true);
     setErro(null);
-    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dados));
+    setNaoMuda(null);
+    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dados, enviado?.codigo));
     if (!r.ok) {
       setEnviando(false);
+      if (r.pedidoQueNaoMuda) setNaoMuda(r.pedidoQueNaoMuda);
       return setErro(r.mensagem);
     }
+    const ligado = { codigo: r.dados.codigo, numero: r.dados.numero, em: enviado?.codigo === r.dados.codigo ? enviado.em : Date.now() };
     try {
       localStorage.setItem(CHAVE_CLIENTE, JSON.stringify({ nome: dados.nome.trim(), celular: dados.celular.trim(), endereco: dados.endereco.trim() }));
+      // Fica guardado e ligado ao pedido: se a pessoa voltar, volta tudo como estava e o pedido muda, sem virar outro.
+      localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado: ligado }, Date.now()));
     } catch {
       /* aparelho sem espaço */
     }
+    marcarNaAba(CHAVE_VEIO_DO_CARDAPIO, r.dados.codigo);
     router.push(`/pedido/${r.dados.codigo}`);
   }
 
@@ -114,6 +248,32 @@ export default function PedirPage() {
         {slogan && <p className={`mt-1 ${E.suave}`}>{slogan}</p>}
         {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
       </header>
+
+      {enviado ? (
+        <div className={`${E.cartao} mb-6 space-y-3 p-4`} role="status">
+          <p className={E.texto}>
+            Você está mudando o <strong>pedido nº {enviado.numero}</strong>. Quando mandar de novo, ele é trocado e não vira outro pedido.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/pedido/${enviado.codigo}`} className={`${E.chip} !flex-row text-sm font-semibold`}>
+              Ver o pedido nº {enviado.numero}
+            </Link>
+            <button type="button" className={`${E.chip} text-sm font-semibold`} onClick={comecarDeNovo}>
+              Fazer outro pedido
+            </button>
+          </div>
+        </div>
+      ) : (
+        recuperado &&
+        total.unidades > 0 && (
+          <div className={`${E.ok} mb-6 flex flex-wrap items-center justify-between gap-2`} role="status">
+            <span>Guardamos o que você tinha escolhido.</span>
+            <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={comecarDeNovo}>
+              Começar de novo
+            </button>
+          </div>
+        )
+      )}
 
       {cardapio.itens.length === 0 && <p className={`text-center ${E.suave}`}>O cardápio está vazio agora.</p>}
 
@@ -153,8 +313,9 @@ export default function PedirPage() {
         </section>
       ))}
 
-      {abrirForm && total.unidades > 0 && (
-        <section className={`${E.cartao} space-y-4 p-5`}>
+      {abrirForm && (
+        <section ref={formRef} className={`${E.cartao} scroll-mt-4 space-y-4 p-5`}>
+          <SetaVoltar texto="Voltar ao cardápio" aoVoltar={voltarAoCardapio} />
           <h2 className={`${E.titulo} text-xl ${E.texto}`}>Quase lá</h2>
           <div>
             <label className={E.rotulo} htmlFor="nome">Seu nome</label>
@@ -164,7 +325,7 @@ export default function PedirPage() {
             <span className={E.rotulo}>Como quer receber?</span>
             <div className="flex flex-wrap gap-2">
               {modos.map((m) => (
-                <button key={m} type="button" className={dados.modo === m ? E.chipAtivo : E.chip} onClick={() => mudar("modo", m)}>
+                <button key={m} type="button" aria-pressed={dados.modo === m} className={dados.modo === m ? E.chipAtivo : E.chip} onClick={() => mudar("modo", m)}>
                   {NOMES_DOS_MODOS[m]}
                 </button>
               ))}
@@ -190,24 +351,36 @@ export default function PedirPage() {
             <label className={E.rotulo} htmlFor="obs">Observação (opcional)</label>
             <input id="obs" className={E.campo} value={dados.observacao} maxLength={200} placeholder="Ex.: sem cebola" onChange={(e) => mudar("observacao", e.target.value)} />
           </div>
-          {cardapio.temPix && (
+          {cardapio.temPix ? (
             <div>
               <span className={E.rotulo}>Como vai pagar?</span>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={dados.pagarPorPix ? E.chipAtivo : E.chip} onClick={() => mudar("pagarPorPix", true)}>
-                  Pix agora
+                <button type="button" aria-pressed={dados.pagarPorPix === true} className={dados.pagarPorPix === true ? E.chipAtivo : E.chip} onClick={() => mudar("pagarPorPix", true)}>
+                  {pagamento.pixAgora.rotulo}
                 </button>
-                <button type="button" className={!dados.pagarPorPix ? E.chipAtivo : E.chip} onClick={() => mudar("pagarPorPix", false)}>
-                  Na hora (cartão ou dinheiro)
+                <button type="button" aria-pressed={dados.pagarPorPix === false} className={dados.pagarPorPix === false ? E.chipAtivo : E.chip} onClick={() => mudar("pagarPorPix", false)}>
+                  {pagamento.naHora.rotulo}
                 </button>
               </div>
+              {dados.pagarPorPix !== null && <p className={`mt-2 text-sm ${E.suave}`}>{dados.pagarPorPix ? pagamento.pixAgora.explicacao : pagamento.naHora.explicacao}</p>}
             </div>
+          ) : (
+            <p className={`text-sm ${E.suave}`}>O pagamento é feito direto com a loja ({pagamento.naHora.rotulo.toLowerCase()}).</p>
           )}
-          {!cardapio.temPix && <p className={`text-sm ${E.suave}`}>O pagamento é feito direto com a loja.</p>}
         </section>
       )}
 
       {erro && <p className={`mt-4 ${E.erro}`}>{erro}</p>}
+      {naoMuda && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href={`/pedido/${naoMuda.codigo}`} className={`${E.chip} !flex-row text-sm font-semibold`}>
+            Ver o pedido nº {naoMuda.numero}
+          </Link>
+          <button type="button" className={`${E.chip} text-sm font-semibold`} onClick={fazerPedidoNovo}>
+            Mandar como pedido novo
+          </button>
+        </div>
+      )}
 
       {total.unidades > 0 && (
         <div className="fixed inset-x-0 bottom-0 border-t border-[#EADFD6] bg-[#FAF7F4]/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
@@ -217,10 +390,10 @@ export default function PedirPage() {
             </p>
             {abrirForm ? (
               <button type="button" className={E.botaoEscuro} disabled={enviando} onClick={enviar}>
-                {enviando ? "Mandando…" : "Mandar pedido"}
+                {enviando ? "Mandando…" : enviado ? "Mandar o pedido mudado" : "Mandar pedido"}
               </button>
             ) : (
-              <button type="button" className={E.botaoEscuro} onClick={() => setAbrirForm(true)}>
+              <button type="button" className={E.botaoEscuro} onClick={irParaDados}>
                 Continuar
               </button>
             )}

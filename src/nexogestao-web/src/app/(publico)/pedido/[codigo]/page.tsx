@@ -1,19 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
-import { NOMES_DOS_MODOS } from "../../../../lib/pedidoOnline";
+import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, type Quantidades } from "../../../../lib/pedidoOnline";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
 import { E } from "../../_estilo";
+import SetaVoltar from "../../_SetaVoltar";
 import { acompanharPedido, avisarQuePagou, type PedidoAcompanhado } from "../../_pedidoOnline";
 
 // Página do cliente depois de mandar o pedido: as etapas (Recebido, Preparando, Saiu para entrega, Entregue), itens,
 // total e, se escolheu Pix, o QR Code com o valor certo. Atualiza sozinha a cada 30 s com a tela à vista.
 export default function PedidoPage() {
+  const router = useRouter();
   const params = useParams();
   const codigo = String(params.codigo ?? "");
   const [pedido, setPedido] = useState<PedidoAcompanhado | null>(null);
@@ -56,6 +58,47 @@ export default function PedidoPage() {
     );
 
   const { nome: nomeLoja } = separarNomeEslogan(pedido.loja.nome);
+  const empresaId = pedido.empresaId;
+  const podeMudar = !!pedido.podeMudar && !!empresaId;
+
+  // "← Mudar o pedido": volta para o "Quase lá" com tudo como estava (itens, receber, pagar) e, ao mandar, troca este
+  // mesmo pedido. Em outro aparelho (sem o rascunho), monta o carrinho a partir do pedido.
+  // "← Voltar ao cardápio": o pedido já não muda (a loja começou ou já pagou): abre o cardápio para um pedido novo.
+  function voltar() {
+    if (!empresaId) return;
+    let veioDaqui = false;
+    try {
+      veioDaqui = sessionStorage.getItem(CHAVE_VEIO_DO_CARDAPIO) === codigo;
+      const chave = chaveDoRascunho(empresaId);
+      const atual = lerRascunho(localStorage.getItem(chave), Date.now());
+      if (!podeMudar) {
+        if (atual?.enviado?.codigo === codigo) localStorage.removeItem(chave);
+      } else if (atual?.enviado?.codigo !== codigo && pedido) {
+        const qtd: Quantidades = {};
+        for (const i of pedido.itens) if (i.produtoId) qtd[i.produtoId] = i.quantidade;
+        let cliente: { celular?: unknown; endereco?: unknown } = {};
+        try {
+          cliente = JSON.parse(localStorage.getItem("nexo_cliente_pedido") ?? "{}") ?? {};
+        } catch {
+          /* nada guardado */
+        }
+        const dados = {
+          ...DADOS_VAZIOS,
+          nome: pedido.nomeCliente ?? "",
+          celular: typeof cliente.celular === "string" ? cliente.celular.slice(0, 20) : "",
+          endereco: typeof cliente.endereco === "string" ? cliente.endereco.slice(0, 200) : "",
+          modo: pedido.modo,
+          mesa: pedido.mesa ?? "",
+          pagarPorPix: pedido.pagarPorPix,
+        };
+        localStorage.setItem(chave, guardarRascunho({ qtd, dados, enviado: { codigo, numero: pedido.numero, em: Date.now() } }, Date.now()));
+      }
+    } catch {
+      /* aparelho sem armazenamento: abre o cardápio do jeito que der */
+    }
+    if (podeMudar && veioDaqui) router.back();
+    else router.push(podeMudar ? `/pedir/${empresaId}?etapa=dados` : `/pedir/${empresaId}`);
+  }
   const concluido = pedido.status === "Concluido";
   const etapa = pedido.etapa ?? (concluido ? "Entregue" : "Recebido");
   const whatsapp = criarLinkWhatsAppComTexto(pedido.loja.whatsApp, `Olá! Sobre o meu pedido nº ${pedido.numero} pelo site.`);
@@ -81,6 +124,7 @@ export default function PedidoPage() {
 
   return (
     <main className="mx-auto max-w-lg space-y-4 px-5 py-8">
+      {empresaId ? <SetaVoltar texto={podeMudar ? "Mudar o pedido" : "Voltar ao cardápio"} aoVoltar={voltar} /> : null}
       <header className="text-center">
         <p className={E.suave}>{nomeLoja}</p>
         <h1 className={`${E.titulo} mt-1 text-3xl ${E.texto}`}>Pedido nº {pedido.numero}</h1>
@@ -129,6 +173,8 @@ export default function PedidoPage() {
             {pedido.mesa ? ` · mesa ${pedido.mesa}` : ""}
           </p>
         )}
+        {!concluido && <p className={`mt-1 text-sm ${E.suave}`}>{fraseDoPagamento(pedido.pagarPorPix, pedido.modo)}</p>}
+        {podeMudar && <p className={`mt-3 text-sm ${E.suave}`}>Quer trocar alguma coisa, até a forma de pagar? Toque em Mudar o pedido enquanto a loja não começa a preparar.</p>}
       </section>
 
       {!concluido && pedido.pix && (
@@ -152,7 +198,7 @@ export default function PedidoPage() {
         </section>
       )}
 
-      {!concluido && !pedido.pix && <p className={`text-center text-sm ${E.suave}`}>O pagamento é feito direto com a loja.</p>}
+      {!concluido && !pedido.pix && <p className={`text-center text-sm ${E.suave}`}>O pagamento é feito direto com a loja, na hora.</p>}
       {erro && <p className={E.erro}>{erro}</p>}
 
       {whatsapp && (
