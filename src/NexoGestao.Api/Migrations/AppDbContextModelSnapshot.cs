@@ -1422,6 +1422,44 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("NotasFiscaisVenda");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.NotaFornecedorImportada", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(44)
+                        .HasColumnType("character varying(44)");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Fornecedor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("ImportadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Numero")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("ValorTotal")
+                        .HasColumnType("numeric");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Chave")
+                        .IsUnique();
+
+                    b.ToTable("NotasFornecedorImportadas");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.Notificacao", b =>
                 {
                     b.Property<int>("Id")
@@ -2678,6 +2716,17 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Empresa");
 
                     b.Navigation("Venda");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.NotaFornecedorImportada", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Empresa");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.AvaliacaoServico", b =>
