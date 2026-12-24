@@ -42,9 +42,11 @@ export function mascaraCEP(texto: string): string {
   return d.length <= 5 ? d : `${d.slice(0, 5)}-${d.slice(5)}`;
 }
 
-// Monta o endereço a partir da resposta do ViaCEP (rua, bairro, cidade/UF e CEP).
-// Devolve null se o CEP não existe. O número e o complemento a pessoa põe depois, no mesmo campo.
-export function montarEnderecoDoCep(dados: unknown): string | null {
+export interface PartesDoCep { rua: string; bairro: string; cidadeUf: string; cep: string; }
+
+// Separa a resposta do ViaCEP em rua, bairro, cidade/UF e CEP, para preencher campos separados.
+// Devolve null se o CEP não existe.
+export function partesDoCep(dados: unknown): PartesDoCep | null {
   if (!dados || typeof dados !== "object") return null;
   const d = dados as Record<string, unknown>;
   if (d.erro) return null;
@@ -55,22 +57,34 @@ export function montarEnderecoDoCep(dados: unknown): string | null {
   const uf = texto(d.uf);
   const cep = mascaraCEP(texto(d.cep));
   if (!cidade && !rua) return null;
-  const cidadeUf = cidade && uf ? `${cidade}/${uf}` : cidade || uf;
-  return [rua, bairro, cidadeUf, cep ? `CEP ${cep}` : ""].filter(Boolean).join(", ");
+  return { rua, bairro, cidadeUf: cidade && uf ? `${cidade}/${uf}` : cidade || uf, cep };
+}
+
+// Monta o endereço a partir da resposta do ViaCEP (rua, bairro, cidade/UF e CEP).
+export function montarEnderecoDoCep(dados: unknown): string | null {
+  const p = partesDoCep(dados);
+  if (!p) return null;
+  return [p.rua, p.bairro, p.cidadeUf, p.cep ? `CEP ${p.cep}` : ""].filter(Boolean).join(", ");
 }
 
 // Busca o endereço pelo CEP no ViaCEP (grátis, sem chave). Null = não achou ou sem internet:
 // quem chamou deixa a pessoa escrever o endereço à mão, sem travar.
-export async function buscarEnderecoPorCep(cep: string): Promise<string | null> {
+export async function buscarPartesDoCep(cep: string): Promise<PartesDoCep | null> {
   const d = soDigitos(cep);
   if (d.length !== 8) return null;
   try {
     const r = await fetch(`https://viacep.com.br/ws/${d}/json/`);
     if (!r.ok) return null;
-    return montarEnderecoDoCep(await r.json());
+    return partesDoCep(await r.json());
   } catch {
     return null;
   }
+}
+
+export async function buscarEnderecoPorCep(cep: string): Promise<string | null> {
+  const p = await buscarPartesDoCep(cep);
+  if (!p) return null;
+  return [p.rua, p.bairro, p.cidadeUf, p.cep ? `CEP ${p.cep}` : ""].filter(Boolean).join(", ");
 }
 
 export function telefoneComDDD(texto: string): boolean {
