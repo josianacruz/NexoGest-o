@@ -9,6 +9,7 @@ import ClientesComSaudade from "../../_suave/ClientesComSaudade";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
 import MandarParaCliente from "../../_suave/MandarParaCliente";
 import ClientesSuave from "../../_suave/ClientesSuave";
+import ComecePorAqui from "../../_suave/ComecePorAqui";
 import { blocosDoInicio } from "../../../lib/inicioDoRamo";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Stories from "../../_suave/Stories";
@@ -62,6 +63,9 @@ export default function InicioPage() {
         <h1 className="text-2xl font-bold tracking-tight">Oi{nomeUsuario ? `, ${nomeUsuario}` : ""}! 👋</h1>
         <p className={`text-sm ${SUAVE.textoSuave}`}>{dataHoje}</p>
       </div>
+
+      {/* Loja zerada: 3 passos do ramo (serviço, cliente e agendamento no salão; produto, cliente e venda na loja). */}
+      <ComecePorAqui aoAgendar={() => abrirAgendamento()} atualizar={atualizar} />
 
       {/* As novidades aparecem só na página de agendamento: loja e revenda (sem Agenda) não têm onde mostrar. */}
       {tem("Agenda") && <Stories resumoHoje={resumo} criarAberto={criarStory} aoAbrirCriar={() => setCriarStory(true)} aoFecharCriar={() => setCriarStory(false)} />}

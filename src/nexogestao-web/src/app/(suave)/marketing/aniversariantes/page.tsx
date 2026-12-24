@@ -49,7 +49,7 @@ export default function AniversariantesPage() {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
       <Link href="/marketing" className={`text-sm ${SUAVE.textoSuave}`}>
-        ← Marketing
+        ← Divulgação
       </Link>
       <header>
         <h1 className="font-serif text-2xl font-semibold tracking-wide">Aniversariantes</h1>

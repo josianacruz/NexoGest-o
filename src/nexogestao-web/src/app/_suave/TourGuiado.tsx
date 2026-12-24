@@ -273,7 +273,7 @@ export function BotaoTutorialDaTela({ href, rotulo, aoAbrir }: { href: string; r
         abrirTela(href);
       }}
       aria-label={visto ? `Rever o tutorial de ${rotulo} (já visto)` : `Ver o tutorial de ${rotulo}`}
-      title={visto ? "Tutorial visto. Toque para rever" : "Ver o tutorial desta tela"}
+      title={visto ? "Você já viu. Toque para ver de novo" : "Me mostra como usar esta tela"}
       className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold transition disabled:opacity-50 ${visto ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-400/20 dark:text-emerald-100" : "border-2 border-violet-300 text-violet-700 hover:bg-violet-100 dark:border-violet-300/50 dark:text-violet-200 dark:hover:bg-violet-300/20"}`}
     >
       <span aria-hidden="true">{visto ? "✓" : "▶"}</span>

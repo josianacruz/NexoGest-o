@@ -26,7 +26,7 @@ export default function MarketingPage() {
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader titulo="Marketing" />
+        <PageHeader titulo="Divulgação" />
 
         {ehSalao && temClientes && (
           <section aria-label="Suas clientes" className="mb-6">

@@ -239,7 +239,7 @@ export default function CriarPromocaoPage() {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
       <Link href="/marketing" className="text-sm font-semibold text-violet-800 hover:underline dark:text-violet-200">
-        ← Marketing
+        ← Divulgação
       </Link>
       <h1 className="mb-1 mt-2 text-2xl font-bold tracking-tight">Criar promoção</h1>
       <p className={`mb-6 text-sm ${SUAVE.textoSuave}`}>Escolha o produto ou combo. A arte pega as cores da foto, e você posta no Story, no Status ou manda no WhatsApp.</p>

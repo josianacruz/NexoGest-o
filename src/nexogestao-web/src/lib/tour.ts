@@ -40,7 +40,7 @@ const quemAtende: Record<Tipo, string> = {
 };
 
 // Textos curtos, em palavras do dia a dia. Alguns mudam conforme o tipo de negócio.
-// O que cada ramo encontra em Marketing (mesmas regras da tela de Marketing). Nada de outro ramo no texto.
+// O que cada ramo encontra em Divulgação (a tela /marketing). Nada de outro ramo no texto.
 const O_QUE_TEM_NO_MARKETING: Record<Tipo, string> = {
   Beleza: "promoções, tabela de serviços, aniversariantes e um jeito de chamar de volta quem sumiu",
   Alimentacao: "promoções e o cardápio",
@@ -191,7 +191,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       href: "/marketing",
       modulo: "Marketing",
       icone: "📣",
-      titulo: "Marketing",
+      titulo: "Divulgação",
       texto: `Crie artes e mensagens prontas para divulgar: ${O_QUE_TEM_NO_MARKETING[tipo]}.`,
     },
     relatorios: {
@@ -280,7 +280,7 @@ const ROTULO_NO_MENU: Record<string, string> = {
   "/cobrancas": "Cobranças",
   "/interesses": "Interesses",
   "/produtos": "Produtos",
-  "/marketing": "Marketing",
+  "/marketing": "Divulgação",
   "/servicos": "Serviços",
   "/relatorios": "Relatórios",
   "/configuracoes": "Configurações",

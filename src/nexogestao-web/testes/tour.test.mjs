@@ -89,7 +89,7 @@ test("no celular cada passo diz o nome do item no menu (menos o último)", () =>
 
 test("o último passo resume as telas vistas", () => {
   const fim = passosDoTour(COMIDA).at(-1);
-  assert.equal(fim.dica, "Você conheceu: Produtos, Caixa, Comandas, Vendas, Cobranças, Clientes, Marketing, Relatórios, Configurações.");
+  assert.equal(fim.dica, "Você conheceu: Produtos, Caixa, Comandas, Vendas, Cobranças, Clientes, Divulgação, Relatórios, Configurações.");
 });
 
 test("treinamento: uma tela por item do menu, sem Início nem o passo final", () => {
