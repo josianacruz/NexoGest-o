@@ -123,10 +123,10 @@ public class PedidoEtapa1Tests
 
         var registro = await db.HistoricosPedido.SingleAsync();
         registro.Para = "adulterado";
-        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await db.SaveChangesAsync());
         db.Entry(registro).State = EntityState.Unchanged;
         db.HistoricosPedido.Remove(registro);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await db.SaveChangesAsync());
     }
 
     [Fact]
