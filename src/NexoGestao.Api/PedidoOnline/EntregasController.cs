@@ -33,7 +33,7 @@ public class EntregasController : TenantControllerBase
 
         var inicioDoDia = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3).Date.AddHours(3), DateTimeKind.Utc); // 00:00 de Brasília
         var lidas = await Context.Comandas.AsNoTracking()
-            .Where(c => c.Origem == OrigemComanda.Site && c.Modo == ModoPedido.Entrega
+            .Where(c => c.Modo == ModoPedido.Entrega
                         && ((c.Status == StatusComanda.Aberta && c.Etapa != EtapaPedido.Entregue)
                             || (c.Etapa == EtapaPedido.Pronto && c.SaiuEm >= inicioDoDia.AddDays(-1))
                             || (c.Etapa == EtapaPedido.Entregue && c.EntregueEm >= inicioDoDia)))
@@ -121,7 +121,7 @@ public class EntregasController : TenantControllerBase
         var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
         if (comanda is null)
             return NotFound(new { mensagem = "Pedido não encontrado." });
-        if (comanda.Origem != OrigemComanda.Site)
+        if (comanda.Modo is null)
             return BadRequest(new { mensagem = "Só os pedidos feitos pelo site têm etapas para o cliente acompanhar." });
 
         var etapa = request.Etapa.Value;
