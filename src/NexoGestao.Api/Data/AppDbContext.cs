@@ -24,6 +24,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<ItemComanda> ItensComanda => Set<ItemComanda>();
     public DbSet<ConfiguracaoPedidoOnline> ConfiguracoesPedidoOnline => Set<ConfiguracaoPedidoOnline>();
     public DbSet<ConfiguracaoPix> ConfiguracoesPix => Set<ConfiguracaoPix>();
+    public DbSet<ConfiguracaoFiscal> ConfiguracoesFiscais => Set<ConfiguracaoFiscal>();
+    public DbSet<NotaFiscalVenda> NotasFiscaisVenda => Set<NotaFiscalVenda>();
     public DbSet<Entregador> Entregadores => Set<Entregador>();
     public DbSet<ContaReceber> ContasReceber => Set<ContaReceber>();
     public DbSet<RegistroVendaSemEstoque> RegistrosVendaSemEstoque => Set<RegistroVendaSemEstoque>();
@@ -215,6 +217,26 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ItemConta>().Property(i => i.PrecoUnitario).HasPrecision(18, 2);
         builder.Entity<Venda>().Property(v => v.ServicoNome).HasMaxLength(200);
         builder.Entity<Venda>().Property(v => v.ValorServico).HasPrecision(18, 2);
+
+        // Nota fiscal preparada e desligada: uma configuração por empresa, um cupom por venda.
+        builder.Entity<ConfiguracaoFiscal>().HasIndex(c => c.EmpresaId).IsUnique();
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.Provedor).HasMaxLength(40);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.Cnpj).HasMaxLength(14);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.InscricaoEstadual).HasMaxLength(14);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.RazaoSocial).HasMaxLength(120);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.RegimeTributario).HasMaxLength(30);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.CscId).HasMaxLength(20);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.CertificadoNome).HasMaxLength(80);
+        builder.Entity<NotaFiscalVenda>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
+        builder.Entity<NotaFiscalVenda>().HasIndex(n => n.EmpresaId);
+        builder.Entity<NotaFiscalVenda>().HasIndex(n => n.VendaId).IsUnique();
+        builder.Entity<NotaFiscalVenda>().Property(n => n.Numero).HasMaxLength(20);
+        builder.Entity<NotaFiscalVenda>().Property(n => n.ChaveAcesso).HasMaxLength(44);
+        builder.Entity<NotaFiscalVenda>().Property(n => n.Protocolo).HasMaxLength(30);
+        builder.Entity<NotaFiscalVenda>().Property(n => n.UrlDanfe).HasMaxLength(500);
+        builder.Entity<NotaFiscalVenda>().Property(n => n.UrlXml).HasMaxLength(500);
+        builder.Entity<NotaFiscalVenda>().Property(n => n.Mensagem).HasMaxLength(500);
+        builder.Entity<Produto>().Property(p => p.Ncm).HasMaxLength(8);
 
         // Caixa: só um aberto por empresa; vendas e pagamentos apontam para o caixa em que entraram.
         builder.Entity<Caixa>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);

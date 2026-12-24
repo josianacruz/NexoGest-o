@@ -70,6 +70,22 @@ interface Venda {
   cancelada?: boolean;
 }
 
+interface NotaFiscal {
+  vendaId: number;
+  status: string;
+  mensagem?: string | null;
+  chaveAcesso?: string | null;
+  urlDanfe?: string | null;
+}
+
+const TEXTO_DA_NOTA: Record<string, string> = {
+  NaoEmitida: "Cupom não emitido",
+  Pendente: "Cupom pendente",
+  Autorizada: "Cupom autorizado",
+  Rejeitada: "Cupom recusado",
+  Cancelada: "Cupom cancelado",
+};
+
 interface ItemSemEstoque {
   produtoId: number;
   produtoNome: string;
@@ -140,6 +156,10 @@ function VendasConteudo() {
   const [erroDetalhe, setErroDetalhe] = useState<string | null>(null);
   const [itensSemEstoque, setItensSemEstoque] = useState<ItemSemEstoque[]>([]);
   const [periodoSemEstoque, setPeriodoSemEstoque] = useState<PeriodoSemEstoque>("dia");
+  // Cupom da venda que acabou de sair e do detalhe aberto (nota desligada também mostra o status, sem gastar).
+  const [ultimaVendaId, setUltimaVendaId] = useState<number | null>(null);
+  const [nota, setNota] = useState<NotaFiscal | null>(null);
+  const [emitindoNota, setEmitindoNota] = useState(false);
 
   const [mostrarNovaVenda, setMostrarNovaVenda] = useState(false);
   const [interesseId, setInteresseId] = useState<number | null>(null);
@@ -444,6 +464,10 @@ function VendasConteudo() {
         setClienteInteresseNome(null);
         router.replace("/vendas");
       }
+      if (data?.id) {
+        setUltimaVendaId(Number(data.id));
+        setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
+      }
       await carregarTudo();
       return data?.id ? { id: Number(data.id), total: totalVenda > 0 ? totalVenda : totalCarrinho } : null; // vinda de Interesse: a API não devolve o total
     } finally {
@@ -542,7 +566,53 @@ function VendasConteudo() {
     setConfirmarAcao(null);
     setErroDetalhe(null);
     setVendaDetalhe(v);
+    setNota(v ? { vendaId: v.id, status: "NaoEmitida" } : null);
+    if (v && empresaId) {
+      const token = getToken();
+      if (token)
+        fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${v.id}/nota`, { headers: { Authorization: `Bearer ${token}` } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => d && setNota(d))
+          .catch(() => {});
+    }
   }
+
+  async function emitirCupom(vendaId: number) {
+    const token = getToken();
+    if (!token || !empresaId || emitindoNota) return;
+    setEmitindoNota(true);
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${vendaId}/nota`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ modelo: 65 }),
+      });
+      const d = await res.json().catch(() => null);
+      if (d?.status) setNota(d);
+      else setNota({ vendaId, status: "Pendente", mensagem: d?.mensagem ?? "Não consegui emitir o cupom agora." });
+    } catch {
+      setNota({ vendaId, status: "Pendente", mensagem: textoSemResposta() });
+    } finally {
+      setEmitindoNota(false);
+    }
+  }
+
+  const blocoDoCupom = (vendaId: number) => (
+    <div className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{TEXTO_DA_NOTA[nota && nota.vendaId === vendaId ? nota.status : "NaoEmitida"] ?? "Cupom"}</span>
+        <button onClick={() => emitirCupom(vendaId)} disabled={emitindoNota} className={botaoSecundario}>
+          {emitindoNota ? "Emitindo…" : "Emitir cupom"}
+        </button>
+      </div>
+      {nota?.vendaId === vendaId && nota.mensagem && <p className="mt-1 text-sm text-black/60 dark:text-white/60">{nota.mensagem}</p>}
+      {nota?.vendaId === vendaId && nota.urlDanfe && (
+        <a href={nota.urlDanfe} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-semibold underline">
+          Abrir o cupom
+        </a>
+      )}
+    </div>
+  );
 
   // Cancelar: a venda fica na lista marcada como cancelada. Excluir: some de vez. Nos dois o estoque volta.
   async function desfazerVenda(acao: "cancelar" | "excluir") {
@@ -593,6 +663,8 @@ function VendasConteudo() {
         />
 
         <AvisoCaixaFechado mostrar={!caixaLiberado} />
+
+        {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
 
         {mostrarNovaVenda && caixaLiberado && (
         <div className={`${cardStyle} p-5 mb-6`}>
@@ -1283,6 +1355,8 @@ function VendasConteudo() {
             {vendaDetalhe.saldoDevedor != null && vendaDetalhe.saldoDevedor > 0 && (
               <p className="text-amber-600 font-medium">Saldo devedor: R$ {vendaDetalhe.saldoDevedor.toFixed(2)}</p>
             )}
+
+            {!vendaDetalhe.cancelada && blocoDoCupom(vendaDetalhe.id)}
 
             {vendaDetalhe.cancelada && (
               <p className="rounded-lg bg-rose-50 px-3 py-2 font-medium text-rose-700 dark:bg-rose-400/10 dark:text-rose-200">
