@@ -219,6 +219,7 @@ export default function ProdutosPage() {
   }
 
   function fecharModal() {
+    setErro(null);
     setModalAberto(null);
     setProdutoEditando(null);
     setConfirmarExcluir(false);
@@ -527,7 +528,7 @@ export default function ProdutosPage() {
                     </td>
                     <td className="py-2.5 px-4">{p.categoria}</td>
                     <td className="py-2.5 px-4">
-                      R$ {p.preco.toFixed(2)}
+                      R$ {p.preco.toFixed(2).replace(".", ",")}
                       {(p.faixasPreco?.length ?? 0) > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{textoDasFaixas(p.preco, p.faixasPreco)}</div>
                       )}
