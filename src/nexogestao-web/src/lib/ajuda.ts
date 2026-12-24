@@ -41,7 +41,8 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
     { alvo: "comanda-abrir", titulo: "Abrir comanda", texto: "Abre uma comanda nova para uma mesa ou cliente. O nome é opcional." },
     { alvo: "comanda-codigo", titulo: "Código de barras", texto: "Com a comanda aberta, toque no 📷, bipe ou escreva o nome do produto para lançar." },
     { alvo: "comanda-dividir", titulo: "Dividir a conta", texto: "Divide o total por pessoas ou deixa cada um puxar os itens que pediu. Mostra quanto cada um paga." },
-    { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui." },
+    { alvo: "comanda-filtro", titulo: "Filtrar comandas", texto: "Veja só entregas, retirada, mesa ou Pix pendente. A cor da borda mostra a situação: vermelho é entrega atrasada, roxo é entregue faltando fechar." },
+    { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui. Entregou, fechou: não deixe comanda entregue aberta." },
   ],
   "/produtos": [
     { alvo: "produto-ler-codigo", titulo: "Ler código", texto: "Leia o código com a câmera: produto novo abre o cadastro, o que já existe abre para editar." },

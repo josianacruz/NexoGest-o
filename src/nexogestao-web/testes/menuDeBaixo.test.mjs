@@ -102,3 +102,10 @@ test("o cartão some quando todos os passos estão feitos", () => {
 test("o 'já fiz tudo' é guardado por loja", () => {
   assert.notEqual(chaveDosPassos(1), chaveDosPassos(2));
 });
+
+test("entregas aparece no menu de quem tem comandas", () => {
+  const hrefs = (e) => gruposVisiveis(e).flatMap((g) => g.itens.map((i) => i.href));
+  assert.ok(hrefs(COMIDA).includes("/entregas"));
+  assert.ok(!hrefs({ ...COMIDA, comandasHabilitadas: false }).includes("/entregas"));
+  assert.ok(!hrefs(LOJA).includes("/entregas"));
+});

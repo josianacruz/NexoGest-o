@@ -1,8 +1,13 @@
 // Etapas do pedido pelo site e entregas com motoboy. Sem nada de tela aqui, para os testes rodarem sozinhos.
 import type { Modo } from "./pedidoOnline";
 
-export type Etapa = "Recebido" | "Preparando" | "Pronto" | "Entregue";
-export const ORDEM_DAS_ETAPAS: Etapa[] = ["Recebido", "Preparando", "Pronto", "Entregue"];
+export type Etapa = "Recebido" | "Preparando" | "AguardandoMotoboy" | "Pronto" | "Entregue";
+export const ORDEM_DAS_ETAPAS: Etapa[] = ["Recebido", "Preparando", "AguardandoMotoboy", "Pronto", "Entregue"];
+
+// Etapas que aparecem nos botões: "esperando motoboy" só faz sentido na entrega.
+export function etapasDoModo(modo: Modo | null | undefined): Etapa[] {
+  return modo === "Entrega" ? ORDEM_DAS_ETAPAS : ORDEM_DAS_ETAPAS.filter((e) => e !== "AguardandoMotoboy");
+}
 
 // O nome de cada etapa muda com o jeito de receber: na entrega, "Pronto" é "Saiu para entrega".
 export function nomeDaEtapa(etapa: Etapa, modo: Modo | null | undefined): string {
@@ -11,6 +16,8 @@ export function nomeDaEtapa(etapa: Etapa, modo: Modo | null | undefined): string
       return "Recebido";
     case "Preparando":
       return "Preparando";
+    case "AguardandoMotoboy":
+      return "Pronto, esperando motoboy";
     case "Pronto":
       return modo === "Entrega" ? "Saiu para entrega" : modo === "Retirar" ? "Pronto para retirar" : "Pronto";
     case "Entregue":
@@ -25,6 +32,8 @@ export function fraseParaOCliente(etapa: Etapa, modo: Modo | null | undefined, m
       return "A loja recebeu o seu pedido.";
     case "Preparando":
       return "Seu pedido está sendo preparado.";
+    case "AguardandoMotoboy":
+      return "Seu pedido está pronto e esperando o motoboy.";
     case "Pronto":
       if (modo === "Entrega") return motoboy ? `${motoboy} saiu com o seu pedido e está a caminho.` : "Seu pedido saiu e está a caminho.";
       if (modo === "Retirar") return "Seu pedido está pronto. Pode vir buscar.";
@@ -35,9 +44,10 @@ export function fraseParaOCliente(etapa: Etapa, modo: Modo | null | undefined, m
 }
 
 // A etapa seguinte, para o botão de um toque em Comandas (nula quando já foi entregue).
-export function proximaEtapa(etapa: Etapa | null | undefined): Etapa | null {
-  const i = ORDEM_DAS_ETAPAS.indexOf(etapa ?? "Recebido");
-  return i >= 0 && i < ORDEM_DAS_ETAPAS.length - 1 ? ORDEM_DAS_ETAPAS[i + 1] : null;
+export function proximaEtapa(etapa: Etapa | null | undefined, modo?: Modo | null): Etapa | null {
+  const ordem = etapasDoModo(modo);
+  const i = ordem.indexOf(etapa ?? "Recebido");
+  return i >= 0 && i < ordem.length - 1 ? ordem[i + 1] : null;
 }
 
 export const etapaJaPassou = (etapa: Etapa, atual: Etapa) => ORDEM_DAS_ETAPAS.indexOf(etapa) <= ORDEM_DAS_ETAPAS.indexOf(atual);
@@ -93,4 +103,41 @@ export function mostrarTelefone(t: string | null | undefined): string {
   if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return t;
+}
+
+// Minutos desde um horário (nulo quando não tem horário).
+export function minutosDesde(desdeIso: string | null | undefined, agora: Date = new Date()): number | null {
+  if (!desdeIso) return null;
+  const t = new Date(desdeIso).getTime();
+  return Number.isNaN(t) ? null : Math.max(0, Math.floor((agora.getTime() - t) / 60000));
+}
+
+// A caminho há mais de 35 min: a loja precisa ligar para o motoboy/cliente.
+export const LIMITE_ATRASO_MIN = 35;
+export function entregaAtrasada(saiuIso: string | null | undefined, agora: Date = new Date()): boolean {
+  const m = minutosDesde(saiuIso, agora);
+  return m !== null && m > LIMITE_ATRASO_MIN;
+}
+
+// "14:32" no horário da loja, para o cartão de entrega.
+export function horaCurta(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+// Selo de pagamento do cartão: a loja bate o olho e sabe se cobra ou não.
+export function seloDePagamento(p: {
+  fechada?: boolean;
+  pagarPorPix?: boolean;
+  clienteAvisouPix?: boolean;
+  total: number;
+  trocoPara?: number | null;
+}): { texto: string; tipo: "pago" | "cobrar" | "pix" } {
+  const valor = `R$ ${p.total.toFixed(2).replace(".", ",")}`;
+  if (p.fechada) return { texto: "PAGO", tipo: "pago" };
+  if (p.pagarPorPix && p.clienteAvisouPix) return { texto: `Pix: cliente diz que pagou ${valor} — confira`, tipo: "pix" };
+  if (p.pagarPorPix) return { texto: `COBRAR ${valor} no Pix`, tipo: "pix" };
+  const troco = p.trocoPara && p.trocoPara > p.total ? ` (troco p/ R$ ${p.trocoPara.toFixed(2).replace(".", ",")})` : "";
+  return { texto: `COBRAR ${valor}${troco}`, tipo: "cobrar" };
 }
