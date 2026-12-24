@@ -5,12 +5,14 @@ import type { Etapa } from "../../lib/entregas";
 
 // ---------- chamadas ----------
 
-type Resultado<T> = { ok: true; dados: T } | { ok: false; mensagem: string; naoExiste?: boolean };
+type Resultado<T> = { ok: true; dados: T } | { ok: false; mensagem: string; naoExiste?: boolean; pedidoQueNaoMuda?: { numero: number; codigo: string } };
 
 async function lerResposta<T>(res: Response, padrao: string): Promise<Resultado<T>> {
   if (res.ok) return { ok: true, dados: (await res.json()) as T };
   const d = await res.json().catch(() => null);
-  return { ok: false, mensagem: d?.mensagem ?? padrao, naoExiste: res.status === 404 };
+  // 409: a pessoa tentou mudar um pedido que a loja já começou.
+  const pedidoQueNaoMuda = res.status === 409 && typeof d?.codigo === "string" && typeof d?.numero === "number" ? { numero: d.numero as number, codigo: d.codigo as string } : undefined;
+  return { ok: false, mensagem: d?.mensagem ?? padrao, naoExiste: res.status === 404, pedidoQueNaoMuda };
 }
 
 async function chamar<T>(url: string, init: RequestInit, padrao: string): Promise<Resultado<T>> {
@@ -27,7 +29,7 @@ export const buscarCardapioOnline = (empresaId: number) =>
   chamar<CardapioOnline>(`${base}/${empresaId}`, {}, "Não foi possível abrir o cardápio. Tente de novo.");
 
 export const enviarPedidoOnline = (empresaId: number, corpo: ReturnType<typeof corpoDoPedido>) =>
-  chamar<{ numero: number; codigo: string; total: number; repetido: boolean }>(
+  chamar<{ numero: number; codigo: string; total: number; repetido: boolean; mudado?: boolean }>(
     `${base}/${empresaId}/pedido`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) },
     "Não foi possível mandar o pedido. Tente de novo."
@@ -35,6 +37,8 @@ export const enviarPedidoOnline = (empresaId: number, corpo: ReturnType<typeof c
 
 export interface PedidoAcompanhado {
   loja: { nome: string; whatsApp: string | null };
+  empresaId?: number; // versão antiga da API não manda
+  podeMudar?: boolean; // a loja ainda não começou: o cliente pode voltar e mudar
   numero: number;
   status: "Recebido" | "Concluido";
   etapa?: Etapa; // versão antiga da API não manda
@@ -44,7 +48,7 @@ export interface PedidoAcompanhado {
   nomeCliente: string | null;
   pagarPorPix: boolean;
   clienteAvisouPix: boolean;
-  itens: { nome: string; quantidade: number; preco: number; subtotal: number }[];
+  itens: { produtoId?: number; nome: string; quantidade: number; preco: number; subtotal: number }[];
   total: number;
   pix: { copiaECola: string; recebedor: string } | null;
 }
