@@ -50,8 +50,8 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/caixa": [
     { alvo: "caixa-abrir", titulo: "Abrir caixa", texto: "Comece o dia aqui: toque e diga quanto tem de troco na gaveta." },
-    { alvo: "caixa-entrada", titulo: "Entrada", texto: "Para dinheiro que entra sem ser venda, como mais troco." },
-    { alvo: "caixa-retirada", titulo: "Retirada", texto: "Para dinheiro que sai da gaveta, como pagar um fornecedor ou levar ao banco." },
+    { alvo: "caixa-entrada", titulo: "Pus dinheiro no caixa", texto: "Para dinheiro que entra sem ser venda, como mais troco." },
+    { alvo: "caixa-retirada", titulo: "Tirei dinheiro do caixa", texto: "Para dinheiro que sai da gaveta, como pagar um fornecedor ou levar ao banco." },
     { alvo: "caixa-fechar", titulo: "Fechar caixa", texto: "No fim do dia, toque aqui e conte o dinheiro da gaveta." },
     { alvo: "caixa-historico", titulo: "Histórico", texto: "Os caixas já fechados ficam guardados aqui." },
     { alvo: "caixa-regra", titulo: "Só vender com o caixa aberto", texto: "Ligado, as telas onde você recebe pedem para abrir o caixa antes." },

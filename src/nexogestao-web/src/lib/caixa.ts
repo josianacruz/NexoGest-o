@@ -126,3 +126,23 @@ export function tempoAberto(desde: string, agora: Date = new Date()): string {
   if (horas >= 24) return `há ${Math.floor(horas / 24)} ${Math.floor(horas / 24) === 1 ? "dia" : "dias"}`;
   return resto ? `há ${horas} h ${resto} min` : `há ${horas} h`;
 }
+
+// Dia (no horário de Brasília) em que uma data cai, como "2026-12-24".
+function diaEmBrasilia(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+// O caixa aberto é de outro dia? (esqueceram de fechar ontem). Conta pelo dia de Brasília, não por 24 horas.
+export function abertoDeOutroDia(abertoEm: string, agora: Date = new Date()): boolean {
+  const aberto = new Date(abertoEm);
+  if (Number.isNaN(aberto.getTime())) return false;
+  return diaEmBrasilia(aberto) < diaEmBrasilia(agora);
+}
+
+// "ontem" ou "no dia 22/12", para o aviso do caixa esquecido aberto.
+export function quandoAbriu(abertoEm: string, agora: Date = new Date()): string {
+  const aberto = new Date(abertoEm);
+  const ontem = new Date(agora.getTime() - 24 * 60 * 60 * 1000);
+  if (diaEmBrasilia(aberto) === diaEmBrasilia(ontem)) return "ontem";
+  return `no dia ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(aberto)}`;
+}

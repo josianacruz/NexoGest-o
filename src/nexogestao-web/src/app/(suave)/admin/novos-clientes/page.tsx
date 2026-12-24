@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { combinaComBusca } from "../../../../lib/buscaDeLoja";
 import { API_URL, apiFetch, textoDoErro } from "../../../../lib/api";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { haQuantoTempo } from "../../../../lib/monitor";
@@ -40,6 +41,7 @@ export default function NovosClientesPage() {
   const [tipoAcesso, setTipoAcesso] = useState<TipoDeAcesso | "todos">("todos");
   const [erro, setErro] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
+  const [busca, setBusca] = useState("");
 
   const carregar = useCallback(async () => {
     setBuscando(true);
@@ -83,7 +85,7 @@ export default function NovosClientesPage() {
   }
 
   const agora = dados ? new Date(dados.agora) : new Date();
-  const contas = dados ? filtrarContas(dados.contas, filtro, agora) : [];
+  const contas = (dados ? filtrarContas(dados.contas, filtro, agora) : []).filter((c) => combinaComBusca(busca, [c.nome, c.email, c.telefone, c.whatsApp, ...c.lojas.map((l) => l.nome)]));
   // A segurança da conta da administradora também importa: as entradas dela aparecem, marcadas com "(você)".
   const registros = acessos ? filtrarAcessos(acessos.registros, tipoAcesso, true) : [];
   const taxa = acessos ? taxaDeCadastro(acessos.abriramCadastro.periodo, acessos.contasCriadas.periodo) : null;
@@ -139,8 +141,12 @@ export default function NovosClientesPage() {
                 <Filtro ativo={filtro === "semana"} onClick={() => setFiltro("semana")}>Últimos 7 dias</Filtro>
                 <Filtro ativo={filtro === "semLoja"} onClick={() => setFiltro("semLoja")}>Sem loja ({dados.semLoja})</Filtro>
               </div>
+              <label htmlFor="busca-cadastro" className="sr-only">
+                Procurar loja ou pessoa
+              </label>
+              <input id="busca-cadastro" type="search" className={SUAVE.campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar pelo nome da loja, da pessoa, e-mail ou telefone" autoComplete="off" />
               {contas.length === 0 && (
-                <p className={`${SUAVE.cartao} p-4 text-sm ${SUAVE.textoSuave}`}>{filtro === "online" ? "Ninguém com o sistema aberto agora." : "Nenhum cadastro aqui ainda."}</p>
+                <p className={`${SUAVE.cartao} p-4 text-sm ${SUAVE.textoSuave}`}>{busca.trim() ? "Ninguém com esse nome." : filtro === "online" ? "Ninguém com o sistema aberto agora." : "Nenhum cadastro aqui ainda."}</p>
               )}
               {filtro === "online" && <p className={`text-xs ${SUAVE.textoFraco}`}>Online é quem está com o sistema aberto nos últimos 5 minutos. A lista se atualiza sozinha a cada minuto.</p>}
               {contas.map((c, i) => {
@@ -249,9 +255,12 @@ function AcessoDaLoja({ loja, aoMudar }: { loja: LojaDaConta; aoMudar: () => voi
   const [erro, setErro] = useState<string | null>(null);
   const s = situacaoParaAdmin(loja.situacao, loja.diasRestantes);
 
+  // "Pausar a loja" explica o que acontece antes de confirmar (antes era só um aviso rápido do navegador).
+  const [confirmandoPausa, setConfirmandoPausa] = useState(false);
+
   async function mudar(acao: "prorrogar" | "bloquear" | "liberar") {
     if (salvando) return;
-    if (acao === "bloquear" && !window.confirm(`Bloquear o acesso de ${loja.nome} agora? Nada é apagado, e você pode liberar depois.`)) return;
+    setConfirmandoPausa(false);
     setSalvando(true);
     setErro(null);
     try {
@@ -291,8 +300,8 @@ function AcessoDaLoja({ loja, aoMudar }: { loja: LojaDaConta; aoMudar: () => voi
           Prorrogar
         </button>
         {loja.situacao !== "Bloqueada" && (
-          <button type="button" onClick={() => mudar("bloquear")} disabled={salvando} className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
-            Bloquear agora
+          <button type="button" onClick={() => setConfirmandoPausa(true)} disabled={salvando || confirmandoPausa} className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
+            Pausar a loja
           </button>
         )}
         {loja.situacao !== "Liberada" && (
@@ -301,6 +310,24 @@ function AcessoDaLoja({ loja, aoMudar }: { loja: LojaDaConta; aoMudar: () => voi
           </button>
         )}
       </div>
+      {confirmandoPausa && (
+        <div role="alertdialog" aria-label={`Pausar ${loja.nome}?`} className={`grid gap-2 rounded-xl p-3 text-sm ${SUAVE.seloAviso}`}>
+          <p className="font-semibold">Pausar {loja.nome} agora? O que acontece:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Quem é da loja entra e vê só a tela de como contratar. Não consegue usar o sistema.</li>
+            <li>O link de agendamento e de pedidos dos clientes dela para de aceitar pedidos novos.</li>
+            <li>Nada é apagado. Para voltar, toque em Prorrogar ou em Liberar.</li>
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setConfirmandoPausa(false)} className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
+              Cancelar
+            </button>
+            <button type="button" onClick={() => mudar("bloquear")} disabled={salvando} className={`${SUAVE.botaoPrimario} !min-h-0 !py-1.5 text-xs`}>
+              {salvando ? "Pausando…" : "Sim, pausar a loja"}
+            </button>
+          </div>
+        </div>
+      )}
       {erro && (
         <p role="alert" className={`rounded-xl p-2 text-xs ${SUAVE.seloErro}`}>
           {erro}

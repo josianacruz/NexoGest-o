@@ -13,6 +13,7 @@ import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
 import RamoDoNegocio from "../../_suave/RamoDoNegocio";
+import { SalvarAlteracoesProvider, usePendente } from "../../_suave/SalvarAlteracoes";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
 import { avisoWhatsAppSalvo, exemplosDoNome, nichosDoRamo, ondeApareceONome, paraQueServeOWhatsApp, ramoDaLoja } from "../../../lib/textosDoRamo";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
@@ -35,7 +36,16 @@ function tirarBarra(texto: string) {
   return texto.replace(/\|/g, " ").replace(/\s+/g, " ").trim();
 }
 
+// O botão fixo "Salvar alterações" vale para todos os cartões da tela (nome, horário, WhatsApp e Pix).
 export default function ConfiguracoesPage() {
+  return (
+    <SalvarAlteracoesProvider>
+      <Configuracoes />
+    </SalvarAlteracoesProvider>
+  );
+}
+
+function Configuracoes() {
   const router = useRouter();
   const modulosDaLoja = useEmpresaOpcional()?.empresa?.modulos ?? [];
   const [carregando, setCarregando] = useState(true);
@@ -99,17 +109,17 @@ export default function ConfiguracoesPage() {
     })();
   }, []);
 
-  async function salvar(ev: React.FormEvent) {
-    ev.preventDefault();
-    if (!empresaId || salvando) return;
+  async function salvar(ev?: React.FormEvent): Promise<boolean> {
+    ev?.preventDefault();
+    if (!empresaId || salvando) return false;
     const token = localStorage.getItem("nexo_token");
-    if (!token) return;
+    if (!token) return false;
 
     const nomeLimpo = tirarBarra(nome);
     const sloganLimpo = tirarBarra(slogan);
     if (nomeLimpo.length === 0) {
       setErro("Escreva o nome da loja.");
-      return;
+      return false;
     }
 
     setSalvando(true);
@@ -126,27 +136,31 @@ export default function ConfiguracoesPage() {
       });
       if (res.status === 403) {
         setErro("Só quem é Dono da loja pode mudar o nome.");
-        return;
+        return false;
       }
       if (!res.ok) {
         setErro("Não foi possível salvar o nome. Tente de novo.");
-        return;
+        return false;
       }
       const dados = await res.json();
       setEmpresaNome(dados.nome);
       setNome(nomeLimpo);
       setSlogan(sloganLimpo);
       setAviso("Nome salvo. Ele já aparece no menu e nas páginas e artes que você criar daqui para frente.");
+      return true;
+    } catch {
+      setErro("Não consegui falar com o servidor. Tente de novo em alguns segundos.");
+      return false;
     } finally {
       setSalvando(false);
     }
   }
 
-  async function salvarWhatsapp(ev: React.FormEvent) {
-    ev.preventDefault();
-    if (!empresaId || !ehDono || salvandoZap) return;
+  async function salvarWhatsapp(ev?: React.FormEvent): Promise<boolean> {
+    ev?.preventDefault();
+    if (!empresaId || !ehDono || salvandoZap) return false;
     const token = localStorage.getItem("nexo_token");
-    if (!token) return;
+    if (!token) return false;
     setSalvandoZap(true);
     setAvisoZap(null);
     try {
@@ -159,12 +173,16 @@ export default function ConfiguracoesPage() {
       const dados = await res.json().catch(() => null);
       if (!res.ok) {
         setAvisoZap({ tipo: "erro", texto: dados?.mensagem ?? "Não foi possível salvar. Tente de novo." });
-        return;
+        return false;
       }
       const zapNovo: string = dados.whatsApp ?? dados.whatsapp ?? "";
       setWhatsappSalvo(zapNovo);
       setWhatsapp(formatarZap(zapNovo));
       setAvisoZap({ tipo: "ok", texto: avisoWhatsAppSalvo(modulosDaLoja, !!zapNovo) });
+      return true;
+    } catch {
+      setAvisoZap({ tipo: "erro", texto: "Não consegui falar com o servidor. Tente de novo em alguns segundos." });
+      return false;
     } finally {
       setSalvandoZap(false);
     }
@@ -196,6 +214,11 @@ export default function ConfiguracoesPage() {
       setSalvandoNicho(false);
     }
   }
+
+  const nomeMudou = ehDono && !carregando && (tirarBarra(nome) !== separarNomeEslogan(empresaNome).nome || tirarBarra(slogan) !== (separarNomeEslogan(empresaNome).slogan ?? "")) && tirarBarra(nome).length > 0;
+  const zapMudou = ehDono && !carregando && whatsapp.replace(/\D/g, "") !== whatsappSalvo.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  usePendente("nome", "Nome da loja", nomeMudou, () => salvar());
+  usePendente("whatsapp", "WhatsApp da loja", zapMudou, () => salvarWhatsapp());
 
   if (carregando) {
     return (
@@ -296,7 +319,7 @@ export default function ConfiguracoesPage() {
               </p>
             )}
             {!ehDono && <p className="text-sm text-slate-600 dark:text-slate-300">Só o Dono da loja pode mudar o WhatsApp.</p>}
-            <button type="submit" disabled={!ehDono || salvandoZap || whatsapp.replace(/\D/g, "") === whatsappSalvo.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "")} className={botaoPrimario}>
+            <button type="submit" disabled={!ehDono || salvandoZap || !zapMudou} className={botaoPrimario}>
               {salvandoZap ? "Salvando..." : "Salvar WhatsApp"}
             </button>
           </form>
@@ -347,7 +370,10 @@ export default function ConfiguracoesPage() {
         <section className={`${cardStyle} p-5`}>
           <h2 className="font-semibold mb-1">Segurança da conta</h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-            Ligue o código do app autenticador para ninguém entrar na sua conta só com a senha. Em aparelho novo, o sistema já pede um código pelo e-mail.
+            Em aparelho novo, o sistema já pede um código que chega no seu e-mail. Para ficar ainda mais seguro, dá para ligar o app autenticador.
+          </p>
+          <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
+            <strong>O que é o app autenticador:</strong> um aplicativo grátis para o celular (como o Google Authenticator) que mostra um número novo a cada 30 segundos. Só quem está com o seu celular na mão consegue entrar, mesmo que alguém descubra a sua senha.
           </p>
           <Link href="/seguranca" className={`${botaoPrimario} inline-flex`}>
             Abrir segurança da conta

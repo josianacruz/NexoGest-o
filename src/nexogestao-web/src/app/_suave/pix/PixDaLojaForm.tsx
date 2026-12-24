@@ -7,6 +7,7 @@ import { useEmpresa } from "../EmpresaContext";
 import { esquecerPixDaLoja } from "./usePixDaLoja";
 import { ondeOPixAparece } from "../../../lib/textosDoRamo";
 import { textoSemResposta } from "../../../lib/api";
+import { usePendente } from "../SalvarAlteracoes";
 
 interface Campos {
   tipoChavePix: TipoChavePix;
@@ -29,6 +30,7 @@ export default function PixDaLojaForm() {
   const { empresa, api } = useEmpresa();
   const ehDono = !!empresa?.podeAdministrar;
   const [c, setC] = useState<Campos>(VAZIO);
+  const [salvo, setSalvo] = useState<Campos>(VAZIO); // o que está gravado: para saber se mudou algo
   const [temPix, setTemPix] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -42,30 +44,40 @@ export default function PixDaLojaForm() {
         if (!p) return;
         setTemPix(p.temPix);
         setC(p.temPix ? paraCampos(p) : VAZIO);
+        setSalvo(p.temPix ? paraCampos(p) : VAZIO);
       })
       .catch(() => setAviso({ tipo: "erro", texto: "Não consegui ler o Pix da loja. Abra a tela de novo em alguns segundos." }))
       .finally(() => setCarregando(false));
   }, [empresa?.id]);
 
-  async function salvar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!empresa || salvando) return;
+  async function salvar(e?: React.FormEvent): Promise<boolean> {
+    e?.preventDefault();
+    if (!empresa || salvando) return false;
     setSalvando(true);
     setAviso(null);
     try {
       const r = await api("/pix", { method: "PUT", body: JSON.stringify({ ...c, chavePix: c.chavePix.trim() || null }) });
       const d = await r.json().catch(() => null);
-      if (!r.ok) return setAviso({ tipo: "erro", texto: d?.mensagem ?? "Não foi possível salvar o Pix." });
+      if (!r.ok) {
+        setAviso({ tipo: "erro", texto: d?.mensagem ?? "Não foi possível salvar o Pix." });
+        return false;
+      }
       setTemPix(d.temPix);
       setC(d.temPix ? paraCampos(d) : VAZIO);
+      setSalvo(d.temPix ? paraCampos(d) : VAZIO);
       esquecerPixDaLoja(empresa.id);
       setAviso({ tipo: "ok", texto: d.temPix ? "Pix salvo. O QR Code já aparece nas telas de pagamento." : "Pix tirado. O QR Code não aparece mais." });
+      return true;
     } catch {
       setAviso({ tipo: "erro", texto: textoSemResposta() });
+      return false;
     } finally {
       setSalvando(false);
     }
   }
+
+  const mudou = ehDono && !carregando && (Object.keys(c) as (keyof Campos)[]).some((k) => c[k] !== salvo[k]);
+  usePendente("pix", "Pix da loja", mudou, () => salvar());
 
   const escrever = (campo: keyof Campos) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setC((a) => ({ ...a, [campo]: e.target.value }));
 
