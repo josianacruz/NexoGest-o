@@ -29,10 +29,13 @@ test("loja: Início, Vender e Clientes (sem Agenda nem Comandas)", () => {
   assert.deepEqual(rotulos(LOJA), ["Início", "Vender", "Clientes"]);
 });
 
-test("depósito: Comandas, Vender e Entregas embaixo (igual restaurante)", () => {
-  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Comandas", "Vender", "Entregas"]);
+test("depósito: Vender, Entregas e Clientes; sem Cozinha nem Comandas", () => {
+  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Vender", "Entregas", "Clientes"]);
   const hrefs = gruposVisiveis(DEPOSITO).flatMap((g) => g.itens.map((i) => i.href));
-  assert.ok(hrefs.includes("/entregas") && hrefs.includes("/comandas") && hrefs.includes("/produtos"));
+  for (const ok of ["/entregas", "/vendas", "/caixa", "/produtos"]) assert.ok(hrefs.includes(ok), ok);
+  assert.ok(!hrefs.includes("/comandas") && !hrefs.includes("/cozinha"));
+  const comida = gruposVisiveis(COMIDA).flatMap((g) => g.itens.map((i) => i.href));
+  assert.ok(comida.includes("/comandas") && comida.includes("/cozinha"), "restaurante mantém");
 });
 
 test("serviços com venda: Início, Agenda e Vender", () => {
