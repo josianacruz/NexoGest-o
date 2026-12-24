@@ -27,6 +27,7 @@ import { filtrarNomeDeItem } from "../../../lib/campos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import CampoDesconto from "../../_components/CampoDesconto";
 import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
+import DividirConta, { esquecerDivisao } from "../../_suave/comandas/DividirConta";
 
 interface Produto {
   id: number;
@@ -446,6 +447,7 @@ export default function ComandasPage() {
       if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Cobranças até receber." });
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalComanda || undefined, forma: formaPagamento });
 
+      esquecerDivisao(empresaId, comandaAbertaId);
       fecharDrawer();
       await carregarTudo();
     } finally {
@@ -472,6 +474,7 @@ export default function ComandasPage() {
         return;
       }
 
+      esquecerDivisao(empresaId, comandaAbertaId);
       fecharDrawer();
       await carregarTudo();
     } finally {
@@ -754,6 +757,18 @@ export default function ComandasPage() {
                 R$ {totalAberta.toFixed(2)}
               </span>
             </div>
+
+            {empresaId && comandaAberta.itens.length > 0 && (
+              <DividirConta
+                key={comandaAberta.id}
+                empresaId={empresaId}
+                comandaId={comandaAberta.id}
+                titulo={`Comanda #${comandaAberta.numero}${comandaAberta.nomeCliente ? ` · ${comandaAberta.nomeCliente}` : ""}`}
+                itens={comandaAberta.itens.map((i) => ({ id: i.id, nome: i.nome, quantidade: i.quantidade, subtotal: subtotalDoItem(i) }))}
+                desconto={descontoDaComanda.desconto}
+                total={totalAberta}
+              />
+            )}
 
             <div className="border-t border-black/10 dark:border-white/10 pt-4 flex flex-col gap-3">
               <div className="flex flex-wrap gap-2 items-end">
