@@ -10,4 +10,6 @@ public class ItemCombo
     public int ProdutoId { get; set; }
     public Produto Produto { get; set; } = null!;
     public int Quantidade { get; set; }
+    // Dose em ml dentro do copão (ex.: 60 ml de whisky). 0 = item por unidade (Quantidade manda).
+    public int Ml { get; set; }
 }

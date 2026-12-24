@@ -47,6 +47,13 @@ public static class DesfazerVenda
             }
         }
 
+        if (!venda.Cancelada && itens.Count > 0)
+        {
+            var combosMl = await Combos.CarregarMlAsync(context, itens.Select(i => i.ProdutoId).Distinct());
+            await Combos.AplicarBaixasMlAsync(context,
+                Combos.BaixasMl(itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl), devolver: true);
+        }
+
         context.Pagamentos.RemoveRange(await context.Pagamentos.Where(p => p.VendaId == venda.Id).ToListAsync());
         context.ContasReceber.RemoveRange(await context.ContasReceber.Where(c => c.VendaId == venda.Id).ToListAsync());
         context.RegistrosVendaSemEstoque.RemoveRange(await context.RegistrosVendaSemEstoque.Where(r => r.VendaId == venda.Id).ToListAsync());

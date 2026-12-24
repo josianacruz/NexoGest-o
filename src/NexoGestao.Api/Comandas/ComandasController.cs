@@ -387,6 +387,16 @@ public class ComandasController : TenantControllerBase
             estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
         }
 
+        // Copão: confere se tem ml suficiente nas garrafas da ficha.
+        var combosMl = await Combos.CarregarMlAsync(Context, comanda.Itens.Select(i => i.ProdutoId));
+        var baixasMl = Combos.BaixasMl(comanda.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl);
+        foreach (var (produtoId, ml) in baixasMl)
+        {
+            var garrafa = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
+            if (garrafa is not null && Combos.MlDisponivel(garrafa) < ml)
+                return BadRequest(new { mensagem = $"Estoque insuficiente de {garrafa.Nome} para a dose." });
+        }
+
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
         {
             if (request.ValorRecebido < total)
@@ -459,6 +469,8 @@ public class ComandasController : TenantControllerBase
 
         foreach (var (produtoId, estoqueFinal) in estoqueFinalPorProduto)
             await EstoqueUtil.DefinirEstoqueAsync(Context, produtoId, estoqueFinal);
+
+        await Combos.AplicarBaixasMlAsync(Context, baixasMl);
 
         await transacao.CommitAsync();
 
