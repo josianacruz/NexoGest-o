@@ -50,14 +50,18 @@ export interface ItemDeBusca {
 /**
  * Sugestões de produto para o campo "Código de barras ou nome": uma letra já basta ("K" mostra tudo com K).
  * Procura no nome, no código e no nome dos itens de um combo. O que começa com o texto vem primeiro.
+ * Digitar "/" mostra todos os produtos (sem limite), para escolher na lista; "/kit" mostra todos com "kit".
  */
 export function sugerirProdutos<T extends ItemDeBusca>(produtos: T[], texto: string, limite = 8): T[] {
-  if (!semAcento(texto)) return [];
+  const digitado = texto.trim();
+  const mostrarTodos = digitado.startsWith("/");
+  const termo = mostrarTodos ? digitado.slice(1).trim() : digitado;
+  if (!mostrarTodos && !semAcento(termo)) return [];
   return produtos
-    .filter((p) => combina(texto, [p.nome, p.codigoBarras, ...(p.itensCombo ?? []).map((i) => i.nome)]))
-    .map((p, ordem) => ({ p, ordem, nota: nota(texto, p.nome, p.codigoBarras) }))
+    .filter((p) => !termo || combina(termo, [p.nome, p.codigoBarras, ...(p.itensCombo ?? []).map((i) => i.nome)]))
+    .map((p, ordem) => ({ p, ordem, nota: termo ? nota(termo, p.nome, p.codigoBarras) : 5 }))
     .sort((a, b) => a.nota - b.nota || a.p.nome.localeCompare(b.p.nome, "pt-BR") || a.ordem - b.ordem)
-    .slice(0, limite)
+    .slice(0, mostrarTodos ? produtos.length : limite)
     .map((x) => x.p);
 }
 
