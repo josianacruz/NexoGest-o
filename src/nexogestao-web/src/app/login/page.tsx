@@ -166,6 +166,11 @@ export default function LoginPage() {
               Lembrar meu e-mail neste aparelho
             </label>
 
+            {/* O que acontece de verdade (AuthController.Login): aparelho novo ou cidade diferente recebe código por e-mail;
+                quem ligou o app autenticador digita o código do app. No aparelho de sempre, só a senha. */}
+            <p className={`rounded-2xl p-3 text-sm ${SUAVE.seloInfo}`}>
+              <strong>Entrando por um aparelho novo?</strong> Depois da senha, vamos mandar um código de 6 números para o seu e-mail (quem usa o app autenticador digita o código do app). Não passe esse código para ninguém, nem para quem disser que é do suporte.
+            </p>
             {erro && (
               <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
                 {erro}

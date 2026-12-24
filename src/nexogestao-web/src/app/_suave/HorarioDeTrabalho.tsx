@@ -5,6 +5,7 @@ import { textoDoErro } from "../../lib/api";
 import { NOMES_DIAS, OPCOES_HORA, ORDEM_NA_TELA, SEMANA_PADRAO, validarSemana, type DiaTrabalho } from "../../lib/horarioTrabalho";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE } from "./tokens";
+import { usePendente } from "./SalvarAlteracoes";
 
 // Configurações > Horário de trabalho: em quais dias a loja atende e de que hora até que hora.
 // É a regra única da agenda: a página de agendamento das clientes só oferece horários dentro dela (e o servidor recusa
@@ -31,6 +32,8 @@ export default function HorarioDeTrabalho() {
     })();
   }, [empresa?.id]);
 
+  usePendente("horario", "Horário de trabalho", alterado && !!empresa?.modulos.includes("Agenda"), () => salvar());
+
   if (!empresa?.modulos.includes("Agenda")) return null;
 
   const mudar = (diaSemana: number, parte: Partial<DiaTrabalho>) => {
@@ -48,9 +51,12 @@ export default function HorarioDeTrabalho() {
     setAviso(null);
   }
 
-  async function salvar() {
+  async function salvar(): Promise<boolean> {
     const erro = validarSemana(semana);
-    if (erro) return setAviso({ tipo: "erro", texto: erro });
+    if (erro) {
+      setAviso({ tipo: "erro", texto: erro });
+      return false;
+    }
     setSalvando(true);
     setAviso(null);
     try {
@@ -59,12 +65,17 @@ export default function HorarioDeTrabalho() {
         body: JSON.stringify({ dias: semana.map((d) => ({ diaSemana: d.diaSemana, ativo: d.ativo, horaInicio: d.horaInicio, horaFim: d.horaFim })) }),
       });
       const d = await r.json().catch(() => null);
-      if (!r.ok) return setAviso({ tipo: "erro", texto: d?.mensagem ?? (r.status === 403 ? "Só o Dono da loja pode mudar o horário de trabalho." : "Não foi possível salvar. Tente de novo.") });
+      if (!r.ok) {
+        setAviso({ tipo: "erro", texto: d?.mensagem ?? (r.status === 403 ? "Só o Dono da loja pode mudar o horário de trabalho." : "Não foi possível salvar. Tente de novo.") });
+        return false;
+      }
       setSemana(d);
       setAlterado(false);
       setAviso({ tipo: "ok", texto: "Horário salvo. Os clientes só veem horários dentro dele." });
+      return true;
     } catch (e) {
       setAviso({ tipo: "erro", texto: textoDoErro(e, "Não foi possível salvar. Tente de novo.") });
+      return false;
     } finally {
       setSalvando(false);
     }

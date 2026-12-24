@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { combinaComBusca } from "../../../lib/buscaDeLoja";
 import { API_URL, apiFetch, textoDoErro } from "../../../lib/api";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { useEmpresa } from "../../_suave/EmpresaContext";
@@ -85,6 +86,7 @@ export default function AdminPage() {
   const [aplicando, setAplicando] = useState<{ empresa: EmpresaAdmin; perfil: PerfilAplicavel } | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [uso, setUso] = useState<UsoDoServidor | null>(null);
+  const [busca, setBusca] = useState("");
 
   const token = () => localStorage.getItem("nexo_token") ?? "";
 
@@ -167,6 +169,7 @@ export default function AdminPage() {
     );
   }
 
+  const filtradas = lista.filter((e) => combinaComBusca(busca, [separarNomeEslogan(e.nome).nome, ...e.donos, ...(e.telefones ?? [])]));
   const desligaria = aplicando ? aplicando.empresa.modulos.filter((m) => m !== "Afiliados" && m !== "ChamarDeVolta" && !PERFIS[aplicando.perfil].modulos.includes(m)) : [];
   const ligaria = aplicando ? PERFIS[aplicando.perfil].modulos.filter((m) => !aplicando.empresa.modulos.includes(m)) : [];
 
@@ -200,8 +203,16 @@ export default function AdminPage() {
 
       {uso && <PainelDeUso uso={uso} />}
 
+      <div>
+        <label htmlFor="busca-loja" className={SUAVE.rotulo}>
+          Procurar loja
+        </label>
+        <input id="busca-loja" type="search" className={SUAVE.campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome da loja, da dona ou telefone" autoComplete="off" />
+        {busca.trim() && <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>{filtradas.length === 0 ? "Nenhuma loja com esse nome." : `${filtradas.length} de ${lista.length} lojas`}</p>}
+      </div>
+
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {lista.map((e) => (
+        {filtradas.map((e) => (
           <li key={e.id} className={`${SUAVE.cartao} flex min-w-0 flex-col gap-3 p-4`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">

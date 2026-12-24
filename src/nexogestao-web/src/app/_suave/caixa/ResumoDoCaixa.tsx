@@ -59,8 +59,8 @@ export default function ResumoDoCaixa({ caixa }: { caixa: DetalheDoCaixa }) {
         <ul className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-700">
           <Linha rotulo="Troco da abertura" valor={caixa.valorAbertura} />
           <Linha rotulo="Vendas em dinheiro" valor={dinheiroRecebido} sinal="+" />
-          <Linha rotulo="Entradas avulsas" valor={r.suprimentos} sinal="+" />
-          <Linha rotulo="Retiradas (sangria)" valor={r.sangrias} sinal="−" />
+          <Linha rotulo="Dinheiro que pus (sem ser venda)" valor={r.suprimentos} sinal="+" />
+          <Linha rotulo="Dinheiro que tirei" valor={r.sangrias} sinal="−" />
           <Linha rotulo={caixa.aberto ? "Deve ter agora" : "Devia ter"} valor={caixa.dinheiroEsperado} forte />
           {caixa.valorContado !== null && <Linha rotulo="Contado ao fechar" valor={caixa.valorContado} forte />}
         </ul>
@@ -79,7 +79,7 @@ export function ListasDoCaixa({ caixa }: { caixa: DetalheDoCaixa }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <section className={`${SUAVE.cartao} p-4`}>
-        <h2 className="text-sm font-semibold">Entradas e retiradas</h2>
+        <h2 className="text-sm font-semibold">Dinheiro que pus e tirei</h2>
         {caixa.movimentos.length === 0 ? (
           <p className={`mt-2 text-sm ${SUAVE.textoFraco}`}>Nenhuma ainda.</p>
         ) : (
@@ -89,7 +89,7 @@ export function ListasDoCaixa({ caixa }: { caixa: DetalheDoCaixa }) {
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{m.descricao}</span>
                   <span className={`text-xs ${SUAVE.textoFraco}`}>
-                    {hora(m.data)} · {m.tipo === "Sangria" ? "Retirada" : "Entrada"}
+                    {hora(m.data)} · {m.tipo === "Sangria" ? "Tirei" : "Pus"}
                   </span>
                 </span>
                 <span className={`shrink-0 font-semibold tabular-nums ${m.tipo === "Sangria" ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`}>
