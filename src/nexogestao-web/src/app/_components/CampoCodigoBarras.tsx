@@ -8,7 +8,7 @@ import { normalizarCodigo } from "../../lib/codigoBarras";
 // Campo único para o código de barras: aceita leitor USB/Bluetooth (que "digita" o código e aperta Enter),
 // digitação à mão + Enter, e o botão 📷 que abre a câmera do celular.
 // Com `sugestoes`, a cada letra ou número digitado aparece a lista do que combina, para tocar e escolher.
-export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void };
+export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void; limparAviso: () => void };
 export type SugestaoDoCampo = { id: number; titulo: string; detalhe?: string };
 
 const CampoCodigoBarras = forwardRef<
@@ -41,6 +41,7 @@ const CampoCodigoBarras = forwardRef<
     focar: () => input.current?.focus(),
     abrirCamera: () => setCamera(true),
     fecharCamera: () => setCamera(false),
+    limparAviso: () => setAviso(null),
   }));
 
   const lista = sugestoes && aoEscolher && texto.trim() ? sugestoes(texto) : [];

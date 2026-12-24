@@ -297,10 +297,11 @@ function VendasConteudo() {
   function adicionarAoCarrinho() {
     const produto = produtos.find((p) => p.id === Number(produtoSelecionado));
     if (!produto) return;
-
-    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
+    // Limpa a escolha antes de somar: toque repetido não adiciona a mesma quantidade de novo.
     setProdutoSelecionado("");
     setQuantidade("1");
+    campoCodigo.current?.limparAviso();
+    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
   }
 
   // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1). Digitado também aceita o nome.
@@ -776,7 +777,7 @@ function VendasConteudo() {
                     className={`${inputStyle} w-20`}
                   />
                 </div>
-                <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario}>
+                <button type="button" onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={produtoSelecionado ? botaoPrimario : botaoSecundario}>
                   + Adicionar
                 </button>
                 {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>}
@@ -786,21 +787,11 @@ function VendasConteudo() {
 
           {carrinho.length > 0 && (
             <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden mb-4">
-              <table className="tabela-cartoes w-full text-sm">
-                <thead>
-                  <tr className="text-left text-black/60 dark:text-white/60 bg-black/[0.02] dark:bg-white/[0.03]">
-                    <th className="py-2 px-3 font-medium">Produto</th>
-                    <th className="py-2 px-3 font-medium">Qtd.</th>
-                    <th className="py-2 px-3 font-medium">Preço</th>
-                    <th className="py-2 px-3 font-medium">Subtotal</th>
-                    <th className="py-2 px-3"></th>
-                  </tr>
-                </thead>
-                <tbody>
+              <ul className="divide-y divide-black/5 dark:divide-white/5 text-sm">
                   {carrinho.map((item) => (
-                    <tr key={item.produtoId} className="border-t border-black/5 dark:border-white/5">
-                      <td className="py-2 px-3">{item.nome}</td>
-                      <td className="py-2 px-3">
+                    <li key={item.produtoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                      <span className="min-w-28 flex-1 truncate font-medium">{item.nome}</span>
+                      <span className="flex items-center">
                         {interesseId ? (
                           item.quantidade
                         ) : (
@@ -809,23 +800,23 @@ function VendasConteudo() {
                               type="button"
                               aria-label={`Tirar um ${item.nome}`}
                               onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, -1))}
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                              className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
                             >
                               −
                             </button>
-                            <span className="min-w-6 text-center font-semibold">{item.quantidade}</span>
+                            <span className="min-w-5 text-center font-semibold">{item.quantidade}</span>
                             <button
                               type="button"
                               aria-label={`Mais um ${item.nome}`}
                               onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, 1))}
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                              className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
                             >
                               +
                             </button>
                           </div>
                         )}
-                      </td>
-                      <td className="py-2 px-3">
+                      </span>
+                      <span className="text-xs text-black/60 dark:text-white/60">
                         <span className={precoCombinado(item) !== null ? "text-slate-500 line-through" : ""}>
                           {textoDasFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco)}
                         </span>
@@ -860,19 +851,18 @@ function VendasConteudo() {
                           conferirPrecoCombinado(lerValor(precosCombinados[item.produtoId]), subtotalNormal(item), item.quantidade).erro && (
                             <div className="mt-1 text-xs text-red-600">O preço combinado não pode ser maior que o normal.</div>
                           )}
-                      </td>
-                      <td className="py-2 px-3 font-medium">R$ {subtotalDoItem(item).toFixed(2)}</td>
-                      <td className="py-2 px-3 text-right">
+                      </span>
+                      <span className="font-semibold">R$ {subtotalDoItem(item).toFixed(2)}</span>
+                      <span>
                         {!interesseId && (
                           <button onClick={() => removerDoCarrinho(item.produtoId)} className="text-red-600 hover:underline text-xs font-medium">
                             remover
                           </button>
                         )}
-                      </td>
-                    </tr>
+                      </span>
+                    </li>
                   ))}
-                </tbody>
-              </table>
+              </ul>
             </div>
           )}
 
