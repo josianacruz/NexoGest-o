@@ -952,11 +952,6 @@ function VendasConteudo() {
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3 mb-4">
-            <span className="text-sm font-medium text-black/70 dark:text-white/70">Total da venda</span>
-            <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</span>
-          </div>
-
           <div className="flex flex-wrap gap-3 items-end mb-4">
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Cliente</label>
@@ -1168,8 +1163,8 @@ function VendasConteudo() {
                     : "Informe a data de vencimento do fiado para poder finalizar."}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="shrink-0">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
                 <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
                 <div className="whitespace-nowrap text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
               </div>
@@ -1177,7 +1172,7 @@ function VendasConteudo() {
                 type="button"
                 onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
                 disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
-                className={`${botaoSecundario} min-w-0 flex-1 px-2 text-center leading-tight`}
+                className={`${botaoSecundario} w-full whitespace-nowrap`}
               >
                 Finalizar e vender outra
               </button>
@@ -1190,7 +1185,7 @@ function VendasConteudo() {
                   (formaPagamento === "Fiado" && !dataVencimento) ||
                   !!erroValorFinal
                 }
-                className={`${botaoPrimario} min-w-0 flex-1 px-2 text-center leading-tight`}
+                className={`${botaoPrimario} w-full whitespace-nowrap`}
               >
                 {salvando ? "Salvando..." : "Finalizar venda"}
               </button>
@@ -1240,6 +1235,8 @@ function VendasConteudo() {
           </div>
         )}
 
+        {!mostrarNovaVenda && (
+        <section className="mt-10 border-t border-black/10 pt-6 dark:border-white/10">
         <h2 data-ajuda="venda-historico" className="text-sm font-semibold mb-4">Histórico de vendas</h2>
 
         {vendas.length > 0 && (
@@ -1371,6 +1368,8 @@ function VendasConteudo() {
             </tbody>
           </table>
         </div>
+        </section>
+        )}
       </main>
 
       {vendaDetalhe && (
