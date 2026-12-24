@@ -219,30 +219,40 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-// Migrations: se existir ConnectionStrings:Migracoes (conexão DIRETA do Neon, sem "-pooler"), é ela que aplica as migrations.
-// O pooler do Neon (PgBouncer) é ótimo para as consultas do dia a dia, mas não combina com o bloqueio que o EF usa
-// para migrar. Sem essa configuração, tudo segue como antes (usa a DefaultConnection).
-var conexaoMigracoes = builder.Configuration.GetConnectionString("Migracoes");
-if (!string.IsNullOrWhiteSpace(conexaoMigracoes))
-{
-    using var dbMigracao = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConexaoBanco.Ajustar(conexaoMigracoes)).Options);
-    dbMigracao.Database.Migrate();
-}
-else
-{
-    // Sem a conexão de migrations, a conexão do dia a dia só migra quando há migration pendente. Assim o sistema
-    // pode usar um usuário do banco que só lê e grava dados (tools/dev/acesso-minimo.sql), sem poder mexer em tabelas.
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    if (db.Database.GetPendingMigrations().Any())
-        db.Database.Migrate();
-}
-
-// Loja de demonstração Depósito GM (seed idempotente, direto no banco; ver Data/SeedDepositoGm.cs).
-// Roda DEPOIS que a API já abriu a porta, em segundo plano: se o banco estiver lento/acordando,
-// o seed nunca segura a subida nem faz o Render reprovar o deploy por não abrir a porta a tempo.
+// Migrations + seed da loja de demonstração rodam DEPOIS que a API já abriu a porta, em segundo
+// plano e com novas tentativas: banco acordando/lento (Neon) ou migration demorando nunca segura
+// a subida nem faz o Render reprovar o deploy por não abrir a porta a tempo (foi o que derrubou
+// os deploys de 24/12/2026, mesmo com o seed já em segundo plano — faltavam as migrations).
+// Se algo falhar, fica no log e tenta de novo; a API continua no ar com a versão anterior do banco.
 app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
 {
+    for (var tentativa = 1; tentativa <= 6; tentativa++)
+    {
+        try
+        {
+            // Se existir ConnectionStrings:Migracoes (conexão DIRETA do Neon, sem "-pooler"), é ela
+            // que aplica as migrations: o pooler não combina com o bloqueio que o EF usa para migrar.
+            var conexaoMigracoes = builder.Configuration.GetConnectionString("Migracoes");
+            if (!string.IsNullOrWhiteSpace(conexaoMigracoes))
+            {
+                using var dbMigracao = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConexaoBanco.Ajustar(conexaoMigracoes)).Options);
+                await dbMigracao.Database.MigrateAsync();
+            }
+            else
+            {
+                using var scope = app.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if ((await db.Database.GetPendingMigrationsAsync()).Any())
+                    await db.Database.MigrateAsync();
+            }
+            break;
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogError(ex, "Migration falhou (tentativa {Tentativa}/6); a API segue no ar e tenta de novo.", tentativa);
+            if (tentativa < 6) await Task.Delay(TimeSpan.FromSeconds(15));
+        }
+    }
     using var scopeSeed = app.Services.CreateScope();
     var dbSeed = scopeSeed.ServiceProvider.GetRequiredService<AppDbContext>();
     await SeedDepositoGm.GarantirAsync(dbSeed, builder.Configuration, app.Logger);
