@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -357,15 +358,15 @@ export default function InteressesPage() {
               </div>
               <div>
                 <div className={labelStyle}>Total</div>
-                <div className="font-semibold">R$ {vendaPopup.total.toFixed(2)}</div>
+                <div className="font-semibold">{reais(vendaPopup.total)}</div>
               </div>
             </div>
 
             {vendaPopup.troco != null && vendaPopup.troco > 0 && (
-              <p className="text-green-600 font-medium">Troco: R$ {vendaPopup.troco.toFixed(2)}</p>
+              <p className="text-green-600 font-medium">Troco: {reais(vendaPopup.troco)}</p>
             )}
             {vendaPopup.saldoDevedor != null && vendaPopup.saldoDevedor > 0 && (
-              <p className="text-amber-600 font-medium">Saldo devedor: R$ {vendaPopup.saldoDevedor.toFixed(2)}</p>
+              <p className="text-amber-600 font-medium">Saldo devedor: {reais(vendaPopup.saldoDevedor)}</p>
             )}
 
             <div className="flex justify-end mt-1">

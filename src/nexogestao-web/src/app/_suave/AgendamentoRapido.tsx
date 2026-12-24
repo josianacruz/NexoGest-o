@@ -1,4 +1,5 @@
 "use client";
+import { mascaraTelefone } from "../../lib/campos";
 
 import { combina } from "../../lib/buscaRapida";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,6 +44,7 @@ export default function AgendamentoRapido({
   horarioInicial?: { dia: string; hora: string } | null;
 }) {
   const { empresa, api } = useEmpresa();
+  const palavraNova = empresa?.tipoNegocio === "Beleza" || empresa?.tipoNegocio === "Saude" ? "Nova cliente" : "Novo cliente";
   const hoje = isoDoDia(new Date());
 
   const [clientes, setClientes] = useState<ClienteResumo[]>([]);
@@ -251,10 +253,10 @@ export default function AgendamentoRapido({
                 <p className={SUAVE.rotulo}>Para quem?</p>
                 {novoCliente ? (
                   <div className="space-y-2">
-                    <input className={SUAVE.campo} placeholder="Nome do cliente" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} autoFocus />
-                    <input className={SUAVE.campo} placeholder="Celular com DDD (opcional)" inputMode="tel" value={novoTelefone} onChange={(e) => setNovoTelefone(e.target.value)} />
+                    <input className={SUAVE.campo} placeholder="Nome" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} autoFocus />
+                    <input className={SUAVE.campo} placeholder="Celular com DDD (opcional)" inputMode="tel" value={novoTelefone} onChange={(e) => setNovoTelefone(mascaraTelefone(e.target.value))} />
                     <button type="button" onClick={() => setNovoCliente(false)} className="text-xs font-semibold text-violet-700 underline dark:text-violet-200">
-                      Escolher um cliente que já existe
+                      Escolher alguém que já está cadastrado
                     </button>
                   </div>
                 ) : (
@@ -276,7 +278,7 @@ export default function AgendamentoRapido({
                         }}
                         className={SUAVE.chip}
                       >
-                        + {busca.trim() && clientesFiltrados.length === 0 ? `Cadastrar “${busca.trim()}”` : "Cliente novo"}
+                        + {busca.trim() && clientesFiltrados.length === 0 ? `Cadastrar “${busca.trim()}”` : palavraNova}
                       </button>
                     </div>
                   </div>

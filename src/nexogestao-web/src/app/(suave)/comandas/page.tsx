@@ -1,5 +1,7 @@
 "use client";
+import { mostrarTelefone } from "../../../lib/telefone";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -634,7 +636,7 @@ export default function ComandasPage() {
                   <span className="text-xs text-black/60 dark:text-white/60">
                     {qtdItens} {qtdItens === 1 ? "item" : "itens"}
                   </span>
-                  <span className="font-semibold mt-1">R$ {total.toFixed(2)}</span>
+                  <span className="font-semibold mt-1">{reais(total)}</span>
                 </div>
               );
             })}
@@ -656,7 +658,7 @@ export default function ComandasPage() {
                 <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>
                 {resumoDoSite(comandaAberta) && <p>{resumoDoSite(comandaAberta)}</p>}
                 {comandaAberta.endereco && <p>Entregar em: {comandaAberta.endereco}</p>}
-                {comandaAberta.celular && <p>WhatsApp: {comandaAberta.celular}</p>}
+                {comandaAberta.celular && <p>WhatsApp: {mostrarTelefone(comandaAberta.celular)}</p>}
                 {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
                 {comandaAberta.pagarPorPix && (
                   <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
@@ -695,7 +697,7 @@ export default function ComandasPage() {
                           </div>
                         </td>
                         <td className="py-2 px-3 text-right font-medium">
-                          R$ {subtotalDoItem(item).toFixed(2)}
+                          {reais(subtotalDoItem(item))}
                         </td>
                         <td className="py-2 px-3 text-right">
                           <button
@@ -771,7 +773,7 @@ export default function ComandasPage() {
             <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3">
               <span className="text-sm font-medium text-black/70 dark:text-white/70">Total</span>
               <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-                R$ {totalAberta.toFixed(2)}
+                {reais(totalAberta)}
               </span>
             </div>
 
@@ -912,7 +914,7 @@ export default function ComandasPage() {
                     </div>
                     <div>
                       <div className={labelStyle}>Valor</div>
-                      <div>R$ {(totalAberta - valorPago).toFixed(2)}</div>
+                      <div>{reais((totalAberta - valorPago))}</div>
                     </div>
                     <div>
                       <div className={labelStyle}>Vencimento</div>
@@ -932,13 +934,13 @@ export default function ComandasPage() {
               )}
 
               {trocoCalculado !== null && (
-                <p className="text-sm font-medium text-green-600">Troco: R$ {trocoCalculado.toFixed(2)}</p>
+                <p className="text-sm font-medium text-green-600">Troco: {reais(trocoCalculado)}</p>
               )}
               {faltante > 0 && formaPagamento === "Dinheiro" && (
                 <p className="text-sm font-medium text-amber-600">
                   {clienteSelecionado
-                    ? `Fica devendo: R$ ${faltante.toFixed(2)}`
-                    : `Falta R$ ${faltante.toFixed(2)} — selecione um cliente pra registrar como fiado`}
+                    ? `Fica devendo: ${reais(faltante)}`
+                    : `Falta ${reais(faltante)} — selecione um cliente pra registrar como fiado`}
                 </p>
               )}
               {erro && <p className="text-sm text-red-600">{erro}</p>}

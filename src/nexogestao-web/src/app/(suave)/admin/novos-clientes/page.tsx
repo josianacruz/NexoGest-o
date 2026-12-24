@@ -1,4 +1,5 @@
 "use client";
+import { mostrarTelefone } from "../../../../lib/telefone";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -174,7 +175,7 @@ export default function NovosClientesPage() {
                     ))}
                     {c.telefone && (
                       <p className="flex flex-wrap items-center gap-2">
-                        <span className={`text-xs ${SUAVE.textoSuave}`}>{c.telefone}</span>
+                        <span className={`text-xs ${SUAVE.textoSuave}`}>{mostrarTelefone(c.telefone)}</span>
                         {zap && (
                           <a href={zap} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSecundario} !min-h-0 !py-1.5 text-xs`}>
                             Chamar no WhatsApp

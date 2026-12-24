@@ -1,5 +1,7 @@
 "use client";
+import { mascaraTelefone } from "../../../lib/campos";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -702,7 +704,7 @@ export default function AgendaPage() {
           <span className="text-black/60 dark:text-white/60"> — {a.servicoNome}</span>
         </div>
         <div className="flex items-center justify-between text-sm">
-          <span className="text-black/60 dark:text-white/60">R$ {a.valor.toFixed(2)}</span>
+          <span className="text-black/60 dark:text-white/60">{reais(a.valor)}</span>
           {a.observacao && <span className="text-black/60 dark:text-white/55 truncate max-w-[60%]">{a.observacao}</span>}
         </div>
         {PROXIMOS_STATUS[a.status].length > 0 && concluindoId !== a.id && reagendandoId !== a.id && (
@@ -823,7 +825,7 @@ export default function AgendaPage() {
             )}
             {Number(valorRecebidoConclusao || "0") < a.valor && (
               <p className="text-xs text-amber-600 dark:text-amber-500">
-                Restante de R$ {(a.valor - Number(valorRecebidoConclusao || "0")).toFixed(2)} vira cobrança pendente.
+                Restante de {reais((a.valor - Number(valorRecebidoConclusao || "0")))} vira cobrança pendente.
               </p>
             )}
             <div className="flex gap-2">
@@ -953,7 +955,7 @@ export default function AgendaPage() {
             <ul className="flex flex-col gap-0.5 text-black/70 dark:text-white/70">
               {resumo.cobrancasPendentes.map((c) => (
                 <li key={c.id}>
-                  {c.clienteNome} — R$ {c.valor.toFixed(2)} ({c.motivo})
+                  {c.clienteNome} — {reais(c.valor)} ({c.motivo})
                 </li>
               ))}
             </ul>
@@ -969,7 +971,7 @@ export default function AgendaPage() {
               {novaCliente ? (
                 <div className="grid gap-2">
                   <input id="agenda-cliente" value={nomeNova} onChange={(e) => setNomeNova(e.target.value)} placeholder="Nome" maxLength={120} autoFocus className={inputStyle} />
-                  <input value={telefoneNova} onChange={(e) => setTelefoneNova(e.target.value)} placeholder="Celular com DDD (pode deixar em branco)" type="tel" inputMode="tel" maxLength={20} aria-label="Celular com DDD" className={inputStyle} />
+                  <input value={telefoneNova} onChange={(e) => setTelefoneNova(mascaraTelefone(e.target.value))} placeholder="Celular com DDD (pode deixar em branco)" type="tel" inputMode="tel" maxLength={20} aria-label="Celular com DDD" className={inputStyle} />
                   <button type="button" onClick={() => setNovaCliente(false)} className={`${botaoTexto} self-start`}>
                     Escolher alguém que já está cadastrado
                   </button>
@@ -1001,7 +1003,7 @@ export default function AgendaPage() {
                 <option value="">Selecione</option>
                 {servicos.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.nome} — {s.duracaoMinutos} min — R$ {s.preco.toFixed(2)}
+                    {s.nome} — {s.duracaoMinutos} min — {reais(s.preco)}
                   </option>
                 ))}
               </select>

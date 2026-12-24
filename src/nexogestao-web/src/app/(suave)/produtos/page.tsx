@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { combina } from "../../../lib/buscaRapida";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -523,7 +524,7 @@ export default function ProdutosPage() {
                     </td>
                     <td className="py-2.5 px-4">{p.categoria}</td>
                     <td className="py-2.5 px-4">
-                      R$ {p.preco.toFixed(2)}
+                      {reais(p.preco)}
                       {(p.faixasPreco?.length ?? 0) > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{textoDasFaixas(p.preco, p.faixasPreco)}</div>
                       )}

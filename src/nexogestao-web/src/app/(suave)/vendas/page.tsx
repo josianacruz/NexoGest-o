@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -735,7 +736,7 @@ function VendasConteudo() {
                             onClick={() => setEditandoPreco(item.produtoId)}
                             className="ml-2 text-xs font-semibold text-violet-700 underline dark:text-violet-300"
                           >
-                            {precoCombinado(item) !== null ? `R$ ${precoCombinado(item)!.toFixed(2)} cada` : "Dar desconto"}
+                            {precoCombinado(item) !== null ? `${reais(precoCombinado(item)!)} cada` : "Dar desconto"}
                           </button>
                         )}
                         {editandoPreco === item.produtoId && (
@@ -761,7 +762,7 @@ function VendasConteudo() {
                             <div className="mt-1 text-xs text-red-600">O preço combinado não pode ser maior que o normal.</div>
                           )}
                       </td>
-                      <td className="py-2 px-3 font-medium">R$ {subtotalDoItem(item).toFixed(2)}</td>
+                      <td className="py-2 px-3 font-medium">{reais(subtotalDoItem(item))}</td>
                       <td className="py-2 px-3 text-right">
                         {!interesseId && (
                           <button onClick={() => removerDoCarrinho(item.produtoId)} className="text-red-600 hover:underline text-xs font-medium">
@@ -825,14 +826,14 @@ function VendasConteudo() {
                 </p>
               </div>
               {descontoTotal > 0 && (
-                <span className="pb-2 text-sm text-emerald-700 dark:text-emerald-300">Desconto: − R$ {descontoTotal.toFixed(2)}</span>
+                <span className="pb-2 text-sm text-emerald-700 dark:text-emerald-300">Desconto: − {reais(descontoTotal)}</span>
               )}
             </div>
           )}
 
           <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3 mb-4">
             <span className="text-sm font-medium text-black/70 dark:text-white/70">Total da venda</span>
-            <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</span>
+            <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{reais(totalCarrinho)}</span>
           </div>
 
           <div className="flex flex-wrap gap-3 items-end mb-4">
@@ -1001,7 +1002,7 @@ function VendasConteudo() {
                 </div>
                 <div>
                   <div className={labelStyle}>Valor</div>
-                  <div>R$ {(totalCarrinho - valorPago).toFixed(2)}</div>
+                  <div>{reais((totalCarrinho - valorPago))}</div>
                 </div>
                 <div>
                   <div className={labelStyle}>Vencimento</div>
@@ -1022,13 +1023,13 @@ function VendasConteudo() {
 
           <div className="flex flex-col gap-1 mb-4">
             {trocoCalculado !== null && (
-              <p className="text-sm font-medium text-green-600">Troco: R$ {trocoCalculado.toFixed(2)}</p>
+              <p className="text-sm font-medium text-green-600">Troco: {reais(trocoCalculado)}</p>
             )}
             {faltante > 0 && formaPagamento === "Dinheiro" && (
               <p className="text-sm font-medium text-amber-600">
                 {clienteSelecionado
-                  ? `Fica devendo: R$ ${faltante.toFixed(2)}`
-                  : `Falta R$ ${faltante.toFixed(2)} — selecione um cliente pra registrar como fiado`}
+                  ? `Fica devendo: ${reais(faltante)}`
+                  : `Falta ${reais(faltante)} — selecione um cliente pra registrar como fiado`}
               </p>
             )}
             {avisoEstoque && <p className="text-sm font-medium text-amber-600">{avisoEstoque}</p>}
@@ -1136,11 +1137,11 @@ function VendasConteudo() {
                   <td className="py-2.5 px-4">
                     {v.cancelada ? (
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="line-through text-black/45 dark:text-white/45">R$ {v.total.toFixed(2)}</span>
+                        <span className="line-through text-black/45 dark:text-white/45">{reais(v.total)}</span>
                         <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-400/15 dark:text-rose-200">Cancelada</span>
                       </span>
                     ) : (
-                      <>R$ {v.total.toFixed(2)}</>
+                      <>{reais(v.total)}</>
                     )}
                   </td>
                   <td className="py-2.5 px-4">
@@ -1148,11 +1149,11 @@ function VendasConteudo() {
                     {v.parcelas && v.parcelas > 1 ? ` ${v.parcelas}x` : ""}
                   </td>
                   <td className="py-2.5 px-4">
-                    {v.troco != null && v.troco > 0 && <span>Troco: R$ {v.troco.toFixed(2)}</span>}
+                    {v.troco != null && v.troco > 0 && <span>Troco: {reais(v.troco)}</span>}
                     {v.saldoDevedor != null && v.saldoDevedor > 0 && (
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-amber-600 whitespace-nowrap">
-                          {v.clienteNome ?? "cliente"} deve R$ {v.saldoDevedor.toFixed(2)}
+                          {v.clienteNome ?? "cliente"} deve {reais(v.saldoDevedor)}
                         </span>
                         <input
                           type="number"
@@ -1248,7 +1249,7 @@ function VendasConteudo() {
               </div>
               <div>
                 <div className={labelStyle}>Total</div>
-                <div className="font-semibold">R$ {vendaDetalhe.total.toFixed(2)}</div>
+                <div className="font-semibold">{reais(vendaDetalhe.total)}</div>
               </div>
             </div>
 
@@ -1268,7 +1269,7 @@ function VendasConteudo() {
                       <tr key={i} className="border-t border-black/5 dark:border-white/5">
                         <td className="py-2 px-3">{produto?.nome ?? `Produto #${item.produtoId}`}</td>
                         <td className="py-2 px-3">{item.quantidade}</td>
-                        <td className="py-2 px-3">R$ {item.precoUnitario.toFixed(2)}</td>
+                        <td className="py-2 px-3">{reais(item.precoUnitario)}</td>
                       </tr>
                     );
                   })}
@@ -1277,13 +1278,13 @@ function VendasConteudo() {
             </div>
 
             {(vendaDetalhe.desconto ?? 0) > 0 && (
-              <p className="text-emerald-700 dark:text-emerald-300 font-medium">Desconto dado: R$ {vendaDetalhe.desconto!.toFixed(2)}</p>
+              <p className="text-emerald-700 dark:text-emerald-300 font-medium">Desconto dado: {reais(vendaDetalhe.desconto!)}</p>
             )}
             {vendaDetalhe.troco != null && vendaDetalhe.troco > 0 && (
-              <p className="text-green-600 font-medium">Troco: R$ {vendaDetalhe.troco.toFixed(2)}</p>
+              <p className="text-green-600 font-medium">Troco: {reais(vendaDetalhe.troco)}</p>
             )}
             {vendaDetalhe.saldoDevedor != null && vendaDetalhe.saldoDevedor > 0 && (
-              <p className="text-amber-600 font-medium">Saldo devedor: R$ {vendaDetalhe.saldoDevedor.toFixed(2)}</p>
+              <p className="text-amber-600 font-medium">Saldo devedor: {reais(vendaDetalhe.saldoDevedor)}</p>
             )}
 
             {vendaDetalhe.cancelada && (
