@@ -1167,8 +1167,8 @@ function VendasConteudo() {
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
 
-          {/* Barra fixa acima do menu de baixo: no balcão, finalizar não pode exigir rolar a tela. */}
-          <div className="sticky bottom-24 z-20 -mx-1 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-800/95 md:bottom-4">
+          {/* Total e finalizar no fluxo normal da tela: barra fixa tampava os campos no celular. */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/40">
             {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
               <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
                 {carrinho.length === 0
@@ -1178,16 +1178,16 @@ function VendasConteudo() {
                     : "Informe a data de vencimento do fiado para poder finalizar."}
               </p>
             )}
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="shrink-0">
                 <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
-                <div className="truncate text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
+                <div className="whitespace-nowrap text-xl font-bold text-indigo-600 dark:text-indigo-400">R$ {totalCarrinho.toFixed(2)}</div>
               </div>
               <button
                 type="button"
                 onClick={async () => { if (await finalizarVenda(true)) campoCodigo.current?.focar(); }}
                 disabled={carrinho.length === 0 || salvando || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento) || !!erroValorFinal}
-                className={botaoSecundario}
+                className={`${botaoSecundario} min-w-0 flex-1 px-2 text-center leading-tight`}
               >
                 Finalizar e vender outra
               </button>
@@ -1200,7 +1200,7 @@ function VendasConteudo() {
                   (formaPagamento === "Fiado" && !dataVencimento) ||
                   !!erroValorFinal
                 }
-                className={`${botaoPrimario} flex-1 sm:flex-none`}
+                className={`${botaoPrimario} min-w-0 flex-1 px-2 text-center leading-tight`}
               >
                 {salvando ? "Salvando..." : "Finalizar venda"}
               </button>
