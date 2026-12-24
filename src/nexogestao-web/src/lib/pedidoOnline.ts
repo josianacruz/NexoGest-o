@@ -33,13 +33,17 @@ export interface DadosDoCliente {
   celular: string;
   modo: Modo | null;
   mesa: string;
-  endereco: string;
+  cep: string;
+  endereco: string; // só a rua; número e bairro vão separados
+  numero: string;
+  bairro: string;
+  cidadeUf: string;
   observacao: string;
   // null = a pessoa ainda não escolheu. Nada vem marcado: quem escolhe "Comer aqui" não está escolhendo Pix agora.
   pagarPorPix: boolean | null;
 }
 
-export const DADOS_VAZIOS: DadosDoCliente = { nome: "", celular: "", modo: null, mesa: "", endereco: "", observacao: "", pagarPorPix: null };
+export const DADOS_VAZIOS: DadosDoCliente = { nome: "", celular: "", modo: null, mesa: "", cep: "", endereco: "", numero: "", bairro: "", cidadeUf: "", observacao: "", pagarPorPix: null };
 
 export type Quantidades = Record<number, number>;
 
@@ -89,6 +93,8 @@ export function oQueFalta(d: DadosDoCliente, unidades: number, temPix = false): 
   if (!d.nome.trim()) return "Diga o seu nome para a gente saber de quem é o pedido.";
   if (!d.modo) return "Escolha como quer receber.";
   if (d.modo === "Entrega" && !d.endereco.trim()) return "Informe o endereço da entrega.";
+  if (d.modo === "Entrega" && !d.numero.trim()) return "Informe o número da casa.";
+  if (d.modo === "Entrega" && !d.bairro.trim()) return "Informe o bairro da entrega.";
   if (d.modo === "Entrega" && !d.celular.trim()) return "Informe um celular para a entrega.";
   if (temPix && d.pagarPorPix === null) return "Escolha como vai pagar.";
   return null;
@@ -157,7 +163,11 @@ export function lerRascunho(guardado: string | null, agora: number): Rascunho | 
     celular: texto(d.celular, 20),
     modo,
     mesa: texto(d.mesa, 10),
+    cep: texto(d.cep, 9),
     endereco: texto(d.endereco, 200),
+    numero: texto(d.numero, 20),
+    bairro: texto(d.bairro, 80),
+    cidadeUf: texto(d.cidadeUf, 60),
     observacao: texto(d.observacao, 200),
     pagarPorPix: typeof d.pagarPorPix === "boolean" ? d.pagarPorPix : null,
   };
@@ -187,7 +197,7 @@ export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[],
     celular: d.celular.trim() || null,
     modo: d.modo,
     mesa: d.modo === "NoLocal" ? d.mesa.trim() || null : null,
-    endereco: d.modo === "Entrega" ? d.endereco.trim() || null : null,
+    endereco: d.modo === "Entrega" ? `${d.endereco.trim()}, ${d.numero.trim()} - ${d.bairro.trim()}${d.cidadeUf.trim() ? `, ${d.cidadeUf.trim()}` : ""}${d.cep.trim() ? ` - CEP ${d.cep.trim()}` : ""}` : null,
     observacao: d.observacao.trim() || null,
     pagarPorPix: d.pagarPorPix === true,
     itens: itens.filter((i) => (quantidades[i.id] ?? 0) > 0).map((i) => ({ produtoId: i.id, quantidade: quantidades[i.id] })),
