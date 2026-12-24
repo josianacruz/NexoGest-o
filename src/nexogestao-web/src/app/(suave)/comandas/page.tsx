@@ -605,7 +605,7 @@ export default function ComandasPage() {
           <SearchInput
             value={busca}
             onChange={setBusca}
-            placeholder="Buscar por nome ou número da comanda..."
+            placeholder="Buscar comanda (/ mostra todas)"
             className="mb-4 max-w-xs"
           />
         )}

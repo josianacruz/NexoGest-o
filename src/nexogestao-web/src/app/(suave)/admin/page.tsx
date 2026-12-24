@@ -208,7 +208,7 @@ export default function AdminPage() {
         <label htmlFor="busca-loja" className={SUAVE.rotulo}>
           Procurar loja
         </label>
-        <input id="busca-loja" type="search" className={SUAVE.campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome da loja, da dona ou telefone" autoComplete="off" />
+        <input id="busca-loja" type="search" className={SUAVE.campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar loja (/ mostra todas)" autoComplete="off" />
         {busca.trim() && <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>{filtradas.length === 0 ? "Nenhuma loja com esse nome." : `${filtradas.length} de ${lista.length} lojas`}</p>}
       </div>
 

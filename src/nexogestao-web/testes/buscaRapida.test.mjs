@@ -61,3 +61,12 @@ test("filtro de lista: vazio devolve tudo, com texto filtra", () => {
   assert.equal(filtrarPorTexto(clientes, "", (c) => [c.nome]).length, 2);
   assert.deepEqual(filtrarPorTexto(clientes, "jose", (c) => [c.nome]), [{ nome: "José" }]);
 });
+
+test("/ em qualquer busca mostra tudo e /termo filtra ao vivo", () => {
+  assert.ok(combina("/", ["Maria"]));
+  assert.ok(combina("/mar", ["Maria"]));
+  assert.ok(!combina("/ana", ["Maria"]));
+  const clientes = [{ nome: "José" }, { nome: "Ana" }];
+  assert.equal(filtrarPorTexto(clientes, "/", (c) => [c.nome]).length, 2);
+  assert.deepEqual(filtrarPorTexto(clientes, "/ana", (c) => [c.nome]), [{ nome: "Ana" }]);
+});
