@@ -26,7 +26,7 @@ import {
   type Quantidades,
   type Rascunho,
 } from "../../../../lib/pedidoOnline";
-import { buscarEnderecoPorCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../../lib/campos";
+import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../../lib/campos";
 import { E } from "../../_estilo";
 import SetaVoltar from "../../_SetaVoltar";
 import { buscarCardapioOnline, enviarPedidoOnline } from "../../_pedidoOnline";
@@ -97,9 +97,8 @@ function Pedir() {
   const [erro, setErro] = useState<string | null>(null);
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
   const formRef = useRef<HTMLElement>(null);
-  const [cep, setCep] = useState("");
   const [avisoCep, setAvisoCep] = useState<string | null>(null);
-  const enderecoAutomatico = useRef(""); // último endereço preenchido pelo CEP (não apaga o que a pessoa escreveu à mão)
+  const ruaAutomatica = useRef(""); // última rua preenchida pelo CEP (não apaga o que a pessoa escreveu à mão)
 
   useEffect(() => {
     let vivo = true;
@@ -128,7 +127,11 @@ function Pedir() {
       setDados({
         nome: d?.nome || String(salvo.nome ?? "").slice(0, 80),
         celular: d?.celular || String(salvo.celular ?? "").slice(0, 20),
+        cep: d?.cep || String(salvo.cep ?? "").slice(0, 9),
         endereco: d?.endereco || String(salvo.endereco ?? "").slice(0, 200),
+        numero: d?.numero || String(salvo.numero ?? "").slice(0, 20),
+        bairro: d?.bairro || String(salvo.bairro ?? "").slice(0, 80),
+        cidadeUf: d?.cidadeUf || String(salvo.cidadeUf ?? "").slice(0, 60),
         mesa: mesaDoQr || d?.mesa || "",
         observacao: d?.observacao ?? "",
         modo,
@@ -188,18 +191,18 @@ function Pedir() {
   const pagamento = opcoesDePagamento(dados.modo);
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
 
-  // Digitou o CEP completo: busca a rua/bairro/cidade e já preenche o endereço (a pessoa só põe o número).
+  // Digitou o CEP completo: preenche rua e bairro separados (a pessoa só põe o número).
   async function mudarCep(valor: string) {
     const formatado = mascaraCEP(valor);
-    setCep(formatado);
+    mudar("cep", formatado);
     if (soDigitos(formatado).length !== 8) return setAvisoCep(null);
     setAvisoCep("Buscando o endereço…");
-    const achado = await buscarEnderecoPorCep(formatado);
-    if (!achado) return setAvisoCep("Não achei esse CEP. Escreva o endereço abaixo.");
+    const partes = await buscarPartesDoCep(formatado);
+    if (!partes) return setAvisoCep("Não achei esse CEP. Escreva o endereço abaixo.");
     setDados((d) => {
-      if (d.endereco.trim() && d.endereco !== enderecoAutomatico.current) return d; // já escreveu à mão: não mexe
-      enderecoAutomatico.current = achado;
-      return { ...d, endereco: achado };
+      const rua = partes.rua && (!d.endereco.trim() || d.endereco === ruaAutomatica.current) ? partes.rua : d.endereco;
+      ruaAutomatica.current = partes.rua;
+      return { ...d, endereco: rua, bairro: partes.bairro || d.bairro, cidadeUf: partes.cidadeUf };
     });
     setAvisoCep("Endereço preenchido. Confira e ponha o número da casa.");
   }
@@ -251,7 +254,7 @@ function Pedir() {
     }
     const ligado = { codigo: r.dados.codigo, numero: r.dados.numero, em: enviado?.codigo === r.dados.codigo ? enviado.em : Date.now() };
     try {
-      localStorage.setItem(CHAVE_CLIENTE, JSON.stringify({ nome: dados.nome.trim(), celular: dados.celular.trim(), endereco: dados.endereco.trim() }));
+      localStorage.setItem(CHAVE_CLIENTE, JSON.stringify({ nome: dados.nome.trim(), celular: dados.celular.trim(), cep: dados.cep.trim(), endereco: dados.endereco.trim(), numero: dados.numero.trim(), bairro: dados.bairro.trim(), cidadeUf: dados.cidadeUf.trim() }));
       // Fica guardado e ligado ao pedido: se a pessoa voltar, volta tudo como estava e o pedido muda, sem virar outro.
       localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado: ligado }, Date.now()));
     } catch {
@@ -361,12 +364,22 @@ function Pedir() {
             <>
               <div>
                 <label className={E.rotulo} htmlFor="cep">CEP</label>
-                <input id="cep" className={E.campo} value={cep} maxLength={9} inputMode="numeric" autoComplete="postal-code" placeholder="14010-000" onChange={(e) => mudarCep(e.target.value)} />
+                <input id="cep" className={E.campo} value={dados.cep} maxLength={9} inputMode="numeric" autoComplete="postal-code" placeholder="14010-000" onChange={(e) => mudarCep(e.target.value)} />
                 <p className={`mt-1 text-sm ${E.suave}`} aria-live="polite">{avisoCep ?? "Digite o CEP que a gente preenche a rua e o bairro."}</p>
               </div>
               <div>
-                <label className={E.rotulo} htmlFor="endereco">Endereço da entrega</label>
-                <input id="endereco" className={E.campo} value={dados.endereco} maxLength={200} autoComplete="street-address" placeholder="Rua, número, bairro" onChange={(e) => mudar("endereco", e.target.value)} />
+                <label className={E.rotulo} htmlFor="endereco">Endereço (rua)</label>
+                <input id="endereco" className={E.campo} value={dados.endereco} maxLength={200} autoComplete="street-address" placeholder="Nome da rua" onChange={(e) => mudar("endereco", e.target.value)} />
+              </div>
+              <div className="flex gap-3">
+                <div className="w-32">
+                  <label className={E.rotulo} htmlFor="numero">Número</label>
+                  <input id="numero" className={E.campo} value={dados.numero} maxLength={20} placeholder="123" onChange={(e) => mudar("numero", e.target.value)} />
+                </div>
+                <div className="flex-1">
+                  <label className={E.rotulo} htmlFor="bairro">Bairro</label>
+                  <input id="bairro" className={E.campo} value={dados.bairro} maxLength={80} placeholder="Seu bairro" onChange={(e) => mudar("bairro", e.target.value)} />
+                </div>
               </div>
             </>
           )}
