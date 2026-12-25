@@ -196,12 +196,14 @@ public class FiscalController : TenantControllerBase
         nota.Tentativas++;
         nota.AtualizadoEm = DateTime.UtcNow;
 
-        var produtoIds = venda.Itens.Select(i => i.ProdutoId).Distinct().ToList();
+        // Combo fechado sai desmembrado nos componentes (ver Fiscal/ItensDaNota.cs): carrega os itens dos combos vendidos.
+        var vendidosIds = venda.Itens.Select(i => i.ProdutoId).Distinct().ToList();
+        var itensCombo = (await Context.ItensCombo.AsNoTracking().Where(c => vendidosIds.Contains(c.ComboId)).ToListAsync())
+            .GroupBy(c => c.ComboId).ToDictionary(g => g.Key, g => g.ToList());
+        var produtoIds = vendidosIds.Concat(itensCombo.Values.SelectMany(l => l.Select(c => c.ProdutoId))).Distinct().ToList();
         var produtos = await Context.Produtos.AsNoTracking().Where(p => produtoIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
-        var semNcm = venda.Itens
-            .Select(i => produtos.TryGetValue(i.ProdutoId, out var p) ? p : null)
-            .Where(p => p is null || SoDigitos(p.Ncm).Length != 8)
-            .Select(p => p?.Nome ?? "produto")
+        var semNcm = venda.Itens.Where(i => !produtos.ContainsKey(i.ProdutoId)).Select(_ => "produto")
+            .Concat(ItensDaNota.ProdutosDoCupom(venda.Itens, produtos, itensCombo).Where(p => SoDigitos(p.Ncm).Length != 8).Select(p => p.Nome))
             .Distinct()
             .ToList();
         if (semNcm.Count > 0)
@@ -266,11 +268,7 @@ public class FiscalController : TenantControllerBase
             venda.Total,
             venda.Desconto,
             venda.FormaPagamento,
-            venda.Itens.Select(i =>
-            {
-                var p = produtos[i.ProdutoId];
-                return new ItemDaNota(p.Nome, SoDigitos(p.Ncm), p.CodigoBarras, i.Quantidade, i.PrecoUnitario);
-            }).ToList());
+            ItensDaNota.Montar(venda.Itens, produtos, itensCombo));
 
         var resultado = await _provedor.EmitirAsync(token, pedido, ct);
         nota.Status = resultado.Status;

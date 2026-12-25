@@ -7,7 +7,9 @@ namespace NexoGestao.Api.Fiscal;
 
 // O que a venda manda para o provedor de nota. Montado a partir da venda já gravada,
 // para o cupom sair com os mesmos itens e valores que a cliente pagou.
-public record ItemDaNota(string Nome, string Ncm, string? CodigoBarras, int Quantidade, decimal PrecoUnitario);
+// Desconto e Acrescimo: a parte do combo rateada neste item (combo desmembrado); Combo: o nome do combo de onde veio.
+public record ItemDaNota(string Nome, string Ncm, string? CodigoBarras, int Quantidade, decimal PrecoUnitario,
+    decimal Desconto = 0, decimal Acrescimo = 0, string? Combo = null);
 public record PedidoDeNota(
     int Modelo,
     bool Homologacao,
@@ -84,6 +86,8 @@ public class BrasilNFeProvedor : IProvedorFiscal
                 CodigoBarras = i.CodigoBarras,
                 i.Quantidade,
                 i.PrecoUnitario,
+                Desconto = i.Desconto,
+                OutrasDespesas = i.Acrescimo,
             }),
         };
 

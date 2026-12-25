@@ -436,7 +436,7 @@ export default function ProdutosPage() {
           // Texto vazio apaga o código; rascunho antigo sem o campo não manda nada e a API mantém o que tinha.
           codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
           // NCM do cupom/nota: texto vazio apaga; rascunho antigo sem o campo não manda nada.
-          ncm: ehDeposito || form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
+          ncm: form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
           conteudoMl: form.conteudoMl === undefined ? undefined : Math.trunc(Number(form.conteudoMl)) || 0,
           // Garrafa (ml) ou gelo a granel (g); nos outros tipos a API decide pela falta de conteúdo (unidade).
           unidadeMedida: tipoProduto === "garrafa" ? (form.unidadeMedida === "g" ? "g" : "ml") : undefined,
@@ -1163,10 +1163,11 @@ export default function ProdutosPage() {
                   </>
               </div>
             )}
-            {!ehDeposito && (
+            {(
             <details className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-              <summary className="cursor-pointer text-sm font-semibold">Mais opções (frase, nota fiscal)</summary>
+              <summary className="cursor-pointer text-sm font-semibold">{ehDeposito ? "Nota fiscal (NCM)" : "Mais opções (frase, nota fiscal)"}</summary>
               <div className="mt-3 flex flex-col gap-3">
+              {!ehDeposito && (
               <div className="flex flex-col gap-1">
                 <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
                 <input
@@ -1179,6 +1180,7 @@ export default function ProdutosPage() {
                 />
                 <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
               </div>
+              )}
               <div className="flex flex-col gap-1">
                 <label className={labelStyle} htmlFor="produto-ncm">NCM para nota fiscal (opcional)</label>
                 <input

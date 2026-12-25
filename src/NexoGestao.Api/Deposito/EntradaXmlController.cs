@@ -126,7 +126,7 @@ public class EntradaXmlController : TenantControllerBase
                 produto.Estoque += unidades;
                 await Kardex.GravarEstoqueAsync(Context, produto);
                 if (custo > 0) produto.Custo = decimal.Round(custo, 2);
-                if (item.Ncm is not null) produto.Ncm = item.Ncm;
+                if (item.Ncm is not null && string.IsNullOrWhiteSpace(produto.Ncm)) produto.Ncm = item.Ncm;
                 if (produto.CodigoBarras is null && item.CodigoBarras is not null
                     && !await Context.Produtos.AnyAsync(p => p.CodigoBarras == item.CodigoBarras && p.Id != produto.Id))
                     produto.CodigoBarras = item.CodigoBarras;
