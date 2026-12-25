@@ -155,7 +155,7 @@ async function contarTela(page, rotulo) {
   await page.getByText("Nova venda").first().waitFor({ timeout: 20000 }).catch(() => {});
   check("celular: abre a Nova venda de sempre, sem o balcão", !(await balcao(page).isVisible()) && (await page.getByRole("button", { name: "+ Adicionar" }).isVisible()), null);
   await print(page, "6-celular-nova-venda-de-sempre");
-  const botao = page.getByRole("button", { name: "Usar o modo balcão" });
+  const botao = page.getByRole("button", { name: "Modo balcão" });
   check("celular: tem o botão para trocar para o balcão", await botao.isVisible(), null);
   if (await botao.isVisible()) {
     await botao.click();
@@ -171,7 +171,7 @@ async function contarTela(page, rotulo) {
     const lembrou = await balcao(page).waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
     check("celular: a escolha fica guardada no aparelho", lembrou, null);
     if (lembrou) {
-      await page.getByRole("button", { name: "Usar a Nova venda simples" }).click();
+      await page.getByRole("button", { name: "Tela simples" }).click();
       check("celular: o botão volta para a Nova venda de sempre", await page.getByRole("button", { name: "+ Adicionar" }).isVisible(), null);
     }
   }

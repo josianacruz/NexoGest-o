@@ -223,6 +223,7 @@ function VendasConteudo() {
   const [tela, setTela] = useState({ largura: 0, altura: 0 });
   const [preferenciaModo, setPreferenciaModo] = useState<string | null>(null);
   const [avisoBalcao, setAvisoBalcao] = useState<string | null>(null);
+  const [descontoAberto, setDescontoAberto] = useState(false);
   // O que cada leitura pôs no carrinho, para o Esc desfazer na ordem certa.
   const leiturasDoBalcao = useRef<LinhaDoBalcao[]>([]);
   const caixaDaBusca = useRef<HTMLDivElement>(null);
@@ -901,7 +902,7 @@ function VendasConteudo() {
             <h2 className="text-sm font-semibold">Nova venda</h2>
             {!interesseId && (
               <button type="button" onClick={() => escolherModo(modoBalcao ? "simples" : "balcao")} className="ml-auto mr-4 text-xs font-semibold text-violet-700 underline dark:text-violet-300">
-                {modoBalcao ? "Usar a Nova venda simples" : "Usar o modo balcão"}
+                {modoBalcao ? "Tela simples" : "Modo balcão"}
               </button>
             )}
             <button
@@ -1205,7 +1206,8 @@ function VendasConteudo() {
               )}
             </div>
 
-            <div className="flex flex-col gap-1">
+            {/* No balcão a forma de pagamento já está nos botões grandes (com F4, F6...): a lista some só lá. */}
+            <div className={modoBalcao ? "hidden" : "flex flex-col gap-1"}>
               <label data-ajuda="venda-pagamento" className={labelStyle}>Forma de pagamento</label>
               <select
                 value={formaPagamento}
@@ -1499,6 +1501,19 @@ function VendasConteudo() {
                 {trocoCalculado !== null && <div className="mt-1 text-xl font-bold">Troco: {reais(trocoCalculado)}</div>}
               </div>
 
+              {/* Finalizar logo embaixo do total: no notebook a coluna toda não cabe na tela. */}
+              <button
+                data-ajuda="venda-finalizar"
+                onClick={fecharNoBalcao}
+                disabled={naoPodeFinalizar}
+                className={`${botaoPrimario} !h-14 w-full whitespace-nowrap !text-lg`}
+              >
+                {salvando ? "Salvando..." : "Finalizar venda (F2)"}
+              </button>
+              {motivoParaNaoFinalizar && carrinho.length > 0 && (
+                <p className="-mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
+              )}
+
               <div>
                 <span className={labelStyle}>Pagamento</span>
                 <div className="mt-1 grid grid-cols-3 gap-2">
@@ -1517,27 +1532,29 @@ function VendasConteudo() {
                 </div>
               </div>
 
-              {parteDesconto}
-
-              {parteEntrega}
-
               {partePagamento}
 
               {parteFiado}
 
               {parteAvisos}
 
-              <button
-                data-ajuda="venda-finalizar"
-                onClick={fecharNoBalcao}
-                disabled={naoPodeFinalizar}
-                className={`${botaoPrimario} !h-14 w-full whitespace-nowrap !text-lg`}
-              >
-                {salvando ? "Salvando..." : "Finalizar venda (F2)"}
-              </button>
-              {motivoParaNaoFinalizar && carrinho.length > 0 && (
-                <p className="-mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
-              )}
+              {/* Desconto e entrega ficam guardados num toque, para a coluna caber na tela. */}
+              <details open={descontoAberto} onToggle={(e) => setDescontoAberto(e.currentTarget.open)} className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-700">
+                <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  {comandasHabilitadas ? "Desconto e entrega" : "Desconto"}
+                  {(descontoTotal > 0 || modoEntrega === "Entrega") && (
+                    <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      {[descontoTotal > 0 ? `− ${reais(descontoTotal)}` : null, modoEntrega === "Entrega" ? "🛵 entrega" : null].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </summary>
+                <div className="mt-3">
+                  {carrinho.length === 0 && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">O desconto aparece quando a venda tem itens.</p>}
+                  {parteDesconto}
+                  {parteEntrega}
+                </div>
+              </details>
+
               {ultimaVendaId && carrinho.length === 0 && blocoDoCupom(ultimaVendaId)}
             </div>
           </div>
