@@ -1488,7 +1488,7 @@ function VendasConteudo() {
                 )}
               </div>
               {parteLimpar}
-              <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-black/5 pt-3 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+              <p className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 border-t md:flex border-black/5 pt-3 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
                 {ATALHOS.map((a) => (
                   <span key={a.tecla}>
                     <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd> {a.rotulo}
