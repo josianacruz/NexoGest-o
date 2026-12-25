@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Modal from "../../_components/Modal";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { SUAVE } from "../../_suave/tokens";
@@ -20,10 +22,27 @@ interface ItemDoEstoque {
   ativo: boolean;
   estoqueBaixo: boolean;
   negativo: boolean;
+  saldoEscondido?: boolean;
 }
+
+interface ResumoInventario {
+  id: number;
+  referencia: string;
+  status: "Contagem" | "Conferencia" | "AguardandoAprovacao" | "Fechado" | "Cancelado";
+  itens: number;
+  contados: number;
+}
+const NOME_DO_STATUS: Record<ResumoInventario["status"], string> = {
+  Contagem: "em contagem",
+  Conferencia: "conferindo as diferenças",
+  AguardandoAprovacao: "esperando aprovação",
+  Fechado: "fechado",
+  Cancelado: "cancelado",
+};
 
 // Litro e kg só na tela: o banco guarda em ml e g (1 L = 1000 ml).
 function textoDoSaldo(i: ItemDoEstoque): string {
+  if (i.saldoEscondido) return "";
   const n = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR");
   if (i.unidade === "un") return `${n(i.saldo)} un`;
   const grande = i.unidade === "ml" ? "L" : "kg";
@@ -39,7 +58,7 @@ interface Movimento {
   produtoNome: string;
   quantidade: number;
   unidade: string;
-  saldoDepois: number;
+  saldoDepois: number | null;
   fornecedor?: string | null;
   notaFiscal?: string | null;
   destino?: string | null;
@@ -56,6 +75,7 @@ const numero = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR"
 // e as entradas (chegou mercadoria) e saídas (perda, avaria, consumo...) lançadas com quem fez e quando.
 export default function DepositoPage() {
   const { empresa, api } = useEmpresa();
+  const router = useRouter();
   const [itens, setItens] = useState<ItemDoEstoque[] | null>(null);
   const [movimentos, setMovimentos] = useState<Movimento[]>([]);
   const [fornecedores, setFornecedores] = useState<string[]>([]);
@@ -64,14 +84,21 @@ export default function DepositoPage() {
   const [soBaixo, setSoBaixo] = useState(false);
   const [lancando, setLancando] = useState<"entrada" | "saida" | null>(null);
   const [recarregar, setRecarregar] = useState(0);
+  const [inventarios, setInventarios] = useState<ResumoInventario[]>([]);
+  const [podeAdministrar, setPodeAdministrar] = useState(false);
+  const [abrindo, setAbrindo] = useState(false);
+  const [erroInventario, setErroInventario] = useState<string | null>(null);
 
   useEffect(() => {
     if (!empresa) return;
     let vivo = true;
-    setErro(false);
     api("/deposito/estoque")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d: ItemDoEstoque[]) => vivo && setItens(d))
+      .then((d: ItemDoEstoque[]) => {
+        if (!vivo) return;
+        setErro(false);
+        setItens(d);
+      })
       .catch(() => vivo && setErro(true));
     api("/deposito/movimentos")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -79,6 +106,14 @@ export default function DepositoPage() {
         if (!vivo) return;
         setMovimentos(d.linhas ?? []);
         setFornecedores(d.fornecedores ?? []);
+      })
+      .catch(() => undefined);
+    api("/deposito/inventarios")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: { podeAdministrar: boolean; inventarios: ResumoInventario[] }) => {
+        if (!vivo) return;
+        setInventarios(d.inventarios ?? []);
+        setPodeAdministrar(d.podeAdministrar);
       })
       .catch(() => undefined);
     return () => {
@@ -92,6 +127,26 @@ export default function DepositoPage() {
     (i) => (!soBaixo || i.estoqueBaixo || i.negativo) && (!termo || i.nome.toLowerCase().includes(termo) || (i.codigo ?? "").includes(termo))
   );
   const baixos = (itens ?? []).filter((i) => i.estoqueBaixo || i.negativo).length;
+  const aberto = inventarios.find((i) => i.status === "Contagem" || i.status === "Conferencia" || i.status === "AguardandoAprovacao");
+
+  async function abrirInventario() {
+    if (abrindo || !window.confirm("Abrir o inventário do mês agora? O saldo de hoje fica guardado para comparar com a contagem.")) return;
+    setAbrindo(true);
+    setErroInventario(null);
+    try {
+      const r = await api("/deposito/inventarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) {
+        setErroInventario(d?.mensagem ?? "Não consegui abrir o inventário agora.");
+        return;
+      }
+      router.push(`/deposito/inventario?id=${d.id}`);
+    } catch {
+      setErroInventario("Sem conexão com o servidor. Tente de novo.");
+    } finally {
+      setAbrindo(false);
+    }
+  }
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
@@ -109,6 +164,40 @@ export default function DepositoPage() {
           − Saída
         </button>
       </div>
+
+      <section className={`${SUAVE.cartao} space-y-2 p-4`}>
+        <h2 className="font-semibold">Inventário do mês</h2>
+        {aberto ? (
+          <p className="text-sm">
+            O inventário {aberto.referencia} está {NOME_DO_STATUS[aberto.status]}
+            {aberto.status === "Contagem" ? ` (${aberto.contados} de ${aberto.itens} contados)` : ""}.{" "}
+            <Link href={`/deposito/inventario?id=${aberto.id}`} className="font-semibold text-violet-700 underline dark:text-violet-300">
+              {aberto.status === "Contagem" ? "Abrir a folha de contagem" : "Ver o inventário"}
+            </Link>
+          </p>
+        ) : podeAdministrar ? (
+          <>
+            <p className={`text-sm ${SUAVE.textoSuave}`}>No fim do mês, abra o inventário: a equipe conta o que tem, você confere as diferenças e aprova o ajuste.</p>
+            <button type="button" disabled={abrindo} onClick={abrirInventario} className="min-h-11 rounded-2xl bg-violet-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              Abrir inventário do mês
+            </button>
+          </>
+        ) : (
+          <p className={`text-sm ${SUAVE.textoSuave}`}>Nenhum inventário aberto agora.</p>
+        )}
+        {erroInventario && <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>{erroInventario}</p>}
+        {inventarios.filter((i) => i !== aberto && i.status === "Fechado").length > 0 && (
+          <p className={`text-xs ${SUAVE.textoSuave}`}>
+            Anteriores:{" "}
+            {inventarios.filter((i) => i !== aberto && i.status === "Fechado").slice(0, 6).map((i, n) => (
+              <span key={i.id}>
+                {n > 0 && " · "}
+                <Link href={`/deposito/inventario?id=${i.id}`} className="underline">{i.referencia}</Link>
+              </span>
+            ))}
+          </p>
+        )}
+      </section>
 
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -169,7 +258,7 @@ export default function DepositoPage() {
                     m.destino && `para ${m.destino}`,
                     m.motivo,
                     m.responsavel,
-                    `ficou ${numero(m.saldoDepois)} ${m.unidade}`,
+                    m.saldoDepois !== null && `ficou ${numero(m.saldoDepois)} ${m.unidade}`,
                   ].filter(Boolean).join(" · ")}
                 </span>
               </li>

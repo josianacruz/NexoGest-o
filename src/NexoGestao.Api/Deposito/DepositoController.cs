@@ -180,6 +180,7 @@ public class DepositoController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Deposito);
         if (empresaAutorizada is null)
             return Forbid();
+        var esconderSaldo = !PodeAutorizar(PapelAtual) && await InventariosController.EmContagemAsync(Context, empresaAutorizada.Value);
         var desde = DateTime.UtcNow.AddDays(-Math.Clamp(dias, 1, 366));
         var linhas = await Context.MovimentacoesEstoque.AsNoTracking()
             .Where(m => m.Data >= desde && (m.Tipo == TiposMovimentacao.Compra || m.Tipo == TiposMovimentacao.Saida))
@@ -200,7 +201,8 @@ public class DepositoController : TenantControllerBase
         {
             linhas = linhas.Select(l => new
             {
-                l.Id, l.Data, l.Tipo, l.ProdutoId, l.ProdutoNome, l.Quantidade, l.Unidade, l.SaldoDepois,
+                l.Id, l.Data, l.Tipo, l.ProdutoId, l.ProdutoNome, l.Quantidade, l.Unidade,
+                SaldoDepois = esconderSaldo ? (decimal?)null : l.SaldoDepois,
                 l.Fornecedor, l.NotaFiscal, l.Destino, l.MotivoTipo, l.Motivo,
                 Responsavel = l.UsuarioId is { } u && nomes.TryGetValue(u, out var n) ? n : null,
             }),
@@ -214,6 +216,20 @@ public class DepositoController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Deposito);
         if (empresaAutorizada is null)
             return Forbid();
+
+        // Durante a contagem do inventário, quem conta não vê o saldo do sistema (só a dona e a gerente).
+        var esconderSaldo = !PodeAutorizar(PapelAtual) && await InventariosController.EmContagemAsync(Context, empresaAutorizada.Value);
+        if (esconderSaldo)
+        {
+            var nomes = await Context.Produtos.AsNoTracking().Where(p => !p.Excluido && !p.EhCombo).OrderBy(p => p.Nome)
+                .Select(p => new { p.Id, p.Nome, Codigo = p.CodigoBarras, p.Categoria, p.Ativo, p.ConteudoMl, p.UnidadeMedida }).ToListAsync();
+            return Ok(nomes.Select(p => new
+            {
+                p.Id, p.Nome, p.Codigo, p.Categoria, p.Ativo, p.ConteudoMl,
+                Unidade = p.ConteudoMl <= 0 ? UnidadesMedida.Unidade : p.UnidadeMedida == UnidadesMedida.Grama ? UnidadesMedida.Grama : UnidadesMedida.Ml,
+                SaldoEscondido = true,
+            }));
+        }
 
         // Combo e copão não têm estoque próprio (o estoque é dos insumos): ficam fora da lista do depósito.
         var produtos = await Context.Produtos.AsNoTracking()
