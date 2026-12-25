@@ -1,4 +1,6 @@
 "use client";
+import PorQueDesligado from "../../_components/PorQueDesligado";
+import { motivoDoNome } from "../../../lib/motivoDesligado";
 
 import { combina } from "../../../lib/buscaRapida";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -381,6 +383,7 @@ export default function ClientesPage() {
             <button type="submit" disabled={salvando || form.nome.trim().length < 2} className={SUAVE.botaoPrimario}>
               {salvando ? "Salvando…" : formAberto === "novo" && temAgenda ? "Salvar e agendar" : "Salvar cliente"}
             </button>
+            {!salvando && <PorQueDesligado motivo={motivoDoNome(form.nome)} />}
             {formAberto !== "novo" &&
               (confirmarExcluir ? (
                 <div className={`grid gap-2 rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>

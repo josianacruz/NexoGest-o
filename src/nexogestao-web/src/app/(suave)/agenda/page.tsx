@@ -1,4 +1,5 @@
 "use client";
+import { proximoHorarioLivre } from "../../../lib/horarioTrabalho";
 import { mascaraTelefone } from "../../../lib/campos";
 
 import { reais } from "../../../lib/dinheiro";
@@ -376,6 +377,21 @@ export default function AgendaPage() {
     if (servico) {
       setDuracaoForm(String(servico.duracaoMinutos));
       setValorForm(String(servico.preco));
+      // Sugere o próximo horário livre do dia escolhido (a pessoa ainda pode trocar).
+      const doDia = agendamentos.filter((x) => x.dataHora.slice(0, 10) === dataForm && x.status !== "Cancelado" && x.status !== "Faltou");
+      const minutosDoDia = (iso: string) => {
+        const d = new Date(iso);
+        return d.getUTCHours() * 60 + d.getUTCMinutes();
+      };
+      const agoraSP = new Date(Date.now() - 3 * 3600000);
+      const hojeSP = agoraSP.toISOString().slice(0, 10);
+      const livre = proximoHorarioLivre(
+        { inicio: "08:00", fim: "20:00" },
+        servico.duracaoMinutos,
+        doDia.map((x) => [minutosDoDia(x.dataHora), minutosDoDia(x.dataHora) + x.duracaoMinutos] as [number, number]),
+        dataForm === hojeSP ? agoraSP.getUTCHours() * 60 + agoraSP.getUTCMinutes() : null
+      );
+      if (livre) setHoraForm(livre);
     }
   }
 
@@ -511,6 +527,14 @@ export default function AgendaPage() {
     setConcluindoId(a.id);
     setValorRecebidoConclusao(String(a.valor));
     setFormaPagamentoConclusao("PIX");
+  }
+
+  // Faltou: marca outro horário com a mesma cliente e o mesmo serviço (o atendimento que faltou não pode ser reagendado).
+  function marcarDeNovo(a: Agendamento) {
+    setNovaCliente(false);
+    setClienteSelecionado(String(a.clienteId));
+    if (a.servicoId) selecionarServico(String(a.servicoId));
+    document.querySelector('[data-ajuda="agenda-novo"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function iniciarReagendamento(a: { id: number; dataHora: string }) {
@@ -669,6 +693,9 @@ export default function AgendaPage() {
       .filter((a) => a.dataHora.slice(0, 10) === chave)
       .sort((a, b) => a.dataHora.localeCompare(b.dataHora));
 
+  // Atendimento que já terminou e ninguém marcou se a cliente veio.
+  const jaPassou = (a: Agendamento) => (a.status === "Agendado" || a.status === "Confirmado") && new Date(a.dataHora).getTime() + a.duracaoMinutos * 60000 < agora;
+
   function renderAgendamento(a: Agendamento) {
     const emConflito = idsEmConflito.has(a.id);
     const emBreve = emBreveIds.has(a.id);
@@ -707,7 +734,30 @@ export default function AgendaPage() {
           <span className="text-black/60 dark:text-white/60">{reais(a.valor)}</span>
           {a.observacao && <span className="text-black/60 dark:text-white/55 truncate max-w-[60%]">{a.observacao}</span>}
         </div>
-        {PROXIMOS_STATUS[a.status].length > 0 && concluindoId !== a.id && reagendandoId !== a.id && (
+        {jaPassou(a) && concluindoId !== a.id && reagendandoId !== a.id && (
+          <div className="mt-1 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-50">
+            <p className="font-semibold">O horário já passou. {palavraNova === "Nova cliente" ? "A cliente veio?" : "O cliente veio?"}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button onClick={() => iniciarConclusao(a)} disabled={salvando} className={botaoPrimario}>
+                Sim, veio
+              </button>
+              <button onClick={() => mudarStatus(a.id, "Faltou")} disabled={salvando} className={botaoSecundario}>
+                Faltou
+              </button>
+              <button onClick={() => iniciarReagendamento(a)} disabled={salvando} className={botaoTexto}>
+                Vai vir outro dia (remarcar)
+              </button>
+            </div>
+          </div>
+        )}
+        {a.status === "Faltou" && (
+          <div className="flex flex-wrap gap-3 pt-1 border-t border-black/5 dark:border-white/5 mt-1">
+            <button onClick={() => marcarDeNovo(a)} className={botaoTexto}>
+              Marcar outro horário
+            </button>
+          </div>
+        )}
+        {!jaPassou(a) && PROXIMOS_STATUS[a.status].length > 0 && concluindoId !== a.id && reagendandoId !== a.id && (
           <div className="flex flex-wrap gap-3 pt-1 border-t border-black/5 dark:border-white/5 mt-1">
             {PROXIMOS_STATUS[a.status].map((proximo) => (
               <button
@@ -1009,7 +1059,7 @@ export default function AgendaPage() {
               </select>
               {servicos.length === 0 && (
                 <span className="text-xs text-black/60 dark:text-white/55">
-                  Cadastre um serviço primeiro na tela Serviços.
+                  Cadastre um serviço primeiro em Meus serviços e preços.
                 </span>
               )}
             </div>

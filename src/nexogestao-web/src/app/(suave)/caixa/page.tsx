@@ -11,7 +11,7 @@ import AbrirCaixaFolha from "../../_suave/caixa/AbrirCaixaFolha";
 import CampoDinheiro from "../../_suave/caixa/CampoDinheiro";
 import ResumoDoCaixa, { ListasDoCaixa, SeloDiferenca } from "../../_suave/caixa/ResumoDoCaixa";
 import { avisarMudancaNoCaixa, useCaixa } from "../../_suave/caixa/useCaixa";
-import { diferencaAoFechar, tempoAberto, type DetalheDoCaixa } from "../../../lib/caixa";
+import { diferencaAoFechar, entrouPorForma, quemAbriu, tempoAberto, type DetalheDoCaixa } from "../../../lib/caixa";
 
 const SUGESTOES = {
   sangria: ["Pagar fornecedor", "Levar ao banco", "Despesa da loja"],
@@ -84,13 +84,18 @@ export default function CaixaPage() {
           <section className={`${SUAVE.cartao} p-4`}>
             <p className={`text-sm ${SUAVE.textoSuave}`}>
               Aberto {tempoAberto(caixa.abertoEm)}
-              {caixa.abertoPor ? ` por ${caixa.abertoPor}` : ""} · troco {brl(caixa.valorAbertura)}
+              {quemAbriu(caixa.abertoPor) ? ` por ${quemAbriu(caixa.abertoPor)}` : ""} · troco {brl(caixa.valorAbertura)}
             </p>
             {caixa.observacaoAbertura && <p className={`mt-1 text-sm ${SUAVE.textoFraco}`}>“{caixa.observacaoAbertura}”</p>}
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-2xl bg-emerald-50 p-3 dark:bg-emerald-400/10">
                 <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-100">Entrou</p>
                 <p className="text-base font-bold tabular-nums sm:text-lg">{brl(caixa.resumo.totalEntradas)}</p>
+                <p className="mt-1 text-[11px] leading-tight text-emerald-900/80 dark:text-emerald-100/80">
+                  Dinheiro {brl(entrouPorForma(caixa.resumo.recebidoPorForma, "Dinheiro"))}
+                  <br />
+                  Pix {brl(entrouPorForma(caixa.resumo.recebidoPorForma, "Pix"))}
+                </p>
               </div>
               <div className="rounded-2xl bg-rose-50 p-3 dark:bg-rose-400/10">
                 <p className="text-xs font-semibold text-rose-900 dark:text-rose-100">Saiu</p>

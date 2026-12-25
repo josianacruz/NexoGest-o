@@ -1,4 +1,5 @@
 "use client";
+import PorQueDesligado from "../../_components/PorQueDesligado";
 
 import { useEffect, useMemo, useState } from "react";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
@@ -252,6 +253,7 @@ export default function ContasPage() {
             <button type="submit" disabled={ocupado || !nomeNova.trim()} className={SUAVE.botaoPrimario}>
               Abrir conta
             </button>
+            {!ocupado && <PorQueDesligado motivo={nomeNova.trim() ? null : "Falta o nome de quem chegou."} />}
           </form>
         </Folha>
       )}

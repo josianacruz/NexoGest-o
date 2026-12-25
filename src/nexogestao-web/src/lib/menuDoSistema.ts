@@ -32,8 +32,8 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
       { chave: "Agenda", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas" },
       { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
       { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
-      { chave: "Servicos", rotulo: "Tabela de serviços", href: "/tabela-de-servicos", icone: "📋" },
-      { chave: "Servicos", rotulo: "Cardápio", href: "/cardapio", icone: "🥤" },
+      { chave: "Servicos", rotulo: "Mandar preços no WhatsApp", href: "/tabela-de-servicos", icone: "📋", dica: "A lista de preços pronta para mandar às clientes" },
+      { chave: "Servicos", rotulo: "Comidas e bebidas", href: "/cardapio", icone: "🥤", dica: "Café e lanchinhos que a cliente pede enquanto espera" },
     ],
   },
   {
@@ -42,9 +42,9 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
       { chave: "Caixa", rotulo: "Caixa", href: "/caixa", icone: "💵", dica: "O dinheiro do dia, na gaveta" },
       { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
       { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
-      { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳", dica: "Fechar a conta de quem foi atendida" },
-      { chave: "Cobrancas", rotulo: "Cobranças", href: "/cobrancas", icone: "💰", aviso: "vencidas", dica: "Quem ficou te devendo" },
-      { chave: "Interesses", rotulo: "Interesses", href: "/interesses", icone: "💬", aviso: "interessesNovos" },
+      { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳", dica: "Receber de quem foi atendida hoje" },
+      { chave: "Cobrancas", rotulo: "Quem me deve", href: "/cobrancas", icone: "💰", aviso: "vencidas", dica: "Fiado: quem ficou de pagar depois" },
+      { chave: "Interesses", rotulo: "Quem quer comprar", href: "/interesses", icone: "💬", aviso: "interessesNovos", dica: "Quem pediu um produto pelo link ou pelo Story" },
       { chave: "Produtos", rotulo: "Produtos", href: "/produtos", icone: "📦" },
     ],
   },
@@ -58,7 +58,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
   {
     titulo: "Gestão",
     itens: [
-      { chave: "Servicos", rotulo: "Serviços", href: "/servicos", icone: "✂️" },
+      { chave: "Servicos", rotulo: "Meus serviços e preços", href: "/servicos", icone: "✂️", dica: "O que você faz, quanto custa e quanto tempo leva" },
       { chave: "Financeiro", rotulo: "Relatórios", href: "/relatorios", icone: "📊" },
       { chave: null, rotulo: "Configurações", href: "/configuracoes", icone: "⚙️" },
     ],
@@ -99,7 +99,7 @@ export interface BotaoDeBaixo {
 //  - Serviços com venda: Agenda e Vender.
 //  - Lanchonete/bar: Comandas e Vender.
 //  - Loja/revenda: Vender e Clientes.
-// Só entra botão de tela que o menu mostra para esta loja; se faltar, entra Clientes ou Cobranças.
+// Só entra botão de tela que o menu mostra para esta loja; se faltar, entra Clientes ou Quem me deve (Cobranças).
 export function botoesDeBaixo(e: EmpresaDoMenu): BotaoDeBaixo[] {
   const pode = (href: string) => itemAparece(item(href), e);
   const meio: BotaoDeBaixo[] = [];
@@ -111,6 +111,6 @@ export function botoesDeBaixo(e: EmpresaDoMenu): BotaoDeBaixo[] {
   if (pode("/vendas")) por({ rotulo: "Vender", href: "/vendas?nova=1", icone: "🛍️", ativoEm: "/vendas" });
   else if (pode("/contas")) por({ rotulo: "Contas", href: "/contas", icone: "💳", ativoEm: "/contas" });
   if (pode("/clientes")) por({ rotulo: "Clientes", href: "/clientes", icone: "👥", ativoEm: "/clientes" });
-  if (pode("/cobrancas")) por({ rotulo: "Cobranças", href: "/cobrancas", icone: "💰", ativoEm: "/cobrancas" });
+  if (pode("/cobrancas")) por({ rotulo: "Quem me deve", href: "/cobrancas", icone: "💰", ativoEm: "/cobrancas" });
   return [{ rotulo: "Início", href: "/inicio", icone: "🏠", ativoEm: "/inicio" }, ...meio];
 }

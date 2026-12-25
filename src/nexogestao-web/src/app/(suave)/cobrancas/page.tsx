@@ -208,7 +208,8 @@ export default function CobrancasPage() {
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader titulo="Cobranças" />
+        <PageHeader titulo="Quem me deve" />
+        <p className="-mt-4 mb-5 text-sm text-black/60 dark:text-white/60">Tudo o que ficou para pagar depois (fiado). Quando a pessoa pagar, toque em Registrar pagamento.</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
           <div className={`${cardStyle} p-4`}>

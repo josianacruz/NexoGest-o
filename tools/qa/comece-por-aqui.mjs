@@ -16,7 +16,13 @@ async function abrirInicio(navegador, token, empresaId, extras = {}) {
   const page = await ctx.newPage();
   await page.goto(SITE + "/inicio", { waitUntil: "domcontentloaded", timeout: 30000 });
   const cartao = page.getByRole("region", { name: "Comece por aqui" });
-  const apareceu = await cartao.waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+  let apareceu = await cartao.waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+  // Servidor local ocupado com os outros roteiros: a tela mostra "Não consegui falar com o servidor". Tenta mais uma vez.
+  if (!apareceu && /Não consegui falar com o servidor/.test(await page.locator("main").innerText().catch(() => ""))) {
+    await page.waitForTimeout(3000);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    apareceu = await cartao.waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+  }
   const texto = apareceu ? await cartao.innerText() : (await page.locator("main").innerText().catch(() => "")).slice(0, 300);
   return { ctx, page, apareceu, texto };
 }

@@ -14,7 +14,8 @@ import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho"
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
-import { exemploFraseDoProduto, mostraDuracao, ramoDaLoja } from "../../../lib/textosDoRamo";
+import { categoriasProntas, exemploFraseDoProduto, exemploNomeDoProduto, mostraDuracao, ramoDaLoja } from "../../../lib/textosDoRamo";
+import { SUAVE } from "../../_suave/tokens";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
@@ -591,6 +592,7 @@ export default function ProdutosPage() {
                 required
                 autoFocus
                 className={inputStyle}
+                placeholder={exemploNomeDoProduto(ramo, nicho)}
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -799,7 +801,15 @@ export default function ProdutosPage() {
                 value={form.categoria}
                 onChange={(e) => setForm({ ...form, categoria: e.target.value })}
                 className={inputStyle}
+                placeholder="Toque numa abaixo ou escreva outra"
               />
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[...new Set([...categoriasProntas(ramo, nicho), ...categorias])].slice(0, 8).map((c) => (
+                  <button key={c} type="button" onClick={() => setForm((f) => ({ ...f, categoria: c }))} aria-pressed={form.categoria === c} className={form.categoria === c ? SUAVE.chipAtivo : SUAVE.chip}>
+                    {c}
+                  </button>
+                ))}
+              </div>
             </div>
             <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />
             <div className="flex gap-3">

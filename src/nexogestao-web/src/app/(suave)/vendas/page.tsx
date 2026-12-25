@@ -1,4 +1,6 @@
 "use client";
+import PorQueDesligado from "../../_components/PorQueDesligado";
+import { motivoDeFechar } from "../../../lib/motivoDesligado";
 
 import { reais } from "../../../lib/dinheiro";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -425,7 +427,7 @@ function VendasConteudo() {
       // Confirmação para o caixa: só depois que o servidor gravou. Venda no fiado sem entrada ainda não é pagamento.
       const totalVenda = Number(data?.total ?? 0);
       const recebido = totalVenda - Number(data?.saldoDevedor ?? 0);
-      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Venda no fiado registrada", valor: totalVenda, detalhe: "Fica em Cobranças até receber." });
+      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Venda no fiado registrada", valor: totalVenda, detalhe: "Fica em Quem me deve até receber." });
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalVenda || undefined, forma: formaPagamento });
 
       setCarrinho([]);
@@ -679,8 +681,8 @@ function VendasConteudo() {
                   className={`${inputStyle} w-20`}
                 />
               </div>
-              <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario}>
-                + Adicionar
+              <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario} title={produtoSelecionado ? undefined : "Escolha um produto primeiro"}>
+                {produtoSelecionado ? "+ Adicionar" : "Escolha um produto"}
               </button>
             </div>
           )}
@@ -1036,7 +1038,7 @@ function VendasConteudo() {
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-col items-end gap-1">
             <button data-ajuda="venda-finalizar"
               onClick={() => finalizarVenda()}
               disabled={
@@ -1050,6 +1052,11 @@ function VendasConteudo() {
             >
               {salvando ? "Salvando..." : "Finalizar venda"}
             </button>
+            {!salvando && (
+              <PorQueDesligado
+                motivo={motivoDeFechar({ semItens: carrinho.length === 0, precisaDeCliente, temCliente: !!clienteSelecionado, fiado: formaPagamento === "Fiado", temVencimento: !!dataVencimento, erroNoValor: erroValorFinal })}
+              />
+            )}
           </div>
         </div>
         )}

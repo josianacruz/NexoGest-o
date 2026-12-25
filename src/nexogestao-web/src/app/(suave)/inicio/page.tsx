@@ -103,7 +103,7 @@ export default function InicioPage() {
             <span className="text-2xl" aria-hidden="true">
               💎
             </span>
-            <span className="font-semibold">Interesses</span>
+            <span className="font-semibold">Quem quer comprar</span>
             <span className={`text-xs ${interessesNovos > 0 ? "font-semibold text-violet-800 dark:text-violet-200" : SUAVE.textoFraco}`}>
               {interessesNovos > 0 ? `${interessesNovos} ${interessesNovos === 1 ? "pessoa esperando" : "pessoas esperando"}` : "Quem já mostrou interesse"}
             </span>
@@ -133,7 +133,7 @@ export default function InicioPage() {
             <span className="text-2xl" aria-hidden="true">
               💰
             </span>
-            <span className="font-semibold">Cobranças</span>
+            <span className="font-semibold">Quem me deve</span>
             <span className={`text-xs ${SUAVE.textoFraco}`}>{aReceber > 0 ? `${brl(aReceber)} a receber` : "Quem deve"}</span>
           </Link>
         )}

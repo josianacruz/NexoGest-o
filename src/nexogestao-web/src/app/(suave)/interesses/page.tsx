@@ -211,7 +211,8 @@ export default function InteressesPage() {
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-3xl mx-auto px-4 sm:px-5 py-6 w-full min-w-0">
-        <PageHeader titulo="Interesses" />
+        <PageHeader titulo="Quem quer comprar" />
+        <p className="-mt-4 mb-5 text-sm text-black/60 dark:text-white/60">Pessoas que viram um produto no seu link ou Story e pediram para comprar. Chame no WhatsApp e, quando fechar, toque em Vender agora.</p>
 
         {!carregando && interesses.filter((i) => i.status === "Novo").length > 0 && filtro === "" && (
           <div className="rounded-xl bg-violet-200 text-violet-950 hover:bg-violet-300 dark:bg-violet-300/25 dark:text-violet-50 px-4 py-3 mb-4 flex items-center gap-2 text-sm font-medium">

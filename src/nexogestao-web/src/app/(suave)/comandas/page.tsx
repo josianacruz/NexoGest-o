@@ -1,4 +1,6 @@
 "use client";
+import PorQueDesligado from "../../_components/PorQueDesligado";
+import { motivoDeFechar } from "../../../lib/motivoDesligado";
 import { mostrarTelefone } from "../../../lib/telefone";
 
 import { reais } from "../../../lib/dinheiro";
@@ -458,7 +460,7 @@ export default function ComandasPage() {
       const data = await res.json().catch(() => null);
       const totalComanda = Number(data?.total ?? 0);
       const recebido = totalComanda - Number(data?.saldoDevedor ?? 0);
-      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Cobranças até receber." });
+      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Quem me deve até receber." });
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalComanda || undefined, forma: formaPagamento });
 
       esquecerDivisao(empresaId, comandaAbertaId);
@@ -596,6 +598,10 @@ export default function ComandasPage() {
           </div>
         )}
 
+        {comandasFiltradas.length > 0 && selecionadas.length === 0 && (
+          <p className="mb-2 text-xs text-black/60 dark:text-white/60">Toque na comanda para abrir. A caixinha no canto serve para marcar várias e apagar de uma vez.</p>
+        )}
+
         {comandasFiltradas.length === 0 ? (
           <div className={`${cardStyle} py-6 px-4 text-center text-black/60 dark:text-white/55 text-sm`}>
             {carregando
@@ -637,6 +643,21 @@ export default function ComandasPage() {
                     {qtdItens} {qtdItens === 1 ? "item" : "itens"}
                   </span>
                   <span className="font-semibold mt-1">{reais(total)}</span>
+                  {c.pagarPorPix && !c.clienteAvisouPix && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        abrirDrawer(c);
+                      }}
+                      className="mt-1 inline-flex min-h-9 items-center justify-center rounded-xl bg-amber-100 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-200 dark:bg-amber-400/20 dark:text-amber-50"
+                    >
+                      💠 Pix pendente · Cobrar agora
+                    </button>
+                  )}
+                  <span aria-hidden="true" className="mt-1 inline-flex min-h-9 items-center justify-center rounded-xl bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/15 dark:text-indigo-100">
+                    Abrir
+                  </span>
                 </div>
               );
             })}
@@ -753,8 +774,8 @@ export default function ComandasPage() {
                   className={inputStyle}
                 />
               </div>
-              <button onClick={adicionarItem} disabled={salvando || !produtoSelecionado} className={botaoSecundario}>
-                + Add
+              <button onClick={adicionarItem} disabled={salvando || !produtoSelecionado} className={botaoSecundario} title={produtoSelecionado ? undefined : "Escolha um item primeiro"}>
+                {produtoSelecionado ? "+ Pôr na comanda" : "Escolha um item"}
               </button>
             </div>
 
@@ -963,6 +984,11 @@ export default function ComandasPage() {
                   Cancelar comanda
                 </button>
               </div>
+              {!salvando && (
+                <PorQueDesligado
+                  motivo={motivoDeFechar({ semItens: comandaAberta.itens.length === 0, oQue: "comanda", precisaDeCliente, temCliente: !!clienteSelecionado, fiado: formaPagamento === "Fiado", temVencimento: !!dataVencimento, erroNoValor: descontoDaComanda.erro })}
+                />
+              )}
             </div>
           </div>
         </Drawer>

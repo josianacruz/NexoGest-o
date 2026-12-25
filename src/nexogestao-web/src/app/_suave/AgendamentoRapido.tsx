@@ -289,7 +289,7 @@ export default function AgendamentoRapido({
               <div>
                 <p className={SUAVE.rotulo}>Qual serviço?</p>
                 {servicos.length === 0 ? (
-                  <p className={`text-sm ${SUAVE.textoFraco}`}>Nenhum serviço cadastrado ainda. Cadastre em Serviços.</p>
+                  <p className={`text-sm ${SUAVE.textoFraco}`}>Nenhum serviço cadastrado ainda. Cadastre em Meus serviços e preços.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {servicos.map((s) => (
