@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
-import { obterRefreshToken, obterToken, salvarSessao } from "../../lib/auth";
+import { encerrarSessao, obterRefreshToken, obterToken, saiuMantendoLogin, salvarSessao, voltarSemSenha } from "../../lib/auth";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
@@ -23,6 +23,8 @@ export default function LoginPage() {
   const [carregando, setCarregando] = useState(false);
   // Senha certa, mas falta o código (aparelho novo, outra cidade ou app autenticador).
   const [segunda, setSegunda] = useState<Extract<RespostaDoLogin, { etapa: string }> | null>(null);
+  // Saiu mantendo o login salvo neste aparelho: voltar é um toque, sem digitar a senha.
+  const [saiu, setSaiu] = useState(false);
   const router = useRouter();
 
   async function concluirEntrada(data: Extract<RespostaDoLogin, { token: string }>) {
@@ -53,7 +55,8 @@ export default function LoginPage() {
   // Quem já entrou neste aparelho não digita a senha de novo: vai direto pro Início
   // (a sessão se renova sozinha; se tiver expirado de verdade, volta pra cá).
   useEffect(() => {
-    if (obterToken() || obterRefreshToken()) router.replace("/inicio");
+    if (saiuMantendoLogin()) setSaiu(true);
+    else if (obterToken() || obterRefreshToken()) router.replace("/inicio");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -111,6 +114,33 @@ export default function LoginPage() {
           <h1 className="text-2xl font-bold tracking-tight">NexoGestão</h1>
           <p className={`mb-6 mt-1 text-sm ${SUAVE.textoSuave}`}>Entre para continuar</p>
 
+          {saiu && !segunda && (
+            <div className="grid gap-4">
+              <p className={`rounded-2xl p-3 text-sm ${SUAVE.seloInfo}`}>
+                Você saiu, mas seu login ficou salvo neste aparelho{email ? <> para <strong>{email}</strong></> : null}. Toque para voltar sem digitar a senha.
+              </p>
+              <button
+                type="button"
+                className={SUAVE.botaoPrimario}
+                onClick={() => {
+                  voltarSemSenha();
+                  router.replace("/inicio");
+                }}
+              >
+                Entrar de novo
+              </button>
+              <button
+                type="button"
+                className={`text-center text-sm font-medium ${SUAVE.textoSuave} underline underline-offset-2`}
+                onClick={() => {
+                  encerrarSessao();
+                  setSaiu(false);
+                }}
+              >
+                Entrar com outra conta
+              </button>
+            </div>
+          )}
           {segunda && (
             <SegundaEtapaDoLogin
               etapa={segunda.etapa}
@@ -122,7 +152,7 @@ export default function LoginPage() {
             />
           )}
           {/* name/id/autoComplete + method=post: é o que faz o navegador reconhecer o login e oferecer para guardar a senha */}
-          <form onSubmit={handleSubmit} method="post" action="#" className={segunda ? "hidden" : "grid gap-4"} autoComplete="on">
+          <form onSubmit={handleSubmit} method="post" action="#" className={segunda || saiu ? "hidden" : "grid gap-4"} autoComplete="on">
             <div>
               <label htmlFor="email" className={SUAVE.rotulo}>
                 E-mail
@@ -172,12 +202,6 @@ export default function LoginPage() {
               <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />
               Manter conectado neste aparelho
             </label>
-
-            {/* O que acontece de verdade (AuthController.Login): aparelho novo ou cidade diferente recebe código por e-mail;
-                quem ligou o app autenticador digita o código do app. No aparelho de sempre, só a senha. */}
-            <p className={`rounded-2xl p-3 text-sm ${SUAVE.seloInfo}`}>
-              <strong>Entrando por um aparelho novo?</strong> Depois da senha, vamos mandar um código de 6 números para o seu e-mail (quem usa o app autenticador digita o código do app). Não passe esse código para ninguém, nem para quem disser que é do suporte.
-            </p>
             {erro && (
               <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
                 {erro}
@@ -186,7 +210,6 @@ export default function LoginPage() {
             <button type="submit" disabled={carregando} className={SUAVE.botaoPrimario}>
               {carregando ? "Entrando…" : "Entrar"}
             </button>
-            <p className={`text-center text-xs ${SUAVE.textoFraco}`}>Com “Manter conectado” marcado, fechar e abrir não pede a senha. Só toque em Sair se quiser encerrar de verdade — aí a senha é pedida de novo.</p>
             <Link href="/esqueci-senha" className={`text-center text-sm font-medium ${SUAVE.textoSuave} underline underline-offset-2`}>
               Esqueci minha senha
             </Link>

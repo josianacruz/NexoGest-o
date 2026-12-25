@@ -6,6 +6,7 @@ import { API_URL } from "./api";
 
 export const CHAVE_TOKEN = "nexo_token";
 export const CHAVE_REFRESH_TOKEN = "nexo_refresh_token";
+export const CHAVE_SAIU = "nexo_saiu_mantendo_login";
 
 function ler(chave: string): string | null {
   if (typeof window === "undefined") return null;
@@ -37,14 +38,35 @@ export function salvarSessao(token: string, refreshToken: string, manterConectad
   outro.removeItem(CHAVE_REFRESH_TOKEN);
   onde.setItem(CHAVE_TOKEN, token);
   onde.setItem(CHAVE_REFRESH_TOKEN, refreshToken);
+  localStorage.removeItem(CHAVE_SAIU);
+  sessionStorage.removeItem(CHAVE_SAIU);
 }
 
-// Sair encerra de verdade e apaga o login salvo: ao voltar, a senha é pedida de novo. Quem só quer
-// fechar o sistema sem perder o login precisa saber disso antes, não depois.
-export function confirmarSair(): boolean {
-  return window.confirm(
-    "Sair de verdade?\n\nAo voltar, você vai precisar digitar a senha de novo — o sistema não guarda a senha.\n\nPara continuar conectado neste aparelho, toque em Cancelar e só feche o sistema."
-  );
+// Sair NÃO apaga o login salvo neste aparelho: só marca que a pessoa saiu, e a tela de login
+// oferece "Entrar de novo" sem digitar a senha (a sessão salva se renova sozinha). A senha em si
+// nunca é guardada — quem fica salvo é o refresh token, no mesmo lugar onde já estava
+// (aparelho se "Manter conectado" estava marcado; só nesta aba, se estava desmarcado).
+// Para apagar de verdade (trocar de conta), a tela de login usa encerrarSessao().
+export function sairMantendoLogin(): void {
+  try {
+    const onde = localStorage.getItem(CHAVE_REFRESH_TOKEN) ? localStorage : sessionStorage;
+    onde.setItem(CHAVE_SAIU, "1");
+  } catch {
+    /* sem armazenamento: sair só volta pra tela de login */
+  }
+}
+
+export function saiuMantendoLogin(): boolean {
+  return ler(CHAVE_SAIU) === "1" && obterRefreshToken() !== null;
+}
+
+export function voltarSemSenha(): void {
+  try {
+    localStorage.removeItem(CHAVE_SAIU);
+    sessionStorage.removeItem(CHAVE_SAIU);
+  } catch {
+    /* ignora */
+  }
 }
 
 // Encerramento explícito ("Sair"): revoga o refresh token no servidor (melhor esforço — se a rede
@@ -62,8 +84,10 @@ export function encerrarSessao(): void {
   }
   localStorage.removeItem(CHAVE_TOKEN);
   localStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  localStorage.removeItem(CHAVE_SAIU);
   sessionStorage.removeItem(CHAVE_TOKEN);
   sessionStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  sessionStorage.removeItem(CHAVE_SAIU);
 }
 
 function decodificarEmailDoToken(token: string): string | null {
