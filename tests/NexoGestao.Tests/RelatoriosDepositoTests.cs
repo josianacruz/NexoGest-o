@@ -213,4 +213,16 @@ public class RelatoriosDepositoTests
 
         Assert.Equal(403, Assert.IsType<ObjectResult>(await Rel(db, "conta").Gerar(1, "fiado")).StatusCode);
     }
+
+    [Fact]
+    public async Task Ficha_kardex_sem_produto_traz_todos_os_produtos_da_loja()
+    {
+        var db = await Cenario();
+        var r = Gerar(await Rel(db, "dona").FichaKardex(1));
+        var linhas = r.GetProperty("linhas").EnumerateArray().ToList();
+        Assert.Equal(3, linhas.Count); // 2 da Lata e 1 do Whisky; nada da outra loja
+        Assert.Equal("Lata (789001)", linhas[0][0].GetString());
+        Assert.Equal("Whisky", linhas[2][0].GetString());
+        Assert.Contains("3 movimentos de 2 produtos", r.GetProperty("resumo").GetString());
+    }
 }

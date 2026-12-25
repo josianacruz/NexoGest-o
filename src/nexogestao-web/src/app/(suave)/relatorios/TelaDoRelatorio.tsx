@@ -29,6 +29,9 @@ export default function TelaDoRelatorio({ tipo, voltar }: { tipo: string; voltar
   );
   const [resposta, setResposta] = useState<{ n: number; relatorio: Relatorio | null; erro: string | null } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Ficha Kardex: lista dos produtos para sugerir enquanto ela digita ("/" mostra todos).
+  const [produtos, setProdutos] = useState<{ id: number; nome: string; codigoBarras?: string | null; ehCombo?: boolean }[]>([]);
+  const [sugerir, setSugerir] = useState(false);
   const carregando = !!pedido && resposta?.n !== pedido.n;
   const relatorio = resposta?.relatorio ?? null;
   const erro = aviso ?? resposta?.erro ?? null;
@@ -57,6 +60,18 @@ export default function TelaDoRelatorio({ tipo, voltar }: { tipo: string; voltar
     };
   }, [empresaId, def, pedido, api]);
 
+  useEffect(() => {
+    if (!empresaId || !def?.pedeProduto) return;
+    let vivo = true;
+    api("/produtos")
+      .then(async (r) => (r.ok ? r.json() : []))
+      .then((lista) => vivo && Array.isArray(lista) && setProdutos(lista.filter((p) => !p.ehCombo)))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [empresaId, def, api]);
+
   if (!empresa) return null;
   const pode = !!def && relatoriosDaLoja(empresa.modulos, empresa.papel).some((r) => r.tipo === tipo);
   const seta = <Link href={voltar.href} className={`text-sm ${SUAVE.textoSuave}`}>← {voltar.nome}</Link>;
@@ -71,16 +86,17 @@ export default function TelaDoRelatorio({ tipo, voltar }: { tipo: string; voltar
     );
 
   const loja = separarNomeEslogan(empresa.nome).nome;
-  const nomeArquivo = relatorio?.produto?.nome ?? tipo;
+  const nomeArquivo = relatorio?.produto?.nome ?? (tipo === "kardex" ? "todos" : tipo);
   const arquivo = `${tipo === "kardex" ? "kardex-" : ""}${nomeArquivo.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-")}-${def.usaPeriodo && pedido ? `${pedido.de}-a-${pedido.ate}` : hojeEmBrasilia()}`;
   const campo = "block w-full min-w-0 min-h-11 appearance-none rounded-2xl border border-slate-200 bg-white px-3 text-base dark:border-slate-700 dark:bg-white/5";
+  const termo = texto.trim().toLowerCase();
+  const sugestoes = !sugerir || termo === "" ? [] : termo === "/"
+    ? produtos
+    : produtos.filter((p) => p.nome.toLowerCase().includes(termo) || (p.codigoBarras ?? "").toLowerCase().includes(termo)).slice(0, 8);
   const buscar = (extra?: { produtoId?: number }) => {
-    if (def.pedeProduto && !extra?.produtoId && !texto.trim()) {
-      setAviso("Digite o código ou o nome do produto.");
-      return;
-    }
     setAviso(null);
-    setPedido((p) => ({ n: (p?.n ?? 0) + 1, de, ate, produto: def.pedeProduto ? texto.trim() : undefined, produtoId: extra?.produtoId }));
+    setSugerir(false);
+    setPedido((p) => ({ n: (p?.n ?? 0) + 1, de, ate, produto: def.pedeProduto && texto.trim() !== "/" ? texto.trim() : undefined, produtoId: extra?.produtoId }));
   };
 
   return (
@@ -101,9 +117,38 @@ export default function TelaDoRelatorio({ tipo, voltar }: { tipo: string; voltar
         >
           {def.pedeProduto && (
             <label className="block text-sm font-medium">
-              Código ou nome do produto
-              <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: 789... ou cerveja" enterKeyHint="search" className={`${campo} mt-1`} />
+              Código ou nome do produto <span className={`font-normal ${SUAVE.textoSuave}`}>(em branco traz todos)</span>
+              <input
+                value={texto}
+                onChange={(e) => {
+                  setTexto(e.target.value);
+                  setSugerir(true);
+                }}
+                placeholder="Ex.: 789..., cerveja ou / para ver todos"
+                enterKeyHint="search"
+                autoComplete="off"
+                className={`${campo} mt-1`}
+              />
             </label>
+          )}
+          {def.pedeProduto && sugestoes.length > 0 && (
+            <ul className="max-h-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-800" aria-label="Produtos">
+              {sugestoes.map((p) => (
+                <li key={p.id} className="border-t border-black/5 first:border-0 dark:border-white/5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTexto(p.nome);
+                      buscar({ produtoId: p.id });
+                    }}
+                    className="block min-h-11 w-full px-4 py-2 text-left break-words"
+                  >
+                    {p.nome}
+                    {p.codigoBarras ? <span className={SUAVE.textoSuave}> · {p.codigoBarras}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           {def.usaPeriodo && (
             <div className="grid grid-cols-2 gap-3">
