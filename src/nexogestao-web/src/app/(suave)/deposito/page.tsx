@@ -163,6 +163,11 @@ export default function DepositoPage() {
         <button type="button" onClick={() => setLancando("saida")} className="min-h-11 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white">
           − Saída
         </button>
+        {podeAdministrar && (
+          <Link href="/deposito/relatorios" className={`${SUAVE.chip} inline-flex items-center`}>
+            Relatórios
+          </Link>
+        )}
       </div>
 
       <section className={`${SUAVE.cartao} space-y-2 p-4`}>
