@@ -90,6 +90,8 @@ export default function ProdutosPage() {
   // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
   // Interesses é do varejo; vem da empresa em uso, que respeita o "Ver como a cliente" da administradora.
   const temInteresses = (empresa?.modulos ?? []).includes("Interesses");
+  // Depósito de bebidas: loja sem Interesses. Cadastro limpo, sem frase/NCM/preço por quantidade na tela.
+  const ehDeposito = ramo === "Loja" && !temInteresses;
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -855,6 +857,7 @@ export default function ProdutosPage() {
                 )}
               </div>
             )}
+            {!ehDeposito && (
             <div className="flex flex-col gap-2">
               <span className={labelStyle}>Preço por quantidade (opcional)</span>
               <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -902,6 +905,7 @@ export default function ProdutosPage() {
                 </button>
               )}
             </div>
+            )}
             {tipoProduto === "garrafa" && (
               <div className="flex flex-col gap-1">
                 <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (obrigatório p/ dose)</label>
@@ -1023,6 +1027,7 @@ export default function ProdutosPage() {
                   </>
               </div>
             )}
+            {!ehDeposito && (
             <details className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
               <summary className="cursor-pointer text-sm font-semibold">Mais opções (frase, nota fiscal)</summary>
               <div className="mt-3 flex flex-col gap-3">
@@ -1053,6 +1058,7 @@ export default function ProdutosPage() {
               </div>
               </div>
             </details>
+            )}
             {erro && <p className="text-sm text-red-600">{erro}</p>}
             {modalAberto === "editar" && produtoEditando && (
               confirmarExcluir ? (
