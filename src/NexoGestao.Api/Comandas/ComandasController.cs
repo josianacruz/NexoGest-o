@@ -30,7 +30,9 @@ public record FecharComandaRequest(
     DateTime? DataVencimento = null,
     FormaPagamentoRecebido? FormaPagamentoRecebimento = null,
     // Desconto em reais no total da comanda (a tela converte % e "valor final" em reais).
-    decimal? Desconto = null);
+    decimal? Desconto = null,
+    // Cliente com limite de fiado: a dona ou a gerente confirma que fecha passando do limite.
+    bool? AutorizarAcimaDoLimite = null);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/comandas")]
@@ -473,6 +475,11 @@ public class ComandasController : TenantControllerBase
             var saldo = total - valorPago;
             venda.SaldoDevedor = saldo > 0 ? saldo : null;
         }
+
+        // Limite de fiado do cliente, igual à venda (ver Vendas/LimiteDeFiado.cs). Sem limite cadastrado, nada muda.
+        if (request.FormaPagamento is "Fiado" or "Dinheiro" && venda.SaldoDevedor is > 0 && request.ClienteId is not null
+            && await NexoGestao.Api.Vendas.LimiteDeFiado.ConferirAsync(Context, request.ClienteId.Value, venda.SaldoDevedor.Value, PapelAtual, request.AutorizarAcimaDoLimite == true) is { } acimaDoLimite)
+            return Conflict(acimaDoLimite);
 
         Context.Vendas.Add(venda);
         comanda.Venda = venda;

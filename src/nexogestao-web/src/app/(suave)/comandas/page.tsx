@@ -548,7 +548,7 @@ export default function ComandasPage() {
 
     setSalvando(true);
     try {
-      const res = await fetch(
+      const fecharNoServidor = (extra: Record<string, unknown> = {}) => fetch(
         `${API_URL}/api/empresas/${empresaId}/comandas/${comandaAbertaId}/fechar`,
         {
           method: "POST",
@@ -565,9 +565,18 @@ export default function ComandasPage() {
             dataVencimento: formaPagamento === "Fiado" ? dataVencimento : null,
             formaPagamentoRecebimento: formaPagamento === "Fiado" && valorPago > 0 ? formaPagamentoRecebimento : null,
             desconto: descontoDaComanda.desconto > 0 ? descontoDaComanda.desconto : null,
+            ...extra,
           }),
         }
       );
+      let res = await fecharNoServidor();
+      // Cliente com limite de fiado: a dona ou a gerente pode fechar passando do limite.
+      if (res.status === 409) {
+        const limite = await res.clone().json().catch(() => null);
+        if (limite?.acimaDoLimite && limite.podeAutorizar && window.confirm(`${limite.mensagem}\n\nFechar mesmo assim?`)) {
+          res = await fecharNoServidor({ autorizarAcimaDoLimite: true });
+        }
+      }
 
       if (!res.ok) {
         setErro(await mensagemDeErro(res, "Não foi possível fechar a comanda."));
