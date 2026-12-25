@@ -10,6 +10,9 @@ type ResultadoDaRenovacao = { token: string } | "expirada" | "temporaria";
 
 let renovacaoEmAndamento: Promise<ResultadoDaRenovacao> | null = null;
 let jaRedirecionou = false;
+// Refresh token que o servidor recusou de verdade. Se o aparelho já guardou um mais novo
+// (outra aba/contexto renovou no meio), a sessão nova NÃO pode ser apagada por essa recusa.
+let refreshQueExpirou: string | null = null;
 
 // Só 400/401/403 dizem que a sessão acabou de verdade. Rede oscilando, servidor acordando
 // (502/503/504) ou limite de tentativas (429) são passageiros: a sessão salva fica no aparelho
@@ -18,17 +21,18 @@ export function renovacaoExpirouDeVerdade(status: number): boolean {
   return status === 400 || status === 401 || status === 403;
 }
 
-async function renovarToken(): Promise<ResultadoDaRenovacao> {
-  const refreshToken = obterRefreshToken();
-  if (!refreshToken) return "expirada";
-
+async function tentarRenovar(refreshToken: string): Promise<ResultadoDaRenovacao> {
   try {
     const res = await fetch(`${API_URL}/api/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
     });
-    if (!res.ok) return renovacaoExpirouDeVerdade(res.status) ? "expirada" : "temporaria";
+    if (!res.ok) {
+      if (!renovacaoExpirouDeVerdade(res.status)) return "temporaria";
+      refreshQueExpirou = refreshToken;
+      return "expirada";
+    }
 
     const dados = await res.json();
     if (!dados?.token || !dados?.refreshToken) return "temporaria";
@@ -39,6 +43,39 @@ async function renovarToken(): Promise<ResultadoDaRenovacao> {
   } catch {
     return "temporaria";
   }
+}
+
+// O servidor troca (rotaciona) o refresh token a cada renovação: o antigo nunca mais vale.
+// No iPhone, ficar sem mexer e voltar pode disparar renovações de mais de uma aba/contexto
+// com o mesmo token antigo — a segunda volta 401 e, sem este cuidado, apagava até a sessão
+// nova que a primeira tinha acabado de salvar, pedindo a senha de novo com "Manter conectado"
+// marcado. Por isso: trava entre abas quando o navegador oferece, e recusa com token antigo
+// tenta de novo com o token que estiver salvo agora antes de desistir.
+async function renovarToken(): Promise<ResultadoDaRenovacao> {
+  const executar = async (): Promise<ResultadoDaRenovacao> => {
+    const usado = obterRefreshToken();
+    if (!usado) return "expirada";
+    let resultado = await tentarRenovar(usado);
+    if (resultado === "expirada") {
+      let atual = obterRefreshToken();
+      if (!atual || atual === usado) {
+        // Outra aba pode ainda estar terminando de renovar: espera um instante e relê.
+        await new Promise((r) => setTimeout(r, 800));
+        atual = obterRefreshToken();
+      }
+      if (atual && atual !== usado) resultado = await tentarRenovar(atual);
+    }
+    return resultado;
+  };
+
+  try {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return await navigator.locks.request("nexo-renovar-sessao", executar);
+    }
+  } catch {
+    /* sem trava entre abas: segue com a nova tentativa acima */
+  }
+  return executar();
 }
 
 function obterAutorizacao(init: RequestInit | undefined): string | null {
@@ -57,6 +94,10 @@ function comNovaAutorizacao(init: RequestInit | undefined, token: string): Reque
 }
 
 function sessaoExpirou(): void {
+  // Se já existe um refresh token mais novo salvo (outra aba renovou), ele é a sessão válida:
+  // não apaga nem volta pro login por causa da recusa do token antigo.
+  const atual = obterRefreshToken();
+  if (atual && refreshQueExpirou && atual !== refreshQueExpirou) return;
   localStorage.removeItem(CHAVE_TOKEN);
   localStorage.removeItem(CHAVE_REFRESH_TOKEN);
   sessionStorage.removeItem(CHAVE_TOKEN);
