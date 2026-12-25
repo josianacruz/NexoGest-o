@@ -54,6 +54,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<ItemConta> ItensConta => Set<ItemConta>();
     public DbSet<Caixa> Caixas => Set<Caixa>();
     public DbSet<MovimentoCaixa> MovimentosCaixa => Set<MovimentoCaixa>();
+    public DbSet<TipoCasco> TiposCasco => Set<TipoCasco>();
+    public DbSet<MovimentoCasco> MovimentosCasco => Set<MovimentoCasco>();
 
     // Toda venda e todo dinheiro recebido entram no caixa que estiver aberto, sem cada tela precisar lembrar disso
     // (venda, comanda, conta do salão, atendimento concluído, fiado recebido em Cobranças).
@@ -148,6 +150,24 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ItemCombo>().HasIndex(i => new { i.ComboId, i.ProdutoId }).IsUnique();
         builder.Entity<Produto>().Property(p => p.UnidadeMedida).HasMaxLength(2).HasDefaultValue(UnidadesMedida.Unidade);
         // Kardex: cada loja só vê o seu (mesmo porteiro das outras tabelas).
+        // Cascos e vasilhames: cada loja só vê os seus tipos e o seu caderno de quem levou e devolveu.
+        builder.Entity<TipoCasco>().HasQueryFilter(t => EmpresaAtualId != null && t.EmpresaId == EmpresaAtualId);
+        builder.Entity<TipoCasco>().HasOne<Empresa>().WithMany().HasForeignKey(t => t.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<TipoCasco>().Property(t => t.Nome).HasMaxLength(TipoCasco.MaxNome);
+        builder.Entity<TipoCasco>().Property(t => t.ValorGarantia).HasPrecision(18, 2);
+        builder.Entity<TipoCasco>().HasIndex(t => t.EmpresaId);
+        builder.Entity<MovimentoCasco>().HasQueryFilter(m => EmpresaAtualId != null && m.EmpresaId == EmpresaAtualId);
+        builder.Entity<MovimentoCasco>().HasOne<Empresa>().WithMany().HasForeignKey(m => m.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<MovimentoCasco>().HasOne(m => m.TipoCasco).WithMany().HasForeignKey(m => m.TipoCascoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<MovimentoCasco>().HasOne(m => m.Cliente).WithMany().HasForeignKey(m => m.ClienteId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<MovimentoCasco>().Property(m => m.Tipo).HasMaxLength(10);
+        builder.Entity<MovimentoCasco>().Property(m => m.FormaGarantia).HasMaxLength(10);
+        builder.Entity<MovimentoCasco>().Property(m => m.Garantia).HasPrecision(18, 2);
+        builder.Entity<MovimentoCasco>().Property(m => m.Observacao).HasMaxLength(MovimentoCasco.MaxObservacao);
+        builder.Entity<MovimentoCasco>().Property(m => m.UsuarioId).HasMaxLength(64);
+        builder.Entity<MovimentoCasco>().Property(m => m.ChaveEnvio).HasMaxLength(64);
+        builder.Entity<MovimentoCasco>().HasIndex(m => new { m.EmpresaId, m.ClienteId, m.TipoCascoId });
+        builder.Entity<MovimentoCasco>().HasIndex(m => new { m.EmpresaId, m.ChaveEnvio }).IsUnique().HasFilter("\"ChaveEnvio\" IS NOT NULL");
         builder.Entity<MovimentacaoEstoque>().HasQueryFilter(m => EmpresaAtualId != null && m.EmpresaId == EmpresaAtualId);
         builder.Entity<MovimentacaoEstoque>().HasOne<Empresa>().WithMany().HasForeignKey(m => m.EmpresaId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<MovimentacaoEstoque>().HasOne(m => m.Produto).WithMany().HasForeignKey(m => m.ProdutoId).OnDelete(DeleteBehavior.Cascade);
