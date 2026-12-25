@@ -8,7 +8,8 @@ import { leituraRepetida, normalizarCodigo, digitoVerificadorOk } from "../../li
 // iPhone e o resto: usa a biblioteca ZXing, carregada só quando a câmera abre (não pesa nas outras telas).
 // `continuo`: fica aberto lendo um produto atrás do outro (venda). Sem ele, fecha na primeira leitura (cadastro).
 
-export type AvisoDaLeitura = { texto: string; tipo: "ok" | "erro" } | null;
+// `manter`: o texto digitado volta para o campo, com a lista aberta (achou vários: a pessoa escolhe pelas setas).
+export type AvisoDaLeitura = { texto: string; tipo: "ok" | "erro"; manter?: boolean } | null;
 
 const FORMATOS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "codabar"];
 

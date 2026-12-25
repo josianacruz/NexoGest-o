@@ -25,6 +25,17 @@ import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
 import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../lib/campos";
+import {
+  ATALHOS,
+  CHAVE_MODO_BALCAO,
+  FORMA_DO_ATALHO,
+  atalhoDaTecla,
+  desfazerUltimo,
+  lerQuantidadeRapida,
+  modoBalcaoLigado,
+  unidadesNoCarrinho,
+  type LinhaDoBalcao,
+} from "../../../lib/modoBalcao";
 
 interface Produto {
   id: number;
@@ -103,6 +114,21 @@ const FORMAS_RECEBIMENTO = [
   { valor: "TransferenciaBancaria", label: "Transferência bancária" },
   { valor: "Outros", label: "Outros" },
 ];
+
+// Botões de pagamento do modo balcão, com a tecla de atalho de cada um (Fiado pede cliente, então não tem atalho).
+const FORMAS_DO_BALCAO = [
+  { valor: "PIX", rotulo: "Pix", tecla: "F4" },
+  { valor: "Dinheiro", rotulo: "Dinheiro", tecla: "F6" },
+  { valor: "Débito", rotulo: "Débito", tecla: "F7" },
+  { valor: "Crédito", rotulo: "Crédito", tecla: "F8" },
+  { valor: "Fiado", rotulo: "Fiado", tecla: "" },
+];
+
+// A lista de sugestões do balcão procura sem o "3*" da frente.
+function textoSemQuantidade(texto: string) {
+  const q = lerQuantidadeRapida(texto);
+  return q.ok ? q.texto : texto;
+}
 
 async function mensagemDeErro(res: Response, padrao: string) {
   const data = await res.json().catch(() => null);
@@ -191,6 +217,33 @@ function VendasConteudo() {
   // Código lido (câmera, leitor USB ou digitado) que ainda não está em nenhum produto: abre o cadastro rápido.
   const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
   const campoCodigo = useRef<CampoCodigoBarrasRef>(null);
+
+  // Modo balcão: no computador (tela grande) a Nova venda vira um caixa de balcão, com busca sempre pronta,
+  // total grande e atalhos. No celular só abre pelo botão. A escolha do botão fica guardada neste aparelho.
+  const [tela, setTela] = useState({ largura: 0, altura: 0 });
+  const [preferenciaModo, setPreferenciaModo] = useState<string | null>(null);
+  const [avisoBalcao, setAvisoBalcao] = useState<string | null>(null);
+  const [descontoAberto, setDescontoAberto] = useState(false);
+  // O que cada leitura pôs no carrinho, para o Esc desfazer na ordem certa.
+  const leiturasDoBalcao = useRef<LinhaDoBalcao[]>([]);
+  const caixaDaBusca = useRef<HTMLDivElement>(null);
+  const teclaDoBalcao = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    const medir = () => setTela({ largura: window.innerWidth, altura: window.innerHeight });
+    medir();
+    try {
+      setPreferenciaModo(localStorage.getItem(CHAVE_MODO_BALCAO));
+    } catch {
+      /* sem armazenamento: vale o padrão da tela */
+    }
+    window.addEventListener("resize", medir);
+    const tecla = (e: KeyboardEvent) => teclaDoBalcao.current(e);
+    window.addEventListener("keydown", tecla);
+    return () => {
+      window.removeEventListener("resize", medir);
+      window.removeEventListener("keydown", tecla);
+    };
+  }, []);
 
   const [clienteNovoAberto, setClienteNovoAberto] = useState(false);
   const [clienteNovoNome, setClienteNovoNome] = useState("");
@@ -350,6 +403,75 @@ function VendasConteudo() {
     return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
+  // ── Modo balcão ──────────────────────────────────────────────────────────────
+  function porNoCarrinhoDoBalcao(produto: Produto, quantidade: number): AvisoDaLeitura {
+    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
+    setCarrinho((atual) => somarNoCarrinho(atual, produto, quantidade));
+    leiturasDoBalcao.current = [...leiturasDoBalcao.current, { produtoId: produto.id, quantidade }];
+    setAvisoBalcao(null);
+    setMensagemSucesso(null);
+    return { texto: `✓ ${quantidade > 1 ? `${quantidade} × ` : ""}${produto.nome} (${qtdAntes + quantidade} na venda)`, tipo: "ok" };
+  }
+
+  // No balcão, Enter já põe o produto na venda (código, leitor USB ou nome). "3*" na frente põe 3.
+  function lerNoBalcao(codigo: string, digitado?: string): AvisoDaLeitura {
+    const q = lerQuantidadeRapida(digitado ?? codigo);
+    if (!q.ok) return { texto: q.erro, tipo: "erro" };
+    const busca: ResultadoDaBusca<Produto> =
+      digitado === undefined
+        ? (() => {
+            const p = acharPorCodigo(produtos, codigo);
+            return p ? { tipo: "produto", produto: p, porNome: false } : { tipo: "codigoNovo", codigo };
+          })()
+        : buscarPorCodigoOuNome(produtos, q.texto);
+    if (busca.tipo === "varios") {
+      const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
+      return { texto: `Achei ${busca.produtos.length} produtos: ${nomes}. Use as setas ↓ ↑ e aperte Enter.`, tipo: "erro", manter: true };
+    }
+    if (busca.tipo === "nada") return { texto: `Não achei produto com "${q.texto}". Confira o nome ou o código.`, tipo: "erro" };
+    if (busca.tipo === "codigoNovo") {
+      campoCodigo.current?.fecharCamera();
+      setCodigoNovo(busca.codigo);
+      return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
+    }
+    return porNoCarrinhoDoBalcao(busca.produto, q.quantidade);
+  }
+
+  function escolherNoBalcao(produtoId: number, digitado?: string): AvisoDaLeitura {
+    const produto = produtos.find((p) => p.id === produtoId);
+    if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
+    const q = lerQuantidadeRapida(digitado);
+    return porNoCarrinhoDoBalcao(produto, q.ok ? q.quantidade : 1);
+  }
+
+  function desfazerNoBalcao() {
+    const r = desfazerUltimo(carrinho, leiturasDoBalcao.current);
+    leiturasDoBalcao.current = r.pilha;
+    if (!r.tirado) {
+      setAvisoBalcao("A venda ainda não tem itens.");
+      return;
+    }
+    const nome = carrinho.find((i) => i.produtoId === r.tirado!.produtoId)?.nome ?? "item";
+    setCarrinho(r.carrinho);
+    campoCodigo.current?.limparAviso();
+    setAvisoBalcao(`Tirei ${r.tirado.quantidade} × ${nome}.`);
+  }
+
+  function escolherFormaNoBalcao(forma: string) {
+    setFormaPagamento(forma);
+    // Dinheiro: o cursor já vai para o valor recebido, para calcular o troco.
+    if (forma === "Dinheiro") setTimeout(() => document.getElementById("venda-valor-recebido")?.focus(), 50);
+  }
+
+  function escolherModo(modo: "balcao" | "simples") {
+    try {
+      localStorage.setItem(CHAVE_MODO_BALCAO, modo);
+    } catch {
+      /* sem armazenamento: vale só nesta visita */
+    }
+    setPreferenciaModo(modo);
+  }
+
   function removerDoCarrinho(produtoId: number) {
     setCarrinho((atual) => atual.filter((i) => i.produtoId !== produtoId));
   }
@@ -395,6 +517,19 @@ function VendasConteudo() {
 
   const clienteFiadoSelecionado = clientes.find((c) => c.id === Number(clienteSelecionado));
   const fiadoSemTelefone = formaPagamento === "Fiado" && !!clienteFiadoSelecionado && !clienteFiadoSelecionado.telefone;
+
+  // O que ainda falta para fechar a venda (null quando já pode). Vale para o botão e para o F2.
+  const motivoParaNaoFinalizar =
+    carrinho.length === 0
+      ? "Bipe ou procure um produto para começar a venda."
+      : precisaDeCliente && !clienteSelecionado
+        ? "Escolha o cliente para poder finalizar."
+        : formaPagamento === "Fiado" && !dataVencimento
+          ? "Informe a data de vencimento do fiado para poder finalizar."
+          : erroValorFinal ?? null;
+  const naoPodeFinalizar = salvando || motivoParaNaoFinalizar !== null;
+
+  const modoBalcao = modoBalcaoLigado(tela.largura, tela.altura, preferenciaModo) && !interesseId;
 
   // manterAberta: a venda saiu pelo botão do Pix no WhatsApp, então a tela fica aberta com o aviso de que mandou.
   // Devolve o número e o total que o servidor gravou (o link do Pix sai com esse total), ou null se não registrou.
@@ -548,6 +683,48 @@ function VendasConteudo() {
       setSalvando(false);
     }
   }
+
+  // No balcão a Nova venda fica aberta depois de fechar: o próximo cliente já pode ser bipado.
+  async function fecharNoBalcao() {
+    if (naoPodeFinalizar) {
+      if (motivoParaNaoFinalizar) setAvisoBalcao(motivoParaNaoFinalizar);
+      return;
+    }
+    setAvisoBalcao(null);
+    const venda = await finalizarVenda(true);
+    if (venda) {
+      leiturasDoBalcao.current = [];
+      campoCodigo.current?.limparAviso();
+    }
+    campoCodigo.current?.focar();
+  }
+
+  // Teclas do balcão. Fica num ref para a escuta do teclado (ligada uma vez) usar sempre o estado mais novo.
+  useEffect(() => {
+    teclaDoBalcao.current = (e: KeyboardEvent) => {
+      if (!modoBalcao || !mostrarNovaVenda || !caixaLiberado || codigoNovo !== null) return;
+      // Janela aberta por cima (cadastro rápido, câmera, ajuda, Pix): as teclas são dela.
+      if (document.querySelector('[role="dialog"]:not([aria-modal="false"])')) return;
+      // O cartão do tour fica por cima sem travar a tela, mas o Esc é dele (fecha o tour).
+      if (e.key === "Escape" && document.querySelector('[role="dialog"]')) return;
+      const alvo = e.target instanceof HTMLElement ? e.target : null;
+      const naBusca = !!alvo && !!caixaDaBusca.current?.contains(alvo);
+      const editavel = !!alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA" || alvo.tagName === "SELECT" || alvo.isContentEditable);
+      const acao = atalhoDaTecla(e, editavel && !naBusca);
+      if (!acao) {
+        // Letra ou número com o cursor fora dos campos (ex.: depois de clicar num botão): volta para a busca,
+        // para o leitor USB nunca "digitar no nada".
+        if (!editavel && e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) campoCodigo.current?.focar();
+        return;
+      }
+      if (acao === "desfazer" && e.defaultPrevented) return; // o Esc só apagou o texto da busca
+      e.preventDefault();
+      if (acao === "finalizar") void fecharNoBalcao();
+      else if (acao === "buscar") campoCodigo.current?.focar();
+      else if (acao === "desfazer") desfazerNoBalcao();
+      else if (FORMA_DO_ATALHO[acao]) escolherFormaNoBalcao(FORMA_DO_ATALHO[acao]!);
+    };
+  });
 
   // O cliente ganhou WhatsApp pela tela do Pix: a lista já mostra o número sem recarregar.
   function guardarTelefone(clienteId: number, telefone: string) {
@@ -721,40 +898,17 @@ function VendasConteudo() {
     return true;
   });
 
-  return (
+  // Partes da Nova venda. A tela simples (celular) mostra todas uma embaixo da outra, como sempre;
+  // o modo balcão (computador) usa as mesmas partes, divididas em duas colunas.
+  const parteCabecalho = (
     <>
-      <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
-      <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader
-          titulo="Vendas"
-          acao={
-            !mostrarNovaVenda && caixaLiberado && (
-              <button data-ajuda="venda-nova" onClick={() => setMostrarNovaVenda(true)} className={`${botaoPrimario} h-11 px-5 text-base`}>
-                + Nova venda
-              </button>
-            )
-          }
-        />
-
-        <AvisoCaixaFechado mostrar={!caixaLiberado} />
-
-        {mensagemSucesso && (
-          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-200" role="status">
-            <span className="flex-1">{mensagemSucesso.texto}</span>
-            {mensagemSucesso.entrega && (
-              <button type="button" onClick={() => router.push("/entregas")} className={`${botaoPrimario} whitespace-nowrap`}>
-                Ver em Entregas
-              </button>
-            )}
-          </div>
-        )}
-
-        {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
-
-        {mostrarNovaVenda && caixaLiberado && (
-        <div className={`${cardStyle} p-5 mb-6`}>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold">Nova venda</h2>
+            {!interesseId && (
+              <button type="button" onClick={() => escolherModo(modoBalcao ? "simples" : "balcao")} className="ml-auto mr-4 text-xs font-semibold text-violet-700 underline dark:text-violet-300">
+                {modoBalcao ? "Tela simples" : "Modo balcão"}
+              </button>
+            )}
             <button
               onClick={() => {
                 setMostrarNovaVenda(false);
@@ -769,13 +923,19 @@ function VendasConteudo() {
               Cancelar
             </button>
           </div>
-
+    </>
+  );
+  const parteInteresse = (
+    <>
           {clienteInteresseNome && (
             <div className="rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-sm px-3 py-2 mb-4">
               Fechando a venda pro interesse de <strong>{clienteInteresseNome}</strong> — só falta escolher o pagamento.
             </div>
           )}
-
+    </>
+  );
+  const parteBusca = (
+    <>
           {!interesseId && (
             <div data-ajuda="venda-codigo" className="mb-4">
               <label className={labelStyle}>Produto</label>
@@ -814,7 +974,10 @@ function VendasConteudo() {
               </div>
             </div>
           )}
-
+    </>
+  );
+  const parteCarrinho = (
+    <>
           {carrinho.length > 0 && (
             <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden mb-4">
               <ul className="divide-y divide-black/5 dark:divide-white/5 text-sm">
@@ -895,7 +1058,10 @@ function VendasConteudo() {
               </ul>
             </div>
           )}
-
+    </>
+  );
+  const parteLimpar = (
+    <>
           {carrinho.length > 1 && !interesseId && (
             <div className="-mt-2 mb-3 flex justify-end">
               <button type="button" onClick={() => setCarrinho([])} className="text-xs font-medium text-red-600 hover:underline">
@@ -903,7 +1069,10 @@ function VendasConteudo() {
               </button>
             </div>
           )}
-
+    </>
+  );
+  const parteDesconto = (
+    <>
           {!interesseId && carrinho.length > 0 && (
             <div className="mb-3 flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
@@ -949,7 +1118,10 @@ function VendasConteudo() {
               )}
             </div>
           )}
-
+    </>
+  );
+  const parteEntrega = (
+    <>
           {comandasHabilitadas && (
             <div className="mb-4 flex flex-col gap-2">
               <span className={labelStyle}>Como o cliente recebe?</span>
@@ -981,7 +1153,10 @@ function VendasConteudo() {
               )}
             </div>
           )}
-
+    </>
+  );
+  const partePagamento = (
+    <>
           <div className="flex flex-wrap gap-3 items-end mb-4">
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Cliente</label>
@@ -1035,7 +1210,8 @@ function VendasConteudo() {
               )}
             </div>
 
-            <div className="flex flex-col gap-1">
+            {/* No balcão a forma de pagamento já está nos botões grandes (com F4, F6...): a lista some só lá. */}
+            <div className={modoBalcao ? "hidden" : "flex flex-col gap-1"}>
               <label data-ajuda="venda-pagamento" className={labelStyle}>Forma de pagamento</label>
               <select
                 value={formaPagamento}
@@ -1089,8 +1265,10 @@ function VendasConteudo() {
                   type="number"
                   min="0"
                   step="0.01"
+                  id="venda-valor-recebido"
                   value={valorRecebido}
                   onChange={(e) => setValorRecebido(e.target.value)}
+                  onKeyDown={modoBalcao ? (e) => { if (e.key === "Enter") { e.preventDefault(); fecharNoBalcao(); } } : undefined}
                   className={`${inputStyle} w-32`}
                 />
               </div>
@@ -1137,7 +1315,10 @@ function VendasConteudo() {
               </div>
             )}
           </div>
-
+    </>
+  );
+  const parteFiado = (
+    <>
           {formaPagamento === "Fiado" && (
             <div className="rounded-lg border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-950/20 px-4 py-3 mb-4 text-sm">
               <p className="font-semibold text-red-700 dark:text-red-400 mb-2">🔴 Venda fiado</p>
@@ -1166,7 +1347,10 @@ function VendasConteudo() {
               )}
             </div>
           )}
-
+    </>
+  );
+  const parteAvisos = (
+    <>
           <div className="flex flex-col gap-1 mb-4">
             {trocoCalculado !== null && (
               <p className="text-sm font-medium text-green-600">Troco: {reais(trocoCalculado)}</p>
@@ -1181,7 +1365,10 @@ function VendasConteudo() {
             {avisoEstoque && <p className="text-sm font-medium text-amber-600">{avisoEstoque}</p>}
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
-
+    </>
+  );
+  const parteTotal = (
+    <>
           {/* Total e finalizar no fluxo normal da tela: barra fixa tampava os campos no celular. */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/40">
             {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
@@ -1200,20 +1387,181 @@ function VendasConteudo() {
               </div>
               <button data-ajuda="venda-finalizar"
                 onClick={() => finalizarVenda()}
-                disabled={
-                  carrinho.length === 0 ||
-                  salvando ||
-                  (precisaDeCliente && !clienteSelecionado) ||
-                  (formaPagamento === "Fiado" && !dataVencimento) ||
-                  !!erroValorFinal
-                }
+                disabled={naoPodeFinalizar}
                 className={`${botaoPrimario} w-full whitespace-nowrap`}
               >
                 {salvando ? "Salvando..." : "Finalizar venda"}
               </button>
             </div>
           </div>
+    </>
+  );
+
+  return (
+    <>
+      <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
+      <main className={`${modoBalcao && mostrarNovaVenda && caixaLiberado ? "max-w-7xl" : "max-w-5xl"} mx-auto px-4 sm:px-5 py-8 w-full min-w-0`}>
+        <PageHeader
+          titulo="Vendas"
+          acao={
+            !mostrarNovaVenda && caixaLiberado && (
+              <button data-ajuda="venda-nova" onClick={() => setMostrarNovaVenda(true)} className={`${botaoPrimario} h-11 px-5 text-base`}>
+                + Nova venda
+              </button>
+            )
+          }
+        />
+
+        <AvisoCaixaFechado mostrar={!caixaLiberado} />
+
+        {mensagemSucesso && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-200" role="status">
+            <span className="flex-1">{mensagemSucesso.texto}</span>
+            {mensagemSucesso.entrega && (
+              <button type="button" onClick={() => router.push("/entregas")} className={`${botaoPrimario} whitespace-nowrap`}>
+                Ver em Entregas
+              </button>
+            )}
+          </div>
+        )}
+
+        {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
+
+        {mostrarNovaVenda && caixaLiberado && !modoBalcao && (
+        <div className={`${cardStyle} p-5 mb-6`}>
+          {parteCabecalho}
+
+          {parteInteresse}
+
+          {parteBusca}
+
+          {parteCarrinho}
+
+          {parteLimpar}
+
+          {parteDesconto}
+
+          {parteEntrega}
+
+          {partePagamento}
+
+          {parteFiado}
+
+          {parteAvisos}
+
+          {parteTotal}
         </div>
+        )}
+
+        {mostrarNovaVenda && caixaLiberado && modoBalcao && (
+          <div data-modo-balcao className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_340px] lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
+            <div className={`${cardStyle} flex min-w-0 flex-col p-5 md:min-h-[70vh]`}>
+              {parteCabecalho}
+              <div data-ajuda="venda-codigo" ref={caixaDaBusca}>
+                <label className={labelStyle}>Bipe o código ou digite o nome e aperte Enter</label>
+                <div className="mt-1">
+                  <CampoCodigoBarras
+                    ref={campoCodigo}
+                    aoLer={lerNoBalcao}
+                    cameraContinua
+                    autoFocus
+                    grande
+                    placeholder="Código ou nome · 3*código põe 3 de uma vez"
+                    tituloDaCamera="Passe os produtos da venda"
+                    sugestoes={(t) => linhasDeProduto(produtos, textoSemQuantidade(t))}
+                    aoEscolher={escolherNoBalcao}
+                  />
+                </div>
+                {avisoBalcao && <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">{avisoBalcao}</p>}
+              </div>
+              <div className="mt-4 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Itens da venda</span>
+                <span>{unidadesNoCarrinho(carrinho)} {unidadesNoCarrinho(carrinho) === 1 ? "unidade" : "unidades"}</span>
+              </div>
+              <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
+                {carrinho.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400">
+                    Bipe ou digite o primeiro produto. O cursor já está na busca.
+                  </p>
+                ) : (
+                  parteCarrinho
+                )}
+              </div>
+              {parteLimpar}
+              <p className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 border-t md:flex border-black/5 pt-3 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                {ATALHOS.map((a) => (
+                  <span key={a.tecla}>
+                    <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd> {a.rotulo}
+                  </span>
+                ))}
+              </p>
+            </div>
+
+            <div className={`${cardStyle} flex min-w-0 flex-col gap-4 self-start p-5 md:sticky md:top-4`}>
+              <div className="rounded-2xl bg-indigo-600 px-5 py-4 text-white dark:bg-indigo-500">
+                <div className="text-sm font-semibold opacity-80">Total</div>
+                <div data-total-balcao className="whitespace-nowrap text-4xl font-bold tracking-tight lg:text-5xl">{reais(totalCarrinho)}</div>
+                {descontoTotal > 0 && <div className="mt-1 text-sm opacity-90">Desconto: − {reais(descontoTotal)}</div>}
+                {trocoCalculado !== null && <div className="mt-1 text-xl font-bold">Troco: {reais(trocoCalculado)}</div>}
+              </div>
+
+              {/* Finalizar logo embaixo do total: no notebook a coluna toda não cabe na tela. */}
+              <button
+                data-ajuda="venda-finalizar"
+                onClick={fecharNoBalcao}
+                disabled={naoPodeFinalizar}
+                className={`${botaoPrimario} !h-14 w-full whitespace-nowrap !text-lg`}
+              >
+                {salvando ? "Salvando..." : "Finalizar venda (F2)"}
+              </button>
+              {motivoParaNaoFinalizar && carrinho.length > 0 && (
+                <p className="-mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
+              )}
+
+              <div>
+                <span className={labelStyle}>Pagamento</span>
+                <div className="mt-1 grid grid-cols-3 gap-2">
+                  {FORMAS_DO_BALCAO.map((f) => (
+                    <button
+                      key={f.valor}
+                      type="button"
+                      aria-pressed={formaPagamento === f.valor}
+                      onClick={() => escolherFormaNoBalcao(f.valor)}
+                      className={`${formaPagamento === f.valor ? botaoPrimario : botaoSecundario} !px-2`}
+                    >
+                      {f.rotulo}
+                      {f.tecla && <span className="ml-1 text-[11px] opacity-70">{f.tecla}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {partePagamento}
+
+              {parteFiado}
+
+              {parteAvisos}
+
+              {/* Desconto e entrega ficam guardados num toque, para a coluna caber na tela. */}
+              <details open={descontoAberto} onToggle={(e) => setDescontoAberto(e.currentTarget.open)} className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-700">
+                <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  {comandasHabilitadas ? "Desconto e entrega" : "Desconto"}
+                  {(descontoTotal > 0 || modoEntrega === "Entrega") && (
+                    <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      {[descontoTotal > 0 ? `− ${reais(descontoTotal)}` : null, modoEntrega === "Entrega" ? "🛵 entrega" : null].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </summary>
+                <div className="mt-3">
+                  {carrinho.length === 0 && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">O desconto aparece quando a venda tem itens.</p>}
+                  {parteDesconto}
+                  {parteEntrega}
+                </div>
+              </details>
+
+              {ultimaVendaId && carrinho.length === 0 && blocoDoCupom(ultimaVendaId)}
+            </div>
+          </div>
         )}
 
         {itensSemEstoque.length > 0 && (
