@@ -9,7 +9,7 @@ import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema
 import ThemeToggle from "./ThemeToggle";
 import { useEmpresaOpcional } from "../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../lib/empresaAtiva";
-import { encerrarSessao } from "../../lib/auth";
+import { confirmarSair, encerrarSessao } from "../../lib/auth";
 import { buscarMinhasEmpresas } from "../../lib/minhasEmpresas";
 
 
@@ -92,6 +92,7 @@ function NavAntigo({
   }, []);
 
   function sair() {
+    if (!confirmarSair()) return;
     encerrarSessao();
     router.push("/login");
   }

@@ -4,7 +4,7 @@
 // Só quando o refresh também falha (token revogado ou expirado de verdade, ex.: semanas sem abrir o
 // app) é que a sessão é encerrada e a pessoa volta pro login.
 import { API_URL, acordarEmSegundoPlano, garantirServidorAcordado, marcarServidorAcordado, precisaServidorAcordado } from "./api";
-import { CHAVE_TOKEN, CHAVE_REFRESH_TOKEN, obterRefreshToken } from "./auth";
+import { CHAVE_TOKEN, CHAVE_REFRESH_TOKEN, obterRefreshToken, salvarSessao } from "./auth";
 
 type ResultadoDaRenovacao = { token: string } | "expirada" | "temporaria";
 
@@ -32,8 +32,9 @@ async function renovarToken(): Promise<ResultadoDaRenovacao> {
 
     const dados = await res.json();
     if (!dados?.token || !dados?.refreshToken) return "temporaria";
-    localStorage.setItem(CHAVE_TOKEN, dados.token);
-    localStorage.setItem(CHAVE_REFRESH_TOKEN, dados.refreshToken);
+    // Renova no mesmo lugar onde a sessão estava: quem desmarcou "Manter conectado" não passa a
+    // ficar salvo no aparelho só porque a sessão se renovou.
+    salvarSessao(dados.token, dados.refreshToken, localStorage.getItem(CHAVE_REFRESH_TOKEN) !== null);
     return { token: dados.token as string };
   } catch {
     return "temporaria";
@@ -58,6 +59,8 @@ function comNovaAutorizacao(init: RequestInit | undefined, token: string): Reque
 function sessaoExpirou(): void {
   localStorage.removeItem(CHAVE_TOKEN);
   localStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  sessionStorage.removeItem(CHAVE_TOKEN);
+  sessionStorage.removeItem(CHAVE_REFRESH_TOKEN);
   if (jaRedirecionou || typeof window === "undefined") return;
   jaRedirecionou = true;
   if (!window.location.pathname.startsWith("/login")) {

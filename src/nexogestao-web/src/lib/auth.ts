@@ -7,21 +7,44 @@ import { API_URL } from "./api";
 export const CHAVE_TOKEN = "nexo_token";
 export const CHAVE_REFRESH_TOKEN = "nexo_refresh_token";
 
-export function obterToken(): string | null {
+function ler(chave: string): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(CHAVE_TOKEN);
+  try {
+    return localStorage.getItem(chave) ?? sessionStorage.getItem(chave);
+  } catch {
+    return null;
+  }
+}
+
+export function obterToken(): string | null {
+  return ler(CHAVE_TOKEN);
 }
 
 export function obterRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(CHAVE_REFRESH_TOKEN);
+  return ler(CHAVE_REFRESH_TOKEN);
 }
 
 // Chamado só no login: o access token dura pouco (ver Jwt:ExpiresInMinutes), o refresh token é o que
 // mantém a sessão viva por semanas sem pedir email/senha de novo (ver configurarRenovacaoDeSessao).
-export function salvarSessao(token: string, refreshToken: string): void {
-  localStorage.setItem(CHAVE_TOKEN, token);
-  localStorage.setItem(CHAVE_REFRESH_TOKEN, refreshToken);
+// "Manter conectado" marcado: a sessão fica neste aparelho (localStorage) e fechar/abrir não pede
+// a senha. Desmarcado: fica só enquanto o sistema está aberto (sessionStorage). A senha em si
+// nunca é guardada pelo sistema — e nem todo celular oferece guardar a senha (no iPhone, por
+// exemplo, esse aviso pode simplesmente não aparecer), por isso nada aqui promete esse aviso.
+export function salvarSessao(token: string, refreshToken: string, manterConectado = true): void {
+  const onde = manterConectado ? localStorage : sessionStorage;
+  const outro = manterConectado ? sessionStorage : localStorage;
+  outro.removeItem(CHAVE_TOKEN);
+  outro.removeItem(CHAVE_REFRESH_TOKEN);
+  onde.setItem(CHAVE_TOKEN, token);
+  onde.setItem(CHAVE_REFRESH_TOKEN, refreshToken);
+}
+
+// Sair encerra de verdade e apaga o login salvo: ao voltar, a senha é pedida de novo. Quem só quer
+// fechar o sistema sem perder o login precisa saber disso antes, não depois.
+export function confirmarSair(): boolean {
+  return window.confirm(
+    "Sair de verdade?\n\nAo voltar, você vai precisar digitar a senha de novo — o sistema não guarda a senha.\n\nPara continuar conectado neste aparelho, toque em Cancelar e só feche o sistema."
+  );
 }
 
 // Encerramento explícito ("Sair"): revoga o refresh token no servidor (melhor esforço — se a rede
@@ -39,6 +62,8 @@ export function encerrarSessao(): void {
   }
   localStorage.removeItem(CHAVE_TOKEN);
   localStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  sessionStorage.removeItem(CHAVE_TOKEN);
+  sessionStorage.removeItem(CHAVE_REFRESH_TOKEN);
 }
 
 function decodificarEmailDoToken(token: string): string | null {

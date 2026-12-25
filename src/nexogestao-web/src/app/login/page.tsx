@@ -26,7 +26,7 @@ export default function LoginPage() {
   const router = useRouter();
 
   async function concluirEntrada(data: Extract<RespostaDoLogin, { token: string }>) {
-    salvarSessao(data.token, data.refreshToken);
+    salvarSessao(data.token, data.refreshToken, lembrar);
     guardarSeloDoAparelho(data.aparelho);
     try {
       if (lembrar) localStorage.setItem(CHAVE_EMAIL, email.trim());
@@ -35,9 +35,9 @@ export default function LoginPage() {
       /* ignora */
     }
 
-    // Pede ao navegador/gerenciador de senhas do aparelho para oferecer "Salvar senha?". O sistema não guarda a senha:
-    // quem guarda (e protege) é o próprio celular. Em navegadores sem essa função, o aviso normal do navegador aparece
-    // porque o formulário está identificado como login (autocomplete username/current-password).
+    // Onde o navegador suporta, pede para ele oferecer "Salvar senha?". O sistema não guarda a senha.
+    // No iPhone esse aviso pode não aparecer — por isso a tela não promete que ele vai aparecer:
+    // quem mantém a pessoa conectada é a sessão salva ("Manter conectado neste aparelho").
     try {
       const W = window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name?: string }) => Credential };
       if (W.PasswordCredential && navigator.credentials?.store) {
@@ -186,7 +186,7 @@ export default function LoginPage() {
             <button type="submit" disabled={carregando} className={SUAVE.botaoPrimario}>
               {carregando ? "Entrando…" : "Entrar"}
             </button>
-            <p className={`text-center text-xs ${SUAVE.textoFraco}`}>Depois de entrar, o celular pergunta se você quer guardar a senha.</p>
+            <p className={`text-center text-xs ${SUAVE.textoFraco}`}>Com “Manter conectado” marcado, fechar e abrir não pede a senha. Só toque em Sair se quiser encerrar de verdade — aí a senha é pedida de novo.</p>
             <Link href="/esqueci-senha" className={`text-center text-sm font-medium ${SUAVE.textoSuave} underline underline-offset-2`}>
               Esqueci minha senha
             </Link>
