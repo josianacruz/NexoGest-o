@@ -1125,9 +1125,6 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("ComandaId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("Ml")
-                        .HasColumnType("integer");
-
                     b.Property<int>("ProdutoId")
                         .HasColumnType("integer");
 
@@ -1155,6 +1152,9 @@ namespace NexoGestao.Api.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Ml")
                         .HasColumnType("integer");
 
                     b.Property<int>("ProdutoId")

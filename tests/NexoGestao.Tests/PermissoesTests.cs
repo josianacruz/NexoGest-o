@@ -74,7 +74,7 @@ public class PermissoesTests
                     gravam.Add($"{t.Name}.{m.Name}");
             }
         }
-        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "EntregaPublicaController.Entreguei", "InteressePublicoController.Criar", "LembretePublicoController.Cancelar", "LembretePublicoController.Confirmar", "LembretePublicoController.Remarcar", "PedidoOnlinePublicoController.AvisarQuePagou", "PedidoOnlinePublicoController.Pedir", "VagaPublicaController.Confirmar",
+        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "EntregaPublicaController.Entreguei", "InteressePublicoController.Criar", "LembretePublicoController.Cancelar", "LembretePublicoController.Confirmar", "LembretePublicoController.Remarcar", "PedidoOnlinePublicoController.AvisarQuePagou", "PedidoOnlinePublicoController.Chamar", "PedidoOnlinePublicoController.Pedir", "VagaPublicaController.Confirmar",
             "VisitaDoCadastroController.AbriuCadastro" }.OrderBy(x => x),
             gravam.OrderBy(x => x));
     }
@@ -293,7 +293,8 @@ public class PermissoesTests
         Assert.Equal(PerfisDeAcesso.Modulos["Alimentacao"], ModulosPadrao.PorTipoNegocio[TipoNegocio.Alimentacao]);
         Assert.Equal(PerfisDeAcesso.Modulos["ServicosGerais"], ModulosPadrao.PorTipoNegocio[TipoNegocio.Servicos]);
 
-        foreach (var (perfil, modulos) in PerfisDeAcesso.Modulos.Where(p => p.Key is not ("Alimentacao" or "Completo")))
+        // Depósito também tem comandas (entregas com motoboy, ver o teste do perfil Depósito acima).
+        foreach (var (perfil, modulos) in PerfisDeAcesso.Modulos.Where(p => p.Key is not ("Alimentacao" or "Completo" or "Deposito")))
             Assert.DoesNotContain(Modulo.Comandas, modulos);
         foreach (var perfil in new[] { "Alimentacao", "Loja" })
         {
