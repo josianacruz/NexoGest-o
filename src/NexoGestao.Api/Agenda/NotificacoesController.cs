@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Data;
+using NexoGestao.Api.Domain;
 using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Agenda;
@@ -20,7 +21,9 @@ public class NotificacoesController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
+        var (agenda, estoque) = await TiposVisiveisAsync(empresaAutorizada.Value);
         var notificacoes = await Context.Notificacoes
+            .Where(n => n.Tipo == TiposNotificacao.Estoque ? estoque : agenda)
             .OrderByDescending(n => n.DataCriacao)
             .Take(50)
             .Select(n => new
@@ -33,6 +36,9 @@ public class NotificacoesController : TenantControllerBase
                 n.AgendamentoId,
                 n.Lida,
                 n.DataCriacao,
+                n.Tipo,
+                n.ProdutoId,
+                n.Texto,
             })
             .ToListAsync();
 
@@ -46,7 +52,8 @@ public class NotificacoesController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
-        var quantidade = await Context.Notificacoes.CountAsync(n => !n.Lida);
+        var (agenda, estoque) = await TiposVisiveisAsync(empresaAutorizada.Value);
+        var quantidade = await Context.Notificacoes.CountAsync(n => !n.Lida && (n.Tipo == TiposNotificacao.Estoque ? estoque : agenda));
         return Ok(new { quantidade });
     }
 
@@ -65,5 +72,18 @@ public class NotificacoesController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { notificacao.Id, notificacao.Lida });
+    }
+
+    // Trava por ramo: avisos da agenda só para quem tem Agenda; avisos de estoque só para quem tem Produtos.
+    private async Task<(bool Agenda, bool Estoque)> TiposVisiveisAsync(int empresaId)
+    {
+        var linhas = await Context.ModulosEmpresa.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId)
+            .Select(m => new { m.Modulo, m.Habilitado })
+            .ToListAsync();
+        bool Liberado(Modulo modulo) => linhas.Count == 0
+            ? !ModulosPadrao.SoComLigacaoExplicita.Contains(modulo)
+            : linhas.Any(l => l.Modulo == modulo && l.Habilitado);
+        return (Liberado(Modulo.Agenda), Liberado(Modulo.Produtos));
     }
 }

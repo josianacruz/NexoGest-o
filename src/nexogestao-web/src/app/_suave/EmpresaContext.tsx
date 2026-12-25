@@ -31,7 +31,7 @@ export interface EmpresaDaLista {
 }
 
 export interface Avisos {
-  naoLidas: number; // notificações da agenda
+  naoLidas: number; // avisos do sininho (agenda e estoque)
   vencidas: number; // cobranças vencidas
   interessesNovos: number;
   avaliacoesNovas: number; // pedidos de avaliação por foto esperando a resposta da dona
@@ -204,7 +204,7 @@ export function EmpresaProvider({ children }: { children: React.ReactNode }) {
     let vivo = true;
     const buscar = async () => {
       const [n, i, c, a] = await Promise.all([
-        m.includes("Agenda") ? fetch(`${base}/notificacoes/nao-lidas`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
+        m.includes("Agenda") || m.includes("Produtos") ? fetch(`${base}/notificacoes/nao-lidas`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
         m.includes("Interesses") ? fetch(`${base}/interesses?status=Novo`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
         m.includes("Cobrancas") ? fetch(`${base}/contas-receber/resumo`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
         m.includes("Agenda") ? fetch(`${base}/avaliacoes/aguardando`, h).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,

@@ -108,6 +108,7 @@ builder.Services.AddHttpClient<NexoGestao.Api.Shared.ConsumoRender>(c => c.Timeo
 // Faxina diária da avaliação por foto: expira orçamentos vencidos e apaga fotos com mais de 30 dias (LGPD).
 builder.Services.AddHostedService<NexoGestao.Api.Avaliacoes.LimpezaDeAvaliacoesService>();
 builder.Services.AddHostedService<NexoGestao.Api.Shared.AvisosDoTesteGratisService>();
+builder.Services.AddHostedService<NexoGestao.Api.Produtos.AvisosDeEstoqueService>();
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.ManterAcordadoService>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<NexoGestao.Api.Shared.ManterAcordadoService>());
 

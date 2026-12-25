@@ -18,6 +18,10 @@ interface Notificacao {
   agendamentoId: number | null;
   lida: boolean;
   dataCriacao: string;
+  // "agenda" ou "estoque" (produto acabando, negativo ou parado). Avisos antigos vêm sem tipo = agenda.
+  tipo?: string;
+  produtoId?: number | null;
+  texto?: string | null;
 }
 
 // Mesmo texto que o servidor grava (AvaliacaoPublicoController.TituloNotificacaoNova).
@@ -73,6 +77,11 @@ export default function NotificacoesPage() {
       });
       setNotificacoes((atual) => atual.map((x) => (x.id === n.id ? { ...x, lida: true } : x)));
     }
+    // Aviso de estoque: abre Produtos, onde a dona repõe ou acerta a contagem.
+    if (n.tipo === "estoque") {
+      window.location.href = "/produtos";
+      return;
+    }
     // Pedido do cardápio: tocar marca como entregue e abre as contas de hoje, onde o pedido já está.
     if (n.titulo === TITULO_PEDIDO_CARDAPIO) {
       window.location.href = "/contas";
@@ -100,6 +109,27 @@ export default function NotificacoesPage() {
             const dt = new Date(n.dataHoraAgendamento);
             const ehPedidoDeAvaliacao = n.titulo === TITULO_AVALIACAO_NOVA;
             const ehPedidoDoCardapio = n.titulo === TITULO_PEDIDO_CARDAPIO;
+            if (n.tipo === "estoque") {
+              const criado = new Date(n.dataCriacao);
+              return (
+                <button
+                  key={n.id}
+                  onClick={() => abrirNotificacao(n)}
+                  className={`${cardStyle} p-4 text-left flex flex-col gap-1 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors ${
+                    !n.lida ? "border-indigo-400 dark:border-indigo-500" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">📦 {n.titulo}</span>
+                    {!n.lida && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />}
+                  </div>
+                  {n.texto && <p className="text-sm text-black/70 dark:text-white/70">{n.texto}</p>}
+                  <p className="text-xs text-black/60 dark:text-white/60">
+                    Estoque · {criado.toLocaleDateString("pt-BR")} às {criado.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · Toque para abrir Produtos
+                  </p>
+                </button>
+              );
+            }
             return (
               <button
                 key={n.id}
