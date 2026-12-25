@@ -11,7 +11,7 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../l
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
-import FichaKardex from "./FichaKardex";
+import ListaRelatoriosDoEstoque from "./ListaRelatoriosDoEstoque";
 
 type Periodo = "hoje" | "semana" | "mes" | "personalizado";
 
@@ -417,7 +417,7 @@ export default function RelatoriosPage() {
             </div>
           </>
         )}
-        <FichaKardex />
+        <div className="mt-8"><ListaRelatoriosDoEstoque base="/relatorios" titulo="📦 Relatórios do estoque" /></div>
       </main>
 
       {formaDetalhe && (

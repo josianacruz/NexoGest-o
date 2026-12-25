@@ -17,7 +17,8 @@ namespace NexoGestao.Api.Deposito;
 public class RelatoriosDepositoController : TenantControllerBase
 {
     private static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
-    public static readonly string[] Tipos = ["estoque", "entradas", "saidas", "estoque-baixo", "historico", "perdas", "balanco", "divergencias", "conferencia"];
+    public static readonly string[] Tipos = ["estoque", "entradas", "saidas", "estoque-baixo", "historico", "perdas", "balanco", "divergencias", "conferencia",
+        "cascos-pendentes", "cascos-movimentos", "contas-a-pagar", "fiado", "notas-fornecedor"];
     private const int MaxLinhas = 2000;
 
     public RelatoriosDepositoController(AppDbContext context) : base(context) { }
@@ -27,6 +28,7 @@ public class RelatoriosDepositoController : TenantControllerBase
     private static Coluna Numero(string n) => new(n, "numero");
     private static Coluna Reais(string n) => new(n, "reais");
     private static Coluna Data(string n) => new(n, "data");
+    private static Coluna Dia(string n) => new(n, "dia"); // só a data, sem hora
 
     // Datas do filtro (dia de Brasília) para o intervalo em UTC [inicio, fim).
     public static (DateTime Inicio, DateTime Fim, DateOnly De, DateOnly Ate) Periodo(DateOnly? de, DateOnly? ate, DateTime agoraUtc)
@@ -180,6 +182,11 @@ public class RelatoriosDepositoController : TenantControllerBase
             "historico" => Ok(await HistoricoAsync(periodo, inicio, fim)),
             "balanco" => Ok(await BalancoAsync(periodo, inicio, fim)),
             "conferencia" => Ok(await ConferenciaAsync()),
+            "cascos-pendentes" => Ok(await CascosPendentesAsync()),
+            "cascos-movimentos" => Ok(await CascosMovimentosAsync(periodo, inicio, fim)),
+            "contas-a-pagar" => Ok(await ContasPagarAsync(periodo, d0, d1)),
+            "fiado" => Ok(await FiadoAsync()),
+            "notas-fornecedor" => Ok(await NotasFornecedorAsync(periodo, inicio, fim)),
             _ => Ok(await DivergenciasAsync(periodo, inicio, fim)),
         };
     }
@@ -349,6 +356,154 @@ public class RelatoriosDepositoController : TenantControllerBase
             resumo = naoBate == 0
                 ? $"tudo bate{(semHistorico > 0 ? $" · {semHistorico} produtos ainda sem histórico (começam a ter no primeiro movimento ou inventário)" : "")}"
                 : $"{naoBate} produtos não batem: confira e acerte pelo inventário",
+        };
+    }
+
+    private static readonly System.Globalization.CultureInfo Br = new("pt-BR");
+    private static string Reais(decimal v) => v.ToString("C", Br);
+    private static DateOnly HojeEmBrasilia() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Brasilia));
+    private static string Posicao() => $"posição de {TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Brasilia):dd/MM/yyyy HH:mm}";
+
+    // Quem está com casco da loja agora: por cliente e tipo, quantos deve, a garantia que ficou e se passou do prazo.
+    private async Task<object> CascosPendentesAsync()
+    {
+        var movs = await Context.MovimentosCasco.AsNoTracking()
+            .Select(m => new { m.ClienteId, ClienteNome = m.Cliente.Nome, m.Cliente.Telefone, m.TipoCascoId, TipoNome = m.TipoCasco.Nome, m.Tipo, m.Quantidade, m.Garantia, m.PrazoDevolucao, m.Data })
+            .ToListAsync();
+        var hoje = DateTime.UtcNow;
+        var linhas = movs.GroupBy(m => new { m.ClienteId, m.TipoCascoId })
+            .Select(g => new
+            {
+                Cliente = g.First().ClienteNome, g.First().Telefone, Tipo = g.First().TipoNome,
+                Deve = g.Sum(m => m.Quantidade), Garantia = Math.Max(0, g.Sum(m => m.Garantia)),
+                Levou = g.Where(m => m.Tipo == TiposMovimentoCasco.Levou).Max(m => (DateTime?)m.Data),
+                Prazo = g.Where(m => m.Tipo == TiposMovimentoCasco.Levou && m.PrazoDevolucao != null).Min(m => m.PrazoDevolucao),
+            })
+            .Where(x => x.Deve > 0)
+            .OrderBy(x => x.Prazo is { } p && p < hoje ? 0 : 1).ThenBy(x => x.Cliente).ThenBy(x => x.Tipo)
+            .Select(x => new object?[]
+            {
+                x.Cliente, x.Telefone, x.Tipo, x.Deve, x.Garantia, x.Levou, x.Prazo,
+                x.Prazo is not { } p ? "sem prazo" : p < hoje ? "passou do prazo" : "no prazo",
+            }).ToList();
+        var unidades = linhas.Sum(l => (int)l[3]!);
+        var atrasados = linhas.Count(l => (string)l[7]! == "passou do prazo");
+        return new
+        {
+            titulo = "Cascos com os clientes", periodo = Posicao(),
+            colunas = new[] { Texto("Cliente"), Texto("Telefone"), Texto("Casco"), Numero("Deve"), Reais("Garantia com a loja"), Data("Último que levou"), Data("Prazo para devolver"), Texto("Situação") },
+            linhas,
+            resumo = linhas.Count == 0 ? "nenhum cliente com casco da loja"
+                : $"{unidades} cascos com {linhas.Select(l => l[0]).Distinct().Count()} clientes · garantia com a loja {Reais(linhas.Sum(l => (decimal)l[4]!))}"
+                  + (atrasados > 0 ? $" · {atrasados} passaram do prazo" : ""),
+        };
+    }
+
+    // Caderno de cascos no período: cada vez que alguém levou ou devolveu.
+    private async Task<object> CascosMovimentosAsync(string periodo, DateTime inicio, DateTime fim)
+    {
+        var movs = await Context.MovimentosCasco.AsNoTracking()
+            .Where(m => m.Data >= inicio && m.Data < fim)
+            .OrderBy(m => m.Data).ThenBy(m => m.Id).Take(MaxLinhas)
+            .Select(m => new { m.Data, ClienteNome = m.Cliente.Nome, TipoNome = m.TipoCasco.Nome, m.Tipo, m.Quantidade, m.Garantia, m.FormaGarantia, m.Observacao, m.UsuarioId })
+            .ToListAsync();
+        var nomes = await NomesAsync(movs.Select(m => m.UsuarioId));
+        var linhas = movs.Select(m => new object?[]
+        {
+            m.Data, m.ClienteNome, m.TipoNome, m.Tipo == TiposMovimentoCasco.Levou ? "Levou" : "Devolveu", Math.Abs(m.Quantidade),
+            m.Garantia, m.Garantia == 0 ? null : m.FormaGarantia == "pix" ? "Pix" : m.FormaGarantia == "dinheiro" ? "Dinheiro" : m.FormaGarantia,
+            m.Observacao, m.UsuarioId is { } u && nomes.TryGetValue(u, out var n) ? n : null,
+        }).ToList();
+        var levou = movs.Where(m => m.Quantidade > 0).Sum(m => m.Quantidade);
+        var devolveu = -movs.Where(m => m.Quantidade < 0).Sum(m => m.Quantidade);
+        return new
+        {
+            titulo = "Cascos que saíram e voltaram", periodo,
+            colunas = new[] { Data("Data"), Texto("Cliente"), Texto("Casco"), Texto("Movimento"), Numero("Quantidade"), Reais("Garantia"), Texto("Forma"), Texto("Observação"), Texto("Responsável") },
+            linhas,
+            resumo = $"{linhas.Count} lançamentos · levaram {levou} · devolveram {devolveu} · garantia que ficou {Reais(movs.Sum(m => m.Garantia))}",
+        };
+    }
+
+    // Contas a pagar que vencem no período (sem as canceladas): o que foi pago, o que está em aberto e o que atrasou.
+    private async Task<object> ContasPagarAsync(string periodo, DateOnly de, DateOnly ate)
+    {
+        var contas = await Context.ContasPagar.AsNoTracking()
+            .Where(c => !c.Cancelada && c.Vencimento >= de && c.Vencimento <= ate)
+            .OrderBy(c => c.Vencimento).ThenBy(c => c.Id).Take(MaxLinhas)
+            .ToListAsync();
+        var hoje = HojeEmBrasilia();
+        var nomeCategoria = new Dictionary<string, string>
+        {
+            [CategoriasContaPagar.Fornecedor] = "Fornecedor", [CategoriasContaPagar.Aluguel] = "Aluguel", [CategoriasContaPagar.ContasDaCasa] = "Luz, água, internet",
+            [CategoriasContaPagar.Funcionarios] = "Funcionários", [CategoriasContaPagar.Impostos] = "Impostos", [CategoriasContaPagar.Outros] = "Outros",
+        };
+        string Situacao(ContaPagar c) => c.Paga ? "paga" : c.Vencimento < hoje ? "atrasada" : c.Vencimento == hoje ? "vence hoje" : "em aberto";
+        var linhas = contas.Select(c => new object?[]
+        {
+            c.Vencimento.ToString("yyyy-MM-dd"), c.Descricao, c.Fornecedor, nomeCategoria.TryGetValue(c.Categoria, out var nc) ? nc : c.Categoria,
+            c.TotalParcelas > 1 ? $"{c.Parcela} de {c.TotalParcelas}" : null, c.Documento, c.Valor, Situacao(c), c.PagaEm, c.FormaPagamento,
+        }).ToList();
+        var pago = contas.Where(c => c.Paga).Sum(c => c.Valor);
+        var aberto = contas.Where(c => !c.Paga).Sum(c => c.Valor);
+        var atrasado = contas.Where(c => !c.Paga && c.Vencimento < hoje).Sum(c => c.Valor);
+        return new
+        {
+            titulo = "Contas a pagar", periodo,
+            colunas = new[] { Dia("Vencimento"), Texto("Descrição"), Texto("Fornecedor"), Texto("Categoria"), Texto("Parcela"), Texto("Documento"), Reais("Valor"), Texto("Situação"), Data("Paga em"), Texto("Forma") },
+            linhas,
+            resumo = $"{linhas.Count} contas · total {Reais(pago + aberto)} · pago {Reais(pago)} · em aberto {Reais(aberto)}" + (atrasado > 0 ? $" · atrasado {Reais(atrasado)}" : ""),
+        };
+    }
+
+    // Quem está devendo no fiado agora: quanto deve, o limite, quanto ainda pode comprar e a conta mais antiga.
+    private async Task<object> FiadoAsync()
+    {
+        var abertas = await Context.ContasReceber.AsNoTracking()
+            .Where(c => c.Status == StatusContaReceber.Pendente && c.ValorPendente > 0)
+            .Select(c => new { c.ClienteId, Nome = c.Cliente.Nome, c.Cliente.Telefone, c.Cliente.LimiteFiado, c.ValorPendente, c.DataVencimento })
+            .ToListAsync();
+        var agora = DateTime.UtcNow;
+        var linhas = abertas.GroupBy(c => c.ClienteId)
+            .Select(g => new
+            {
+                g.First().Nome, g.First().Telefone, g.First().LimiteFiado, Deve = g.Sum(c => c.ValorPendente), Contas = g.Count(),
+                Venc = g.Min(c => c.DataVencimento), Atrasado = g.Where(c => c.DataVencimento < agora).Sum(c => c.ValorPendente),
+            })
+            .OrderByDescending(x => x.Atrasado > 0).ThenByDescending(x => x.Deve)
+            .Select(x => new object?[]
+            {
+                x.Nome, x.Telefone, x.Deve, x.Atrasado, x.LimiteFiado, x.LimiteFiado is { } l ? Math.Max(0, l - x.Deve) : null, x.Contas, x.Venc,
+                x.LimiteFiado is { } lim && x.Deve > lim ? "acima do limite" : x.Atrasado > 0 ? "atrasado" : "em dia",
+            }).ToList();
+        return new
+        {
+            titulo = "Fiado por cliente", periodo = Posicao(),
+            colunas = new[] { Texto("Cliente"), Texto("Telefone"), Reais("Deve"), Reais("Atrasado"), Reais("Limite"), Reais("Ainda pode comprar"), Numero("Contas abertas"), Data("Vencimento mais antigo"), Texto("Situação") },
+            linhas,
+            resumo = linhas.Count == 0 ? "ninguém devendo no fiado"
+                : $"{linhas.Count} clientes devendo · total {Reais(linhas.Sum(l => (decimal)l[2]!))} · atrasado {Reais(linhas.Sum(l => (decimal)l[3]!))}",
+        };
+    }
+
+    // Notas de fornecedor que entraram pelo XML no período.
+    private async Task<object> NotasFornecedorAsync(string periodo, DateTime inicio, DateTime fim)
+    {
+        var notas = await Context.NotasFornecedorImportadas.AsNoTracking()
+            .Where(n => n.ImportadaEm >= inicio && n.ImportadaEm < fim)
+            .OrderBy(n => n.ImportadaEm).ThenBy(n => n.Id).Take(MaxLinhas)
+            .ToListAsync();
+        var nomes = await NomesAsync(notas.Select(n => n.UsuarioId));
+        var linhas = notas.Select(n => new object?[]
+        {
+            n.ImportadaEm, n.Fornecedor, n.Numero, n.Chave, n.ValorTotal, n.UsuarioId is { } u && nomes.TryGetValue(u, out var nm) ? nm : null,
+        }).ToList();
+        return new
+        {
+            titulo = "Notas do fornecedor (entrada pelo XML)", periodo,
+            colunas = new[] { Data("Entrou em"), Texto("Fornecedor"), Texto("Número"), Texto("Chave"), Reais("Valor da nota"), Texto("Responsável") },
+            linhas,
+            resumo = linhas.Count == 0 ? "nenhuma nota entrou pelo XML no período" : $"{linhas.Count} notas · {Reais(notas.Sum(n => n.ValorTotal))}",
         };
     }
 }
