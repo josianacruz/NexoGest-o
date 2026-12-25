@@ -23,6 +23,7 @@ export const MODULOS_MENU: ModuloMenu[] = [
   { chave: "Financeiro", label: "📊 Relatórios", href: "/relatorios" },
   { chave: "Marketing", label: "Marketing", href: "/marketing" },
   { chave: "Afiliados", label: "🎥 Afiliados", href: "/afiliados" },
+  { chave: "Deposito", label: "🏬 Depósito", href: "/deposito" },
   { chave: "Clientes", label: "Clientes", href: "/clientes" },
 ];
 
@@ -59,6 +60,7 @@ export const ROTAS_DOS_MODULOS: { prefixo: string; modulo: string }[] = [
   { prefixo: "/cobrancas", modulo: "Cobrancas" },
   { prefixo: "/relatorios", modulo: "Financeiro" },
   { prefixo: "/afiliados", modulo: "Afiliados" },
+  { prefixo: "/deposito", modulo: "Deposito" },
   { prefixo: "/clientes", modulo: "Clientes" },
 ];
 

@@ -25,7 +25,9 @@ public record CriarVendaRequest(
     DateTime? DataVencimento = null,
     FormaPagamentoRecebido? FormaPagamentoRecebimento = null,
     // Desconto no total da venda, em reais (a tela converte a porcentagem).
-    decimal? Desconto = null);
+    decimal? Desconto = null,
+    // Depósito ligado: a dona ou a gerente confirma que vende mesmo sem estoque ("Vender mesmo assim").
+    bool? AutorizarSemEstoque = null);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/vendas")]
@@ -167,6 +169,40 @@ public class VendasController : TenantControllerBase
             }
 
             estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
+        }
+
+        // Depósito ligado: não vende sem estoque (nem a dose em ml/g) sem o ok da dona ou da gerente.
+        // Sem o Depósito, continua como sempre: vende e avisa o estoque negativo.
+        if (await Deposito.DepositoController.LigadoAsync(Context, empresaAutorizada.Value))
+        {
+            var faltas = new List<string>();
+            if (registrosSemEstoque.Count > 0)
+            {
+                var ids = registrosSemEstoque.Select(r => r.ProdutoId).ToList();
+                var nomes = await Context.Produtos.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Nome);
+                faltas.AddRange(registrosSemEstoque.Select(r => $"{nomes.GetValueOrDefault(r.ProdutoId)} (faltam {r.Quantidade} un)"));
+            }
+            var dosesPedidas = Combos.BaixasMl(request.Itens.Select(i => (i.ProdutoId, i.Quantidade)), await Combos.CarregarMlAsync(Context, produtoIds));
+            foreach (var (produtoId, ml) in dosesPedidas)
+            {
+                var garrafa = await Kardex.TravarAsync(Context, produtoId);
+                if (garrafa is not null && Combos.MlDisponivel(garrafa) < ml)
+                    faltas.Add($"{garrafa.Nome} (precisa {ml} {Kardex.Unidade(garrafa)}, tem {Kardex.TextoSaldo(garrafa)})");
+            }
+            if (faltas.Count > 0)
+            {
+                var podeAutorizar = Deposito.DepositoController.PodeAutorizar(PapelAtual);
+                if (!(podeAutorizar && request.AutorizarSemEstoque == true))
+                    return Conflict(new
+                    {
+                        mensagem = podeAutorizar
+                            ? $"Falta estoque: {string.Join(", ", faltas)}. Para vender mesmo assim, confirme."
+                            : $"Falta estoque: {string.Join(", ", faltas)}. Só a dona ou a gerente pode vender sem estoque.",
+                        faltaEstoque = true,
+                        podeAutorizar,
+                        faltas,
+                    });
+            }
         }
 
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
