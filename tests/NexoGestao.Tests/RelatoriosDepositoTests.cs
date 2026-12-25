@@ -100,6 +100,18 @@ public class RelatoriosDepositoTests
     }
 
     [Fact]
+    public async Task Ficha_kardex_tambem_abre_nos_relatorios_sem_o_deposito_ligado()
+    {
+        var db = await Cenario();
+        db.ModulosEmpresa.Remove(await db.ModulosEmpresa.SingleAsync(m => m.EmpresaId == 1 && m.Modulo == Modulo.Deposito));
+        await db.SaveChangesAsync();
+        var ficha = Gerar(await Rel(db, "dona").FichaKardex(1, "789001"));
+        Assert.Equal(2, ficha.GetProperty("linhas").GetArrayLength());
+        Assert.IsType<ForbidResult>(await Rel(db, "dona").Gerar(1, "estoque"));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Rel(db, "conta").FichaKardex(1, "789001")).StatusCode);
+    }
+
+    [Fact]
     public async Task Ficha_kardex_acha_pelo_codigo_ou_nome_e_mostra_entrou_e_saiu()
     {
         var db = await Cenario();
