@@ -270,22 +270,20 @@ if (app.Environment.IsDevelopment())
 
 // Render (e outros PaaS) terminam o HTTPS no proxy deles e falam HTTP com o
 // container — sem isso, UseHttpsRedirection entra em loop de redirecionamento.
-// Sem limpar as listas abaixo, o ASP.NET só confia no endereço enviado por um proxy que esteja na MESMA máquina
-// (localhost). No Render o proxy está em outra máquina, então todo mundo parecia ser "o mesmo endereço" e o limite
-// de tentativas (15 agendamentos por minuto, 10 logins por minuto) valia para o sistema inteiro, somando todas as
-// clientes de todos os salões. ForwardLimit = 1: usa só o último endereço da lista, que é o que o próprio Render
-// escreveu (o que a pessoa inventar no começo da lista é ignorado).
+// Aqui só o protocolo (https) vem do proxy. O IP de quem está usando é descoberto logo abaixo por IpDoVisitante,
+// porque no Render há mais de um proxy no caminho e o último endereço da lista é o interno do Render.
 // Mede tempo e erros de cada pedido para o monitor da administradora (fica por fora de tudo).
 NexoGestao.Api.Shared.MonitorDoServidor.Usar(app);
 
 var opcoesProxy = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardedHeaders = ForwardedHeaders.XForwardedProto,
     ForwardLimit = 1,
 };
 opcoesProxy.KnownIPNetworks.Clear();
 opcoesProxy.KnownProxies.Clear();
 app.UseForwardedHeaders(opcoesProxy);
+NexoGestao.Api.Shared.IpDoVisitante.Usar(app);
 
 app.UseResponseCompression();
 
