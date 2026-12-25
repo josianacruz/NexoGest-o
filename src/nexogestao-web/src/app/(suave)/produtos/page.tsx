@@ -9,7 +9,7 @@ import PageHeader from "../../_components/PageHeader";
 import SearchInput from "../../_components/SearchInput";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle, badgeEstoque } from "../../_components/ui";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro, textoSemResposta } from "../../../lib/api";
-import { apagarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho";
+import { apagarRascunho, guardarRascunho, lerRascunho, useRascunho } from "../../../lib/rascunho";
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
@@ -24,6 +24,7 @@ import { linkDoProduto } from "../../../lib/storyProduto";
 import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
 import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
+import { ehDepositoDeBebidas, nichoDoCadastroProduto, categoriaSugeridaDoProduto, preparoDoCopao, type ChaveDoPreparoCopao } from "../../../lib/cadastroProdutoDoRamo";
 
 interface Produto {
   id: number;
@@ -84,14 +85,14 @@ export default function ProdutosPage() {
   const { api, empresa } = useEmpresa();
   const ramo = ramoDaLoja(empresa?.tipoNegocio, empresa?.modulos ?? []);
   const [nicho, setNicho] = useState<Nicho>("Outros");
-  // Duração em minutos é de serviço: uma loja que revende cosméticos (nicho "Beleza e serviços") não vê esse campo.
-  const nichoDoForm: Nicho = nicho === "BelezaServicos" && !mostraDuracao(ramo) ? "Outros" : nicho;
+  // Depósito de bebidas: Comércio com Comandas (só pela entrega), mesmo se Interesses estiver ligado por engano.
+  const ehDeposito = ehDepositoDeBebidas(empresa?.tipoNegocio, empresa?.modulosDaEmpresa ?? empresa?.modulos ?? []);
+  // Duração é de serviço; ingredientes/tamanhos/adicionais são da lanchonete e nunca entram no depósito.
+  const nichoDoForm: Nicho = nichoDoCadastroProduto(nicho, ehDeposito, mostraDuracao(ramo));
   // O Story do produto leva a um link de "tenho interesse", que cai na tela Interesses. Sem esse módulo (lanchonete,
   // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
   // Interesses é do varejo; vem da empresa em uso, que respeita o "Ver como a cliente" da administradora.
-  const temInteresses = (empresa?.modulos ?? []).includes("Interesses");
-  // Depósito de bebidas: loja sem Interesses. Cadastro limpo, sem frase/NCM/preço por quantidade na tela.
-  const ehDeposito = ramo === "Loja" && !temInteresses;
+  const temInteresses = !ehDeposito && (empresa?.modulos ?? []).includes("Interesses");
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -110,6 +111,7 @@ export default function ProdutosPage() {
   const [combo, setCombo] = useState<ComboForm>(comboVazio);
   const [tipoProduto, setTipoProduto] = useState<TipoProduto>("comum");
   const [faixas, setFaixas] = useState<FaixaForm[]>([]);
+  const [categoriaSugerida, setCategoriaSugerida] = useState("");
   const [storyProduto, setStoryProduto] = useState<Produto | null>(null);
   const [storyFoto, setStoryFoto] = useState<string | null>(null);
   const [storyToken, setStoryToken] = useState<string | null>(null);
@@ -182,18 +184,22 @@ export default function ProdutosPage() {
 
   function abrirNovo() {
     setErro(null);
-    const r = restaurar(lerRascunho<Rascunho>("produto-novo"));
+    const copaoAguardando = lerRascunho<Rascunho>("produto-copao-aguardando-itens");
+    if (copaoAguardando) apagarRascunho("produto-copao-aguardando-itens");
+    const r = restaurar(copaoAguardando ?? lerRascunho<Rascunho>("produto-novo"));
     setForm(r?.form ?? formVazio);
     setAtrib(r?.atrib ?? atributosVazios());
     setCombo(r?.combo ?? comboVazio);
     setTipoProduto(tipoDoCadastro(r?.combo, r?.form.conteudoMl));
     setFaixas(r?.faixas ?? []);
+    setCategoriaSugerida("");
     setFotoMidiaId(null);
     setModalAberto("novo");
   }
 
   function descartarRascunho() {
     apagarRascunho(chaveRascunho);
+    apagarRascunho("produto-copao-aguardando-itens");
     setRecuperado(false);
     if (modalAberto === "editar" && produtoEditando) abrirEdicao(produtoEditando, true);
     else {
@@ -202,6 +208,7 @@ export default function ProdutosPage() {
       setCombo(comboVazio);
       setTipoProduto("comum");
       setFaixas([]);
+      setCategoriaSugerida("");
     }
   }
 
@@ -228,6 +235,7 @@ export default function ProdutosPage() {
     const comboInicial = r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ml: i.ml ?? 0 })) } : comboVazio);
     setCombo(comboInicial);
     setTipoProduto(tipoDoCadastro(comboInicial, r?.form.conteudoMl ?? (p.conteudoMl ? String(p.conteudoMl) : "")));
+    setCategoriaSugerida("");
     setFotoMidiaId(null);
     setConfirmarExcluir(false);
     setModalAberto("editar");
@@ -298,6 +306,29 @@ export default function ProdutosPage() {
     }
   }
 
+  // Primeiro copão: guarda o que já foi digitado e abre o cadastro do item que falta, já preenchido.
+  // Depois de salvar o item, "Novo produto" traz o copão de volta para continuar.
+  function prepararItemDoCopao(chave: ChaveDoPreparoCopao) {
+    guardarRascunho("produto-copao-aguardando-itens", { form, atrib, combo, faixas });
+    setErro(null);
+    setAtrib(atributosVazios());
+    setCombo(comboVazio);
+    setFaixas([]);
+    setCategoriaSugerida("");
+    if (chave === "garrafa") {
+      setTipoProduto("garrafa");
+      setForm({ ...formVazio, nome: "Whisky 1 litro", categoria: "Destilados", conteudoMl: "1000" });
+    } else {
+      const exemplos = {
+        energetico: { nome: "Energético", categoria: "Energéticos" },
+        gelo: { nome: "Gelo", categoria: "Gelo" },
+        copo: { nome: "Copo descartável", categoria: "Descartáveis" },
+      } as const;
+      setTipoProduto("comum");
+      setForm({ ...formVazio, ...exemplos[chave] });
+    }
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (salvando || !empresaId) return;
@@ -360,7 +391,7 @@ export default function ProdutosPage() {
           preco: Number(form.preco),
           // Combo: o custo é a soma dos itens (a API calcula do mesmo jeito).
           custo: combo.ligado ? custoCombo : Number(form.custo),
-          faixasPreco: faixasApi,
+          faixasPreco: ehDeposito ? undefined : faixasApi,
           mostrarItensCombo: combo.ligado ? combo.mostrarItens !== false : undefined,
           // Combo não tem estoque próprio: quem baixa são os produtos de dentro.
           estoque: combo.ligado ? 0 : Number(form.estoque),
@@ -370,16 +401,16 @@ export default function ProdutosPage() {
           estoqueMinimo: combo.ligado ? 0 : Number(form.estoqueMinimo),
           fotoUrl: form.fotoUrl || null,
           // Frase embaixo do nome: texto vazio apaga; rascunho antigo sem o campo não manda nada.
-          frase: form.frase === undefined ? undefined : form.frase.trim(),
+          frase: ehDeposito || form.frase === undefined ? undefined : form.frase.trim(),
           // Lista com itens = combo; lista vazia = produto comum (desfaz um combo que existia).
           itensCombo: combo.ligado ? itensDoCombo : editando && produtoEditando?.ehCombo ? [] : undefined,
           // Texto vazio apaga o código; rascunho antigo sem o campo não manda nada e a API mantém o que tinha.
           codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
           // NCM do cupom/nota: texto vazio apaga; rascunho antigo sem o campo não manda nada.
-          ncm: form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
+          ncm: ehDeposito || form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
           conteudoMl: form.conteudoMl === undefined ? undefined : Math.trunc(Number(form.conteudoMl)) || 0,
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
-          atributos: nicho === "Outros" ? undefined : atributosParaApi(atrib),
+          atributos: ehDeposito || nichoDoForm === "Outros" ? undefined : atributosParaApi(atrib),
         }),
       });
 
@@ -389,6 +420,7 @@ export default function ProdutosPage() {
       }
 
       apagarRascunho(chaveRascunho); // salvou: o rascunho não é mais necessário
+      if (tipoProduto === "copao") apagarRascunho("produto-copao-aguardando-itens");
       fecharModal();
       await carregarEmpresaEProdutos();
     } catch (e) {
@@ -484,6 +516,8 @@ export default function ProdutosPage() {
   ).sort();
 
   // Custo do combo que está no formulário: soma do custo de cada item vezes a quantidade.
+  const preparoCopao = preparoDoCopao(produtos.filter((o) => o.id !== produtoEditando?.id));
+  const faltamParaCopao = preparoCopao.filter((i) => !i.presente);
   const custoCombo = custoDoCombo(combo.itens.filter((i) => i.produtoId > 0), new Map(produtos.map((o) => [o.id, o.custo])), new Map(produtos.map((o) => [o.id, o.conteudoMl ?? 0])));
   // Produto com estoque próprio (ex.: a figura Jesus) não vira combo, senão o estoque dele some das vendas.
   const comboBloqueado = modalAberto === "editar" && !!produtoEditando && !produtoEditando.ehCombo && produtoEditando.estoque !== 0;
@@ -574,7 +608,7 @@ export default function ProdutosPage() {
                       {p.ehCombo && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDoCombo(p.itensCombo)}{p.lucro !== undefined && ` · lucro R$ ${p.lucro.toFixed(2).replace(".", ",")}`}</div>}
                       {(p.conteudoMl ?? 0) > 0 && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Garrafa de {p.conteudoMl}ml{(p.estoqueMl ?? 0) > 0 && ` · aberta com ${Math.round(p.estoqueMl ?? 0)}ml`}</div>}
                       {p.codigoBarras && <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">{p.codigoBarras}</div>}
-                      {resumoDosAtributos(nicho, p.atributos).length > 0 && (
+                      {!ehDeposito && resumoDosAtributos(nicho, p.atributos).length > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDosAtributos(nicho, p.atributos).join(" · ")}</div>
                       )}
                     </td>
@@ -639,7 +673,7 @@ export default function ProdutosPage() {
                 </button>
               </div>
             )}
-            {(ramo === "Loja" || ramo === "Alimentacao") && (
+            {(ehDeposito || ramo === "Alimentacao") && (
               <div className="flex flex-col gap-2">
                 <span className={labelStyle}>Tipo do produto</span>
                 <div className="grid grid-cols-3 gap-2">
@@ -661,12 +695,29 @@ export default function ProdutosPage() {
                     </button>
                   ))}
                 </div>
-                {tipoProduto === "copao" && (
+                {tipoProduto === "copao" && faltamParaCopao.length > 0 && (
+                  <div role="alert" className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-950 dark:bg-amber-400/20 dark:text-amber-100">
+                    <strong>Antes do copão, cadastre o que vai dentro dele.</strong>
+                    <p className="mt-1">Sem esses produtos, não dá para montar o copão nem baixar o estoque na venda:</p>
+                    <ul className="mt-2 flex flex-col gap-2">
+                      {preparoCopao.map((item) => (
+                        <li key={item.chave} className="flex flex-wrap items-center gap-2">
+                          <span className="flex-1">{item.presente ? "✓" : "Falta:"} {item.rotulo}</span>
+                          {!item.presente && modalAberto === "novo" && (
+                            <button type="button" onClick={() => prepararItemDoCopao(item.chave)} className="min-h-10 rounded-xl bg-amber-950 px-3 font-bold text-white dark:bg-amber-100 dark:text-amber-950">
+                              Cadastrar agora
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2">Depois de salvar o item, toque em <strong>Novo produto</strong>: o copão volta preenchido para continuar.</p>
+                  </div>
+                )}
+                {tipoProduto === "copao" && faltamParaCopao.length === 0 && (
                   <p className="rounded-2xl bg-violet-50 p-3 text-sm dark:bg-violet-400/10">
-                    <strong>Como cadastrar o copão:</strong> 1) dê o nome (ex.: Copão de whisky) e o preço de venda abaixo;
-                    2) escolha a garrafa e a dose em ml; 3) escolha energético, gelo e copo. Na venda, baixa a dose da
-                    garrafa aberta e 1 de cada item. Se a garrafa ainda não existe, cadastre ela antes como
-                    &quot;Garrafa p/ dose&quot;.
+                    <strong>Como cadastrar o copão:</strong> dê o nome e o preço, escolha a garrafa com a dose em ml e
+                    energético, gelo e copo abaixo. Na venda, baixa a dose da garrafa aberta e 1 de cada item.
                   </p>
                 )}
                 {tipoProduto === "garrafa" && (
@@ -686,7 +737,13 @@ export default function ProdutosPage() {
               <label className={labelStyle}>Nome</label>
               <input
                 value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })}
+                onChange={(e) => {
+                  const nome = filtrarNomeDeItem(e.target.value);
+                  const sugestao = ehDeposito ? categoriaSugeridaDoProduto(nome) : "";
+                  const podeSugerir = !form.categoria || form.categoria === categoriaSugerida;
+                  if (podeSugerir) setCategoriaSugerida(sugestao);
+                  setForm({ ...form, nome, categoria: podeSugerir ? sugestao : form.categoria });
+                }}
                 required
                 autoFocus
                 placeholder={tipoProduto === "copao" ? "Ex.: Copão de whisky" : tipoProduto === "garrafa" ? "Ex.: Whisky 1 litro" : ""}
@@ -771,14 +828,14 @@ export default function ProdutosPage() {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Categoria</label>
+              <label className={labelStyle}>Categoria{ehDeposito ? " (automática, pode trocar)" : ""}</label>
               <input
                 value={form.categoria}
-                onChange={(e) => setForm({ ...form, categoria: e.target.value })}
+                onChange={(e) => { setCategoriaSugerida(""); setForm({ ...form, categoria: e.target.value }); }}
                 className={inputStyle}
               />
             </div>
-            <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />
+            {!ehDeposito && <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />}
             <div className="flex gap-3">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>{tipoProduto === "copao" ? "Preço do copão" : tipoProduto === "garrafa" ? "Preço da garrafa fechada" : "Preço"}</label>
