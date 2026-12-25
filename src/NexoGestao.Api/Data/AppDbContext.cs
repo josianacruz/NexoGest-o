@@ -156,6 +156,13 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<MovimentacaoEstoque>().Property(m => m.Unidade).HasMaxLength(2);
         builder.Entity<MovimentacaoEstoque>().Property(m => m.UsuarioId).HasMaxLength(64);
         builder.Entity<MovimentacaoEstoque>().Property(m => m.Motivo).HasMaxLength(MovimentacaoEstoque.MaxMotivo);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Fornecedor).HasMaxLength(MovimentacaoEstoque.MaxFornecedor);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.NotaFiscal).HasMaxLength(MovimentacaoEstoque.MaxNotaFiscal);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Destino).HasMaxLength(MovimentacaoEstoque.MaxDestino);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.MotivoTipo).HasMaxLength(20);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.ChaveEnvio).HasMaxLength(64);
+        builder.Entity<MovimentacaoEstoque>().HasIndex(m => new { m.EmpresaId, m.ChaveEnvio }).IsUnique().HasFilter("\"ChaveEnvio\" IS NOT NULL");
+        builder.Entity<MovimentacaoEstoque>().HasIndex(m => new { m.EmpresaId, m.Tipo, m.Data });
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Nome).HasMaxLength(200);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Link).HasMaxLength(500);

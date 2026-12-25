@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Modal from "../../_components/Modal";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { SUAVE } from "../../_suave/tokens";
+import { novaChave } from "../../../lib/pedidoOnline";
 
 interface ItemDoEstoque {
   id: number;
@@ -30,27 +32,59 @@ function textoDoSaldo(i: ItemDoEstoque): string {
   return total + fechadas;
 }
 
-// Depósito: o estoque atual de cada produto, na unidade dele, com o que está no mínimo em destaque.
+interface Movimento {
+  id: number;
+  data: string;
+  tipo: "compra" | "saida";
+  produtoNome: string;
+  quantidade: number;
+  unidade: string;
+  saldoDepois: number;
+  fornecedor?: string | null;
+  notaFiscal?: string | null;
+  destino?: string | null;
+  motivoTipo?: string | null;
+  motivo?: string | null;
+  responsavel?: string | null;
+}
+
+const MOTIVOS: [string, string][] = [["perda", "Perda"], ["avaria", "Avaria / quebrou"], ["consumo", "Consumo da casa"], ["vencido", "Vencido"], ["outro", "Outro"]];
+const NOME_DO_MOTIVO = Object.fromEntries(MOTIVOS);
+const numero = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR");
+
+// Depósito: o estoque atual de cada produto, na unidade dele, com o que está no mínimo em destaque,
+// e as entradas (chegou mercadoria) e saídas (perda, avaria, consumo...) lançadas com quem fez e quando.
 export default function DepositoPage() {
   const { empresa, api } = useEmpresa();
   const [itens, setItens] = useState<ItemDoEstoque[] | null>(null);
+  const [movimentos, setMovimentos] = useState<Movimento[]>([]);
+  const [fornecedores, setFornecedores] = useState<string[]>([]);
   const [erro, setErro] = useState(false);
   const [busca, setBusca] = useState("");
   const [soBaixo, setSoBaixo] = useState(false);
+  const [lancando, setLancando] = useState<"entrada" | "saida" | null>(null);
+  const [recarregar, setRecarregar] = useState(0);
 
   useEffect(() => {
     if (!empresa) return;
     let vivo = true;
-    setItens(null);
     setErro(false);
     api("/deposito/estoque")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: ItemDoEstoque[]) => vivo && setItens(d))
       .catch(() => vivo && setErro(true));
+    api("/deposito/movimentos")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: { linhas: Movimento[]; fornecedores: string[] }) => {
+        if (!vivo) return;
+        setMovimentos(d.linhas ?? []);
+        setFornecedores(d.fornecedores ?? []);
+      })
+      .catch(() => undefined);
     return () => {
       vivo = false;
     };
-  }, [empresa?.id]);
+  }, [empresa?.id, recarregar]);
 
   if (!empresa) return null;
   const termo = busca.trim().toLowerCase();
@@ -66,6 +100,15 @@ export default function DepositoPage() {
         <div className="mt-2 h-px w-10 bg-[#C9A96E]" />
         <p className={`mt-2 text-sm ${SUAVE.textoSuave}`}>O que tem agora de cada produto. Copão e combo não aparecem aqui: o estoque deles é o dos insumos.</p>
       </header>
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setLancando("entrada")} className="min-h-11 rounded-2xl bg-emerald-600 px-4 text-sm font-semibold text-white">
+          + Entrada de mercadoria
+        </button>
+        <button type="button" onClick={() => setLancando("saida")} className="min-h-11 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white">
+          − Saída
+        </button>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -107,6 +150,185 @@ export default function DepositoPage() {
           ))}
         </ul>
       )}
+
+      {movimentos.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Últimas entradas e saídas</h2>
+          <ul className={`${SUAVE.cartao} divide-y divide-black/5 text-sm dark:divide-white/5`}>
+            {movimentos.slice(0, 30).map((m) => (
+              <li key={m.id} className="px-4 py-2">
+                <span className={m.tipo === "compra" ? "font-semibold text-emerald-700 dark:text-emerald-300" : "font-semibold text-rose-700 dark:text-rose-300"}>
+                  {m.quantidade > 0 ? "+" : ""}{numero(m.quantidade)} {m.unidade}
+                </span>{" "}
+                {m.produtoNome}
+                <span className={`block text-xs ${SUAVE.textoSuave}`}>
+                  {[
+                    new Date(m.data).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+                    m.tipo === "compra" ? m.fornecedor && `de ${m.fornecedor}` : NOME_DO_MOTIVO[m.motivoTipo ?? ""],
+                    m.notaFiscal && `nota ${m.notaFiscal}`,
+                    m.destino && `para ${m.destino}`,
+                    m.motivo,
+                    m.responsavel,
+                    `ficou ${numero(m.saldoDepois)} ${m.unidade}`,
+                  ].filter(Boolean).join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {lancando && itens && (
+        <LancarMovimento
+          tipo={lancando}
+          itens={itens}
+          fornecedores={fornecedores}
+          podeAutorizar={["Dono", "Gerente", "Admin"].includes(empresa.papel)}
+          api={api}
+          onFechar={() => setLancando(null)}
+          onLancado={() => {
+            setLancando(null);
+            setRecarregar((n) => n + 1);
+          }}
+        />
+      )}
     </main>
+  );
+}
+
+// Formulário de entrada (produto, quantidade, fornecedor, nota) ou saída (produto, quantidade, motivo, destino).
+// Data, hora e quem lançou entram sozinhos. Cada envio leva uma chave: um toque duplo não lança duas vezes.
+function LancarMovimento({ tipo, itens, fornecedores, podeAutorizar, api, onFechar, onLancado }: {
+  tipo: "entrada" | "saida";
+  itens: ItemDoEstoque[];
+  fornecedores: string[];
+  podeAutorizar: boolean;
+  api: (caminho: string, init?: RequestInit) => Promise<Response>;
+  onFechar: () => void;
+  onLancado: () => void;
+}) {
+  const [produtoId, setProdutoId] = useState(0);
+  const [quantidade, setQuantidade] = useState("");
+  const [fracao, setFracao] = useState("");
+  const [fornecedor, setFornecedor] = useState("");
+  const [notaFiscal, setNotaFiscal] = useState("");
+  const [motivoTipo, setMotivoTipo] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [destino, setDestino] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [chave] = useState(novaChave);
+  const produto = itens.find((i) => i.id === produtoId);
+  const fracionado = !!produto && produto.unidade !== "un";
+  const campo = "min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-white/5";
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    if (enviando) return;
+    if (!produto) return setErro("Escolha o produto.");
+    const q = Math.trunc(Number(quantidade) || 0);
+    const f = Math.trunc(Number(fracao) || 0);
+    if (tipo === "entrada" && q < 1) return setErro("Informe quantas unidades chegaram.");
+    if (tipo === "saida" && q < 1 && f < 1) return setErro("Informe quanto saiu.");
+    if (tipo === "saida" && !motivoTipo) return setErro("Escolha o motivo da saída.");
+    if (tipo === "saida" && motivoTipo === "outro" && !motivo.trim()) return setErro("Escreva o motivo da saída.");
+    setErro(null);
+    setEnviando(true);
+    const corpo = tipo === "entrada"
+      ? { produtoId, quantidade: q, fornecedor, notaFiscal, observacao: motivo, chave }
+      : { produtoId, quantidade: q, fracao: f, motivoTipo, motivo, destino, chave };
+    const mandar = (extra: Record<string, unknown> = {}) =>
+      api(tipo === "entrada" ? "/deposito/entradas" : "/deposito/saidas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...corpo, ...extra }),
+      });
+    try {
+      let res = await mandar();
+      if (res.status === 409) {
+        const d = await res.clone().json().catch(() => null);
+        if (d?.faltaEstoque && d.podeAutorizar && podeAutorizar && window.confirm(`${d.mensagem}\n\nTirar mesmo assim?`)) res = await mandar({ autorizarSemEstoque: true });
+      }
+      if (!res.ok) {
+        const d = await res.json().catch(() => null);
+        setErro(d?.mensagem ?? "Não foi possível lançar. Tente de novo.");
+        return;
+      }
+      onLancado();
+    } catch {
+      setErro("Sem conexão com o servidor. Tente de novo.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal titulo={tipo === "entrada" ? "Entrada de mercadoria" : "Saída de mercadoria"} onFechar={onFechar}>
+      <form onSubmit={enviar} className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Produto
+          <select value={produtoId || ""} onChange={(e) => setProdutoId(Number(e.target.value))} className={campo}>
+            <option value="">Escolha o produto</option>
+            {itens.filter((i) => i.ativo).map((i) => (
+              <option key={i.id} value={i.id}>{i.nome} ({textoDoSaldo(i)})</option>
+            ))}
+          </select>
+        </label>
+        <div className="flex gap-2">
+          <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+            {fracionado ? (produto!.unidade === "ml" ? "Garrafas fechadas" : "Sacos fechados") : "Quantidade (un)"}
+            <input type="number" min={0} inputMode="numeric" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} className={campo} />
+          </label>
+          {tipo === "saida" && fracionado && (
+            <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+              E mais, da aberta ({produto!.unidade})
+              <input type="number" min={0} inputMode="numeric" value={fracao} onChange={(e) => setFracao(e.target.value)} className={campo} />
+            </label>
+          )}
+        </div>
+        {tipo === "entrada" ? (
+          <>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Fornecedor
+              <input list="fornecedores-deposito" value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} maxLength={120} className={campo} placeholder="De quem você comprou" />
+              <datalist id="fornecedores-deposito">
+                {fornecedores.map((f) => <option key={f} value={f} />)}
+              </datalist>
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Nota fiscal (opcional)
+              <input value={notaFiscal} onChange={(e) => setNotaFiscal(e.target.value)} maxLength={60} className={campo} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Observação (opcional)
+              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} className={campo} />
+            </label>
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-semibold">Motivo</span>
+            <div className="flex flex-wrap gap-2">
+              {MOTIVOS.map(([v, rotulo]) => (
+                <button key={v} type="button" aria-pressed={motivoTipo === v} onClick={() => setMotivoTipo(v)} className={motivoTipo === v ? SUAVE.chipAtivo : SUAVE.chip}>
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              {motivoTipo === "outro" ? "Qual o motivo" : "Detalhe (opcional)"}
+              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} className={campo} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Para onde foi (opcional)
+              <input value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} className={campo} placeholder="Ex.: festa, outra loja, lixo" />
+            </label>
+          </>
+        )}
+        {erro && <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>{erro}</p>}
+        <button type="submit" disabled={enviando} className={`min-h-12 rounded-2xl px-4 font-semibold text-white disabled:opacity-60 ${tipo === "entrada" ? "bg-emerald-600" : "bg-rose-600"}`}>
+          {enviando ? "Lançando…" : tipo === "entrada" ? "Lançar entrada" : "Lançar saída"}
+        </button>
+      </form>
+    </Modal>
   );
 }

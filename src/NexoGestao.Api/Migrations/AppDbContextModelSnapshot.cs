@@ -1353,15 +1353,35 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ChaveEnvio")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("Data")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Destino")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Fornecedor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("Motivo")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MotivoTipo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("NotaFiscal")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<int>("ProdutoId")
                         .HasColumnType("integer");
@@ -1400,7 +1420,13 @@ namespace NexoGestao.Api.Migrations
 
                     b.HasIndex("VendaId");
 
+                    b.HasIndex("EmpresaId", "ChaveEnvio")
+                        .IsUnique()
+                        .HasFilter("\"ChaveEnvio\" IS NOT NULL");
+
                     b.HasIndex("EmpresaId", "ProdutoId", "Data");
+
+                    b.HasIndex("EmpresaId", "Tipo", "Data");
 
                     b.ToTable("MovimentacoesEstoque");
                 });
