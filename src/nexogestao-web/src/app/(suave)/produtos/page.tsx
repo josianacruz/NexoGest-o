@@ -604,156 +604,6 @@ export default function ProdutosPage() {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
-              <input
-                id="produto-frase"
-                value={form.frase ?? ""}
-                onChange={(e) => setForm({ ...form, frase: e.target.value })}
-                maxLength={100}
-                placeholder={exemploFraseDoProduto(ramo)}
-                className={inputStyle}
-              />
-              <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (copão, opcional)</label>
-              <input
-                id="produto-conteudo-ml"
-                type="number"
-                min="0"
-                inputMode="numeric"
-                value={form.conteudoMl ?? ""}
-                onChange={(e) => setForm({ ...form, conteudoMl: e.target.value })}
-                placeholder="Ex.: 1000 para whisky de 1 litro"
-                className={inputStyle}
-              />
-              <span className="text-xs text-black/60 dark:text-white/55">Com o conteúdo, dá pra usar este produto em dose no copão e o sistema sabe o custo por ml.</span>
-            </div>
-            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input
-                  type="checkbox"
-                  disabled={comboBloqueado}
-                  checked={combo.ligado}
-                  onChange={(e) =>
-                    setCombo((c) => ({
-                      ...c,
-                      ligado: e.target.checked,
-                      itens: e.target.checked && c.itens.length === 0 ? [{ produtoId: 0, quantidade: 1 }] : c.itens,
-                    }))
-                  }
-                  className="h-5 w-5"
-                />
-                🎁 É um combo (vários produtos por um preço só)
-              </label>
-              {comboBloqueado && produtoEditando && (
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {produtoEditando.nome} tem estoque próprio ({produtoEditando.estoque}), então ele não vira combo. Para o combo, crie
-                  um produto novo (ex.: Kit {produtoEditando.nome}) e coloque {produtoEditando.nome} dentro dele.
-                </p>
-              )}
-              {combo.ligado && (
-                <>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Na venda entra o preço do combo, e sai do estoque cada produto abaixo. Para copão, ponha a dose em ml (ex.: 60) e deixe a quantidade 1.
-                  </p>
-                  {combo.itens.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <select
-                        aria-label={`Produto ${idx + 1} do combo`}
-                        value={item.produtoId || ""}
-                        onChange={(e) =>
-                          setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, produtoId: Number(e.target.value) } : it)) }))
-                        }
-                        className={`${inputStyle} min-w-0 flex-1`}
-                      >
-                        <option value="">Escolha o produto</option>
-                        {produtos
-                          .filter((o) => o.id !== produtoEditando?.id)
-                          .map((o) =>
-                            // Combo não entra dentro de outro combo: aparece apagado, para a dona entender por que não dá.
-                            o.ehCombo ? (
-                              <option key={o.id} value={o.id} disabled>
-                                {o.nome} (é combo, desmarque o combo nele para usar aqui)
-                              </option>
-                            ) : (
-                              <option key={o.id} value={o.id}>
-                                {o.nome} (estoque {o.estoque})
-                              </option>
-                            )
-                          )}
-                      </select>
-                      <input
-                        type="number"
-                        min="1"
-                        inputMode="numeric"
-                        aria-label={`Quantidade do produto ${idx + 1}`}
-                        value={item.quantidade}
-                        onChange={(e) =>
-                          setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, quantidade: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
-                        }
-                        className={`${inputStyle} w-20`}
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        inputMode="numeric"
-                        aria-label={`Dose em ml do produto ${idx + 1}`}
-                        title="Dose em ml (copão). Deixe 0 para unidade."
-                        placeholder="ml"
-                        value={item.ml || ""}
-                        onChange={(e) =>
-                          setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, ml: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
-                        }
-                        className={`${inputStyle} w-20`}
-                      />
-                      <button
-                        type="button"
-                        aria-label="Tirar este produto do combo"
-                        onClick={() => setCombo((c) => ({ ...c, itens: c.itens.filter((_, j) => j !== idx) }))}
-                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold dark:bg-slate-700"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                  {produtos.some((o) => o.ehCombo && o.id !== produtoEditando?.id) && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                      Produto marcado como combo não entra em outro combo. Para usar ele aqui, abra o produto, desmarque &quot;É um combo&quot; e
-                      ponha o estoque dele.
-                    </p>
-                  )}
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={combo.mostrarItens !== false}
-                      onChange={(e) => setCombo((c) => ({ ...c, mostrarItens: e.target.checked }))}
-                      className="h-5 w-5"
-                    />
-                    {temInteresses ? "Mostrar o que vem dentro (na venda e no Story)" : "Mostrar o que vem dentro (na venda)"}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setCombo((c) => ({ ...c, itens: [...c.itens, { produtoId: 0, quantidade: 1 }] }))}
-                    className={`${botaoTexto} self-start`}
-                  >
-                    + Adicionar produto
-                  </button>
-                  {combo.itens.some((i) => i.produtoId > 0) && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                      {(() => {
-                        const escolhidos = combo.itens.filter((i) => i.produtoId > 0);
-                        const porId = new Map(produtos.map((o) => [o.id, o]));
-                        const separado = precoSeparado(escolhidos, new Map(produtos.map((o) => [o.id, o.preco])));
-                        const montar = combosDisponiveis(escolhidos.map((i) => ({ quantidade: i.quantidade, estoque: porId.get(i.produtoId)?.estoque ?? 0 })));
-                        return `${resumoDoCombo(escolhidos, new Map(produtos.map((o) => [o.id, o.nome])))} · separados dariam R$ ${separado.toFixed(2).replace(".", ",")} · dá pra montar ${montar} agora`;
-                      })()}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-            <div className="flex flex-col gap-1">
               <label className={labelStyle} htmlFor="produto-codigo">Código de barras (opcional)</label>
               <div className="flex gap-2">
                 <input
@@ -785,19 +635,6 @@ export default function ProdutosPage() {
                   </button>
                 </div>
               )}
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className={labelStyle} htmlFor="produto-ncm">NCM para nota fiscal (opcional)</label>
-              <input
-                id="produto-ncm"
-                value={form.ncm ?? ""}
-                onChange={(e) => setForm({ ...form, ncm: e.target.value.replace(/\D/g, "").slice(0, 8) })}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="8 números, ex.: 22030000"
-                className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
-              />
-              <span className="text-xs text-slate-600 dark:text-slate-300">Só precisa se a loja emitir cupom/nota. Quem sabe o código é o contador ou a nota de compra.</span>
             </div>
             <div className="flex flex-col gap-2">
               <label className={labelStyle}>Foto (opcional) — toque em uma recente ou envie outra</label>
@@ -967,6 +804,174 @@ export default function ProdutosPage() {
                 </button>
               )}
             </div>
+            <details className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+              <summary className="cursor-pointer text-sm font-semibold">Mais opções (frase, copão, combo, nota fiscal)</summary>
+              <div className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
+                <input
+                  id="produto-frase"
+                  value={form.frase ?? ""}
+                  onChange={(e) => setForm({ ...form, frase: e.target.value })}
+                  maxLength={100}
+                  placeholder={exemploFraseDoProduto(ramo)}
+                  className={inputStyle}
+                />
+                <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (copão, opcional)</label>
+                <input
+                  id="produto-conteudo-ml"
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  value={form.conteudoMl ?? ""}
+                  onChange={(e) => setForm({ ...form, conteudoMl: e.target.value })}
+                  placeholder="Ex.: 1000 para whisky de 1 litro"
+                  className={inputStyle}
+                />
+                <span className="text-xs text-black/60 dark:text-white/55">Com o conteúdo, dá pra usar este produto em dose no copão e o sistema sabe o custo por ml.</span>
+              </div>
+              <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                <label className="flex items-center gap-2 text-sm font-semibold">
+                  <input
+                    type="checkbox"
+                    disabled={comboBloqueado}
+                    checked={combo.ligado}
+                    onChange={(e) =>
+                      setCombo((c) => ({
+                        ...c,
+                        ligado: e.target.checked,
+                        itens: e.target.checked && c.itens.length === 0 ? [{ produtoId: 0, quantidade: 1 }] : c.itens,
+                      }))
+                    }
+                    className="h-5 w-5"
+                  />
+                  🎁 É um combo (vários produtos por um preço só)
+                </label>
+                {comboBloqueado && produtoEditando && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {produtoEditando.nome} tem estoque próprio ({produtoEditando.estoque}), então ele não vira combo. Para o combo, crie
+                    um produto novo (ex.: Kit {produtoEditando.nome}) e coloque {produtoEditando.nome} dentro dele.
+                  </p>
+                )}
+                {combo.ligado && (
+                  <>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Na venda entra o preço do combo, e sai do estoque cada produto abaixo. Para copão, ponha a dose em ml (ex.: 60) e deixe a quantidade 1.
+                    </p>
+                    {combo.itens.map((item, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <select
+                          aria-label={`Produto ${idx + 1} do combo`}
+                          value={item.produtoId || ""}
+                          onChange={(e) =>
+                            setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, produtoId: Number(e.target.value) } : it)) }))
+                          }
+                          className={`${inputStyle} min-w-0 flex-1`}
+                        >
+                          <option value="">Escolha o produto</option>
+                          {produtos
+                            .filter((o) => o.id !== produtoEditando?.id)
+                            .map((o) =>
+                              // Combo não entra dentro de outro combo: aparece apagado, para a dona entender por que não dá.
+                              o.ehCombo ? (
+                                <option key={o.id} value={o.id} disabled>
+                                  {o.nome} (é combo, desmarque o combo nele para usar aqui)
+                                </option>
+                              ) : (
+                                <option key={o.id} value={o.id}>
+                                  {o.nome} (estoque {o.estoque})
+                                </option>
+                              )
+                            )}
+                        </select>
+                        <input
+                          type="number"
+                          min="1"
+                          inputMode="numeric"
+                          aria-label={`Quantidade do produto ${idx + 1}`}
+                          value={item.quantidade}
+                          onChange={(e) =>
+                            setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, quantidade: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
+                          }
+                          className={`${inputStyle} w-20`}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          inputMode="numeric"
+                          aria-label={`Dose em ml do produto ${idx + 1}`}
+                          title="Dose em ml (copão). Deixe 0 para unidade."
+                          placeholder="ml"
+                          value={item.ml || ""}
+                          onChange={(e) =>
+                            setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, ml: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
+                          }
+                          className={`${inputStyle} w-20`}
+                        />
+                        <button
+                          type="button"
+                          aria-label="Tirar este produto do combo"
+                          onClick={() => setCombo((c) => ({ ...c, itens: c.itens.filter((_, j) => j !== idx) }))}
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold dark:bg-slate-700"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    {produtos.some((o) => o.ehCombo && o.id !== produtoEditando?.id) && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        Produto marcado como combo não entra em outro combo. Para usar ele aqui, abra o produto, desmarque &quot;É um combo&quot; e
+                        ponha o estoque dele.
+                      </p>
+                    )}
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={combo.mostrarItens !== false}
+                        onChange={(e) => setCombo((c) => ({ ...c, mostrarItens: e.target.checked }))}
+                        className="h-5 w-5"
+                      />
+                      {temInteresses ? "Mostrar o que vem dentro (na venda e no Story)" : "Mostrar o que vem dentro (na venda)"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCombo((c) => ({ ...c, itens: [...c.itens, { produtoId: 0, quantidade: 1 }] }))}
+                      className={`${botaoTexto} self-start`}
+                    >
+                      + Adicionar produto
+                    </button>
+                    {combo.itens.some((i) => i.produtoId > 0) && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        {(() => {
+                          const escolhidos = combo.itens.filter((i) => i.produtoId > 0);
+                          const porId = new Map(produtos.map((o) => [o.id, o]));
+                          const separado = precoSeparado(escolhidos, new Map(produtos.map((o) => [o.id, o.preco])));
+                          const montar = combosDisponiveis(escolhidos.map((i) => ({ quantidade: i.quantidade, estoque: porId.get(i.produtoId)?.estoque ?? 0 })));
+                          return `${resumoDoCombo(escolhidos, new Map(produtos.map((o) => [o.id, o.nome])))} · separados dariam R$ ${separado.toFixed(2).replace(".", ",")} · dá pra montar ${montar} agora`;
+                        })()}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="produto-ncm">NCM para nota fiscal (opcional)</label>
+                <input
+                  id="produto-ncm"
+                  value={form.ncm ?? ""}
+                  onChange={(e) => setForm({ ...form, ncm: e.target.value.replace(/\D/g, "").slice(0, 8) })}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="8 números, ex.: 22030000"
+                  className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+                />
+                <span className="text-xs text-slate-600 dark:text-slate-300">Só precisa se a loja emitir cupom/nota. Quem sabe o código é o contador ou a nota de compra.</span>
+              </div>
+              </div>
+            </details>
             {erro && <p className="text-sm text-red-600">{erro}</p>}
             {modalAberto === "editar" && produtoEditando && (
               confirmarExcluir ? (
