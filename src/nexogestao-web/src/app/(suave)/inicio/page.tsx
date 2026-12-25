@@ -62,7 +62,7 @@ export default function InicioPage() {
   const dataBruta = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const dataHoje = dataBruta.charAt(0).toUpperCase() + dataBruta.slice(1);
   const tem = (m: string) => empresa.modulos.includes(m);
-  const blocos = blocosDoInicio(empresa.modulos, { podeAdministrar: empresa.podeAdministrar, comandasHabilitadas: empresa.comandasHabilitadas, papel: empresa.papel });
+  const blocos = blocosDoInicio(empresa.modulos, { podeAdministrar: empresa.podeAdministrar, comandasHabilitadas: empresa.comandasHabilitadas, papel: empresa.papel, tipoNegocio: empresa.tipoNegocio });
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 space-y-8">

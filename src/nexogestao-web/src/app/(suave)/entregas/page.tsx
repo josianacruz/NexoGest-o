@@ -53,6 +53,7 @@ export default function EntregasPage() {
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
+  const [tipoNegocio, setTipoNegocio] = useState<string | null>(null);
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [fechando, setFechando] = useState<number | null>(null);
@@ -85,6 +86,7 @@ export default function EntregasPage() {
       setEmpresaId(e.id);
       setEmpresaNome(e.nome);
       setComandasHabilitadas(e.comandasHabilitadas ?? true);
+      setTipoNegocio(e.tipoNegocio ?? null);
       carregar(e.id);
     })();
   }, [router, carregar]);
@@ -199,9 +201,12 @@ export default function EntregasPage() {
         <PageHeader
           titulo="Entregas"
           acao={
-            <Link href="/comandas" className={botaoSecundario}>
-              Voltar para Comandas
-            </Link>
+            // Comandas é do restaurante; no depósito a entrega se resolve aqui mesmo.
+            tipoNegocio === "Alimentacao" ? (
+              <Link href="/comandas" className={botaoSecundario}>
+                Voltar para Comandas
+              </Link>
+            ) : undefined
           }
         />
         {erro && <p className="text-sm text-red-600 mb-4">{erro}</p>}
