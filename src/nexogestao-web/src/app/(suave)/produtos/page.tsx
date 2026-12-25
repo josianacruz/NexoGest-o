@@ -575,7 +575,9 @@ export default function ProdutosPage() {
   function mudarCusto(valor: string) {
     setForm((f) => {
       // Com markup preenchido, o custo novo recalcula a venda. Sem markup, a venda fica e o markup é calculado.
-      // Custo zero ou vazio: não dá markup (divisão por zero), então o campo fica vazio e a venda não muda.
+      // Custo zero ou vazio (apagou para digitar outro): não dá para calcular, então markup e venda ficam como estão
+      // e o resumo mostra 0%. Assim, apagar o custo para corrigir não perde o markup digitado.
+      if (!(Number(String(valor).replace(",", ".")) > 0)) return { ...f, custo: valor };
       if ((f.markup ?? "").trim()) {
         const venda = textoDaVenda(valor, f.markup ?? "");
         if (venda) return { ...f, custo: valor, preco: venda };

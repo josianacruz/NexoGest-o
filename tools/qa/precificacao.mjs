@@ -101,7 +101,8 @@ async function digitar(page, seletor, valor) {
 
     await digitar(page, "#preco-custo", "0");
     const t3 = await resumo(page).innerText();
-    check("custo zero: 0% sem quebrar a tela", t3.includes("Margem real: 0,0%") && (await page.locator("#preco-markup").inputValue()) === "", t3);
+    check("custo zero: margem 0% e lucro R$ 0,00, sem dividir por zero", t3.includes("Margem real: 0,0% | Lucro: R$ 0,00") && t3.includes("Coloque o custo"), t3);
+    check("custo zero: a venda digitada não some", (await page.locator("#preco-venda").inputValue()) === "8", await page.locator("#preco-venda").inputValue());
   }
   await ctx.close();
 }
