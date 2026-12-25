@@ -39,6 +39,7 @@ async function abrirVenda(viewport, extras = {}) {
     localStorage.setItem(`nexo_tour_visto_${id}`, "1");
   }, [loja.token, loja.empresaId]);
   const page = await ctx.newPage();
+  page.on("pageerror", (e) => console.log("ERRO NA PÁGINA:", String(e).slice(0, 400)));
   await page.goto(SITE + "/vendas?nova=1", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(1500);
@@ -46,10 +47,20 @@ async function abrirVenda(viewport, extras = {}) {
 }
 
 const balcao = (page) => page.locator("[data-modo-balcao]");
+const busca = (page) => page.locator('input[aria-label="Código de barras"]');
 const total = async (page) => (await page.locator("[data-total-balcao]").innerText()).replace(/\s/g, " ");
 const focoNaBusca = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Código de barras");
+// Prints: em arquivo (QA_PRINTS) e, com QA_PRINTS_NO_REGISTRO=1, também no registro (o artefato do GitHub nem
+// sempre pode ser baixado de fora). Vão como JPEG para o registro não ficar enorme.
 async function print(page, nome) {
-  if (PRINTS) await page.screenshot({ path: `${PRINTS}/${nome}.png`, fullPage: false });
+  if (!PRINTS) return;
+  const img = await page.screenshot({ path: `${PRINTS}/${nome}.jpg`, type: "jpeg", quality: 70, fullPage: false });
+  if (process.env.QA_PRINTS_NO_REGISTRO === "1") console.log(`PRINT ${nome}.jpg ${img.toString("base64")}`);
+}
+// Quando uma conferência falha, mostra o começo do que a tela tinha, para achar o porquê.
+async function contarTela(page, rotulo) {
+  const texto = await page.locator("body").innerText().catch(() => "(sem tela)");
+  console.log(`TELA ${rotulo}: ${texto.replace(/\s+/g, " ").slice(0, 600)}`);
 }
 
 // ── Computador ───────────────────────────────────────────────────────────────
@@ -76,7 +87,8 @@ async function print(page, nome) {
     await page.keyboard.type("salgado");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
-    const textoNaBusca = await page.getByLabel("Código de barras").inputValue();
+    const textoNaBusca = await busca(page).inputValue({ timeout: 5000 }).catch(() => null);
+    if (textoNaBusca === null) await contarTela(page, "depois de procurar salgado");
     check("computador: nome com vários produtos deixa o texto para escolher", textoNaBusca === "salgado", textoNaBusca);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -126,9 +138,9 @@ async function print(page, nome) {
   const aberto = await balcao(page).waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
   check("tablet deitado: abre sozinho no modo balcão", aberto, null);
   if (aberto) {
-    await page.getByLabel("Código de barras").fill("7894900011517");
+    await busca(page).fill("7894900011517");
     await page.keyboard.press("Enter");
-    await page.getByLabel("Código de barras").fill("2*AGUA-01");
+    await busca(page).fill("2*AGUA-01");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     check("tablet deitado: os itens entram", /14,50/.test(await total(page)), await total(page));
@@ -149,7 +161,7 @@ async function print(page, nome) {
     await botao.click();
     const virou = await balcao(page).waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
     check("celular: o botão troca para o balcão", virou, null);
-    await page.getByLabel("Código de barras").fill("7894900011517");
+    await busca(page).fill("7894900011517");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     await print(page, "7-celular-modo-balcao");
