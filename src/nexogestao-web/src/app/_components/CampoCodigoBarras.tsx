@@ -23,11 +23,13 @@ const CampoCodigoBarras = forwardRef<
     tituloDaCamera?: string;
     /** Lista do que combina com o texto digitado (filtra a lista já carregada, sem chamar a API a cada tecla). */
     sugestoes?: (texto: string) => SugestaoDoCampo[];
-    /** Quando a pessoa toca numa sugestão. */
-    aoEscolher?: (id: number) => AvisoDaLeitura | void | Promise<AvisoDaLeitura | void>;
+    /** Quando a pessoa toca numa sugestão. `digitado` é o texto que estava no campo (o balcão lê o "3*" dele). */
+    aoEscolher?: (id: number, digitado?: string) => AvisoDaLeitura | void | Promise<AvisoDaLeitura | void>;
+    /** Campo maior, para o balcão do computador. */
+    grande?: boolean;
   }
 >(function CampoCodigoBarras(
-  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher },
+  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher, grande = false },
   ref,
 ) {
   const [texto, setTexto] = useState("");
@@ -48,10 +50,11 @@ const CampoCodigoBarras = forwardRef<
   const mostrarLista = listaAberta && !!sugestoes && !!aoEscolher && texto.trim().length > 0;
 
   async function escolher(item: SugestaoDoCampo) {
+    const digitado = texto;
     setTexto("");
     setDestaque(-1);
     setListaAberta(false);
-    setAviso((await aoEscolher?.(item.id)) || null);
+    setAviso((await aoEscolher?.(item.id, digitado)) || null);
     input.current?.focus();
   }
 
@@ -63,7 +66,12 @@ const CampoCodigoBarras = forwardRef<
     }
     setTexto("");
     setDestaque(-1);
-    setAviso((await aoLer(normalizarCodigo(digitado), digitado)) || null);
+    const resposta = (await aoLer(normalizarCodigo(digitado), digitado)) || null;
+    setAviso(resposta);
+    if (resposta?.manter) {
+      setTexto(digitado);
+      setListaAberta(true);
+    }
     // pronto para o próximo bipe do leitor USB
     input.current?.focus();
   }
@@ -92,6 +100,12 @@ const CampoCodigoBarras = forwardRef<
               return;
             }
             if (e.key === "Escape") {
+              // Com texto no campo, o Esc só apaga o texto (no balcão, o Esc com o campo vazio tira o último item).
+              if (texto) {
+                e.preventDefault();
+                setTexto("");
+                setDestaque(-1);
+              }
               setListaAberta(false);
               return;
             }
@@ -112,7 +126,7 @@ const CampoCodigoBarras = forwardRef<
           aria-autocomplete={sugestoes ? "list" : undefined}
           aria-expanded={sugestoes ? mostrarLista && lista.length > 0 : undefined}
           placeholder={placeholder}
-          className={`${inputStyle} w-full font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+          className={`${inputStyle} w-full font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal ${grande ? "!h-14 !text-lg" : ""}`}
         />
         {mostrarLista && (
           <div

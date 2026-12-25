@@ -1,0 +1,170 @@
+// Modo balcão da Nova venda, no navegador de verdade (Playwright): computador, tablet deitado e celular.
+// Confere: abre sozinho em tela grande, o cursor já fica na busca, Enter com o código põe o item, "3*" põe 3,
+// Esc tira o último, nome com vários resultados deixa escolher pelas setas, F6 + valor recebido mostra o troco,
+// F2 fecha a venda e a tela fica pronta para o próximo cliente. No celular abre a Nova venda de sempre, e o botão
+// troca para o balcão (e a escolha fica guardada no aparelho).
+// Com QA_PRINTS, guarda os prints das telas nessa pasta.
+// Precisa: API local (lib.mjs) e o site rodando em SITE (padrão http://localhost:3000), com `npm i` nesta pasta.
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { req, check, contaComEmpresa, achados } from "./lib.mjs";
+
+const SITE = process.env.SITE ?? "http://localhost:3000";
+const PRINTS = process.env.QA_PRINTS;
+if (PRINTS) mkdirSync(PRINTS, { recursive: true });
+
+const loja = await contaComEmpresa(0, "Depósito Balcão QA");
+const P = `/api/empresas/${loja.empresaId}`;
+const novos = [
+  { nome: "Refrigerante Cola 2L", preco: 8.5, custo: 5, estoque: 50, estoqueMinimo: 1, codigoBarras: "7894900011517" },
+  { nome: "Água Mineral 500ml", preco: 3, custo: 1, estoque: 50, estoqueMinimo: 1, codigoBarras: "AGUA-01" },
+  { nome: "Salgado de Frango", preco: 6, custo: 2, estoque: 20, estoqueMinimo: 1 },
+  { nome: "Salgado de Queijo", preco: 6, custo: 2, estoque: 20, estoqueMinimo: 1 },
+];
+for (const p of novos) {
+  const r = await req("POST", P + "/produtos", p, loja.token);
+  check(`produto ${p.nome} cadastrado`, r.s === 200, r);
+}
+const caixa = await req("POST", P + "/caixa/abrir", { valorAbertura: 50 }, loja.token);
+check("caixa aberto para o teste", caixa.s === 200, caixa);
+
+const navegador = await chromium.launch();
+
+async function abrirVenda(viewport, extras = {}) {
+  const ctx = await navegador.newContext({ viewport, hasTouch: !!extras.toque, deviceScaleFactor: 1 });
+  await ctx.addInitScript(([t, id]) => {
+    localStorage.setItem("nexo_token", t);
+    localStorage.setItem("nexo_refresh_token", "");
+    localStorage.setItem("nexo_empresa_id", String(id));
+    localStorage.setItem(`nexo_tour_visto_${id}`, "1");
+  }, [loja.token, loja.empresaId]);
+  const page = await ctx.newPage();
+  await page.goto(SITE + "/vendas?nova=1", { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  return { ctx, page };
+}
+
+const balcao = (page) => page.locator("[data-modo-balcao]");
+const total = async (page) => (await page.locator("[data-total-balcao]").innerText()).replace(/\s/g, " ");
+const focoNaBusca = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Código de barras");
+async function print(page, nome) {
+  if (PRINTS) await page.screenshot({ path: `${PRINTS}/${nome}.png`, fullPage: false });
+}
+
+// ── Computador ───────────────────────────────────────────────────────────────
+{
+  const { ctx, page } = await abrirVenda({ width: 1366, height: 768 });
+  const aberto = await balcao(page).waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+  check("computador: a Nova venda abre sozinha no modo balcão", aberto, page.url());
+  if (aberto) {
+    check("computador: o cursor já está na busca", await focoNaBusca(page), null);
+    await print(page, "1-computador-vazio");
+    await page.keyboard.type("7894900011517");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("computador: Enter com o código põe o item na venda", /8,50/.test(await total(page)), await total(page));
+    await page.keyboard.type("3*AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("computador: 3* antes do código põe 3 de uma vez", /17,50/.test(await total(page)), await total(page));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    check("computador: Esc tira o último que entrou (os 3)", /8,50/.test(await total(page)), await total(page));
+    await page.keyboard.type("2*AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("salgado");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    const textoNaBusca = await page.getByLabel("Código de barras").inputValue();
+    check("computador: nome com vários produtos deixa o texto para escolher", textoNaBusca === "salgado", textoNaBusca);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("computador: setas + Enter escolhem o salgado", /20,50/.test(await total(page)), await total(page));
+    check("computador: o cursor continua na busca depois de bipar", await focoNaBusca(page), null);
+    await print(page, "2-computador-com-itens");
+    await page.keyboard.press("F6");
+    await page.waitForTimeout(300);
+    const naoFoco = await page.evaluate(() => document.activeElement?.id);
+    check("computador: F6 escolhe Dinheiro e leva o cursor ao valor recebido", naoFoco === "venda-valor-recebido", naoFoco);
+    await page.keyboard.type("50");
+    await page.waitForTimeout(300);
+    const t = await page.locator("[data-modo-balcao]").innerText();
+    check("computador: mostra o troco grande", /Troco: R\$\s?29,50/.test(t), t.slice(0, 300));
+    await print(page, "3-computador-dinheiro-troco");
+    await page.keyboard.press("F2");
+    await page.getByText("Venda finalizada").first().waitFor({ timeout: 15000 }).catch(() => {});
+    const depois = await page.locator("body").innerText();
+    check("computador: F2 fecha a venda", /Venda finalizada/.test(depois), depois.slice(0, 300));
+    check("computador: o balcão continua aberto para o próximo cliente", await balcao(page).isVisible(), null);
+    await page.waitForTimeout(500);
+    check("computador: o total volta a zero", /0,00/.test(await total(page)), await total(page));
+    check("computador: o cursor volta para a busca", await focoNaBusca(page), null);
+    const vendas = (await req("GET", P + "/vendas", undefined, loja.token)).j;
+    const v = Array.isArray(vendas) ? vendas[0] : null;
+    check("computador: a venda foi gravada (R$ 20,50 no dinheiro)", !!v && Number(v.total) === 20.5 && v.formaPagamento === "Dinheiro", v);
+    // Sem item, F2 não fecha nada e avisa.
+    await page.keyboard.press("F2");
+    await page.waitForTimeout(300);
+    const vendas2 = (await req("GET", P + "/vendas", undefined, loja.token)).j;
+    check("computador: F2 com a venda vazia não grava nada", Array.isArray(vendas2) && vendas2.length === 1, vendas2?.length);
+    // Pix pelo F4, para o print.
+    await page.keyboard.type("7894900011517");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("F4");
+    await page.waitForTimeout(500);
+    check("computador: F4 escolhe Pix", (await page.locator('[data-modo-balcao] button[aria-pressed="true"]').allInnerTexts()).some((x) => /Pix/.test(x)), null);
+    await print(page, "4-computador-pix");
+  }
+  await ctx.close();
+}
+
+// ── Tablet deitado ───────────────────────────────────────────────────────────
+{
+  const { ctx, page } = await abrirVenda({ width: 1024, height: 768 }, { toque: true });
+  const aberto = await balcao(page).waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+  check("tablet deitado: abre sozinho no modo balcão", aberto, null);
+  if (aberto) {
+    await page.getByLabel("Código de barras").fill("7894900011517");
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Código de barras").fill("2*AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("tablet deitado: os itens entram", /14,50/.test(await total(page)), await total(page));
+    await print(page, "5-tablet-deitado");
+  }
+  await ctx.close();
+}
+
+// ── Celular ──────────────────────────────────────────────────────────────────
+{
+  const { ctx, page } = await abrirVenda({ width: 390, height: 844 }, { toque: true });
+  await page.getByText("Nova venda").first().waitFor({ timeout: 20000 }).catch(() => {});
+  check("celular: abre a Nova venda de sempre, sem o balcão", !(await balcao(page).isVisible()) && (await page.getByRole("button", { name: "+ Adicionar" }).isVisible()), null);
+  await print(page, "6-celular-nova-venda-de-sempre");
+  const botao = page.getByRole("button", { name: "Usar o modo balcão" });
+  check("celular: tem o botão para trocar para o balcão", await botao.isVisible(), null);
+  if (await botao.isVisible()) {
+    await botao.click();
+    const virou = await balcao(page).waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+    check("celular: o botão troca para o balcão", virou, null);
+    await page.getByLabel("Código de barras").fill("7894900011517");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    await print(page, "7-celular-modo-balcao");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2500);
+    await page.goto(SITE + "/vendas?nova=1", { waitUntil: "domcontentloaded" });
+    const lembrou = await balcao(page).waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+    check("celular: a escolha fica guardada no aparelho", lembrou, null);
+    if (lembrou) {
+      await page.getByRole("button", { name: "Usar a Nova venda simples" }).click();
+      check("celular: o botão volta para a Nova venda de sempre", await page.getByRole("button", { name: "+ Adicionar" }).isVisible(), null);
+    }
+  }
+  await ctx.close();
+}
+
+await navegador.close();
+console.log(achados.length ? `\n${achados.length} falha(s)` : "\nTudo certo");
