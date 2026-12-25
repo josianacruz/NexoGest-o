@@ -98,6 +98,14 @@ public class LimiteFiadoTests
     }
 
     [Fact]
+    public async Task Fechar_comanda_no_fiado_tambem_confere_o_limite_antes_de_gravar()
+    {
+        var codigo = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "NexoGestao.Api", "Comandas", "ComandasController.cs"));
+        Assert.Contains("LimiteDeFiado.ConferirAsync", codigo);
+        Assert.True(codigo.IndexOf("LimiteDeFiado.ConferirAsync") < codigo.IndexOf("Context.Vendas.Add(venda)"));
+    }
+
+    [Fact]
     public async Task So_dona_ou_gerente_muda_o_limite_e_zero_tira()
     {
         var (db, cliente, _) = await Cenario(limite: null);
