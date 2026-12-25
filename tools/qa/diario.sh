@@ -83,6 +83,7 @@ fiado-pagamento-duplo.mjs|alta|Receber fiado com dois toques não duplica o dinh
 salao-agenda-e-cobranca.mjs|alta|Salão: link de agendar, horário disputado, cobrança
 salao-lembrete.mjs|alta|Salão: lembrete do dia anterior (confirmar, remarcar, cancelar pelo link)
 lanchonete-comandas.mjs|alta|Lanchonete: comandas, estoque e duas mesas ao mesmo tempo
+deposito-ficha-tecnica.mjs|alta|Depósito: copão baixa copo, whisky em ml, energético e gelo em g, kardex e cancelamento
 comandas-e-cancelar.mjs|alta|Comandas e cancelar venda (roteiro antigo)
 loja-e-vendas.mjs|alta|Loja e vendas (roteiro antigo)
 cadastro-e-login.mjs|alta|Cadastro e login (roteiro antigo)

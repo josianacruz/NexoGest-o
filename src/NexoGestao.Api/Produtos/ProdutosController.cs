@@ -8,10 +8,10 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null, int? ConteudoMl = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null, int? ConteudoMl = null, string? UnidadeMedida = null);
 // ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
 // CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null, int? ConteudoMl = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null, int? ConteudoMl = null, string? UnidadeMedida = null);
 // FaixasPreco na edição: null mantém, lista vazia apaga.
 // Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
@@ -74,6 +74,9 @@ public class ProdutosController : TenantControllerBase
 
         if (request.ConteudoMl is < 0 or > 100000)
             return BadRequest(new { mensagem = "O conteúdo da garrafa vai de 1 a 100000 ml (ex.: 1000)." });
+        var (erroUnidade, unidade) = ResolverUnidade(request.UnidadeMedida, request.ConteudoMl ?? 0, null);
+        if (erroUnidade is not null)
+            return BadRequest(new { mensagem = erroUnidade });
 
         List<ItemCombo>? itensCombo = null;
         decimal custoDoCombo = 0;
@@ -107,10 +110,18 @@ public class ProdutosController : TenantControllerBase
             CodigoBarras = codigo,
             Ncm = ncm,
             ConteudoMl = request.ConteudoMl ?? 0,
+            UnidadeMedida = unidade,
         };
         Context.Produtos.Add(produto);
         if (!await SalvarSemCodigoRepetidoAsync())
             return CodigoEmUsoGenerico();
+
+        // Kardex começa com o estoque do cadastro.
+        if (!produto.EhCombo && Kardex.Saldo(produto) > 0)
+        {
+            Kardex.Registrar(Context, produto, TiposMovimentacao.Ajuste, Kardex.Saldo(produto), UsuarioId, "Estoque do cadastro");
+            await Context.SaveChangesAsync();
+        }
 
         return Ok(new { produto.Id, produto.Nome, produto.Preco, produto.CodigoBarras, produto.Ncm });
     }
@@ -128,7 +139,7 @@ public class ProdutosController : TenantControllerBase
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase, p.ConteudoMl, p.EstoqueMl,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase, p.ConteudoMl, p.EstoqueMl, p.UnidadeMedida,
             })
             .ToListAsync();
 
@@ -157,12 +168,13 @@ public class ProdutosController : TenantControllerBase
                 p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras, p.Ncm,
                 Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
                 p.EhCombo,
-                ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade, i.Ml }),
+                ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade, i.Ml, Unidade = porId[i.ProdutoId].UnidadeMedida == UnidadesMedida.Grama ? UnidadesMedida.Grama : UnidadesMedida.Ml }),
                 FaixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),
                 p.MostrarItensCombo,
                 p.Frase,
                 p.ConteudoMl,
                 p.EstoqueMl,
+                UnidadeMedida = p.ConteudoMl > 0 ? (p.UnidadeMedida == UnidadesMedida.Grama ? UnidadesMedida.Grama : UnidadesMedida.Ml) : UnidadesMedida.Unidade,
                 CustoPorMl = PapelAtual == PapelUsuario.Caixa ? 0 : Combos.CustoPorMl(p.Custo, p.ConteudoMl),
                 // Lucro do copão/combo: preço menos o custo da ficha (caixa não vê).
                 Lucro = PapelAtual == PapelUsuario.Caixa ? 0 : p.Preco - (itens is null ? p.Custo : itens.Sum(i => Combos.CustoItem(i.Custo, i.ConteudoMl, i.Quantidade, i.Ml))),
@@ -204,6 +216,7 @@ public class ProdutosController : TenantControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
         var eraCombo = produto.EhCombo;
+        var saldoAntes = Kardex.Saldo(produto);
 
         // Nome e categoria: só confere quando mudou (produto antigo com símbolo continua editável no resto).
         if (Campos.Limpar(request.Nome) != Campos.Limpar(produto.Nome) && Campos.NomeDeItem(request.Nome, "o nome do produto", TamanhoNome) is { } erroNome)
@@ -298,11 +311,95 @@ public class ProdutosController : TenantControllerBase
                 return BadRequest(new { mensagem = "O conteúdo da garrafa vai de 1 a 100000 ml (ex.: 1000)." });
             produto.ConteudoMl = conteudoMl;
         }
+        var (erroUnidade, unidade) = ResolverUnidade(request.UnidadeMedida, produto.ConteudoMl, produto.UnidadeMedida);
+        if (erroUnidade is not null)
+            return BadRequest(new { mensagem = erroUnidade });
+        produto.UnidadeMedida = unidade;
+
+        // Kardex: mexer no estoque pelo cadastro (+ Entrada / − Saída ou número novo) vira um ajuste com quem fez.
+        if (!produto.EhCombo && !eraCombo && Kardex.Saldo(produto) - saldoAntes is var diferenca and not 0)
+            Kardex.Registrar(Context, produto, TiposMovimentacao.Ajuste, diferenca, UsuarioId, "Ajuste no cadastro");
 
         if (!await SalvarSemCodigoRepetidoAsync())
             return CodigoEmUsoGenerico();
 
         return Ok(new { produto.Id, produto.Nome, produto.Estoque, produto.CodigoBarras, produto.Ncm });
+    }
+
+    // Unidade do produto: "un", "ml" ou "g". Sem unidade na tela (versões antigas), segue o conteúdo:
+    // com conteúdo é ml (ou mantém g), sem conteúdo é unidade. Em ml/g precisa do conteúdo da embalagem.
+    public static (string? Erro, string Unidade) ResolverUnidade(string? pedida, int conteudo, string? atual)
+    {
+        if (string.IsNullOrWhiteSpace(pedida))
+            return (null, conteudo <= 0 ? UnidadesMedida.Unidade : atual == UnidadesMedida.Grama ? UnidadesMedida.Grama : UnidadesMedida.Ml);
+        var unidade = pedida.Trim().ToLowerInvariant();
+        if (!UnidadesMedida.Todas.Contains(unidade))
+            return ("A unidade do produto é un, ml ou g.", UnidadesMedida.Unidade);
+        if (unidade != UnidadesMedida.Unidade && conteudo <= 0)
+            return ($"Informe o conteúdo da embalagem em {unidade} (ex.: 1000 ml na garrafa, 5000 g no saco de gelo).", unidade);
+        if (unidade == UnidadesMedida.Unidade && conteudo > 0)
+            return ("Produto por unidade não tem conteúdo em ml ou g. Escolha ml ou g, ou apague o conteúdo.", unidade);
+        return (null, unidade);
+    }
+
+    // Ficha kardex de um produto: entradas, saídas e saldo, no período (padrão: últimos 30 dias, horário de Brasília).
+    [HttpGet("{produtoId:int}/kardex")]
+    public async Task<IActionResult> FichaKardex(int empresaId, int produtoId, [FromQuery] DateOnly? de = null, [FromQuery] DateOnly? ate = null)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
+        if (empresaAutorizada is null || PapelAtual == PapelUsuario.Caixa)
+            return Forbid();
+        var produto = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId && !p.Excluido);
+        if (produto is null)
+            return NotFound(new { mensagem = "Produto não encontrado." });
+
+        var hojeBr = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
+        var fim = ate ?? hojeBr;
+        var inicio = de ?? fim.AddDays(-30);
+        if (inicio > fim)
+            return BadRequest(new { mensagem = "A data inicial ficou depois da final." });
+        if (fim.DayNumber - inicio.DayNumber > 366)
+            return BadRequest(new { mensagem = "Escolha um período de até 1 ano." });
+        // Meia-noite de Brasília = 03:00 UTC.
+        var inicioUtc = DateTime.SpecifyKind(inicio.ToDateTime(TimeOnly.MinValue).AddHours(3), DateTimeKind.Utc);
+        var fimUtc = DateTime.SpecifyKind(fim.AddDays(1).ToDateTime(TimeOnly.MinValue).AddHours(3), DateTimeKind.Utc);
+
+        var movimentos = await Context.MovimentacoesEstoque.AsNoTracking()
+            .Where(m => m.ProdutoId == produtoId && m.Data >= inicioUtc && m.Data < fimUtc)
+            .OrderBy(m => m.Data).ThenBy(m => m.Id)
+            .Take(1000)
+            .Select(m => new { m.Id, m.Data, m.Tipo, m.Quantidade, m.Unidade, m.SaldoDepois, m.VendaId, m.ProdutoVendidoId, m.UsuarioId, m.Motivo })
+            .ToListAsync();
+        var anterior = await Context.MovimentacoesEstoque.AsNoTracking()
+            .Where(m => m.ProdutoId == produtoId && m.Data < inicioUtc)
+            .OrderByDescending(m => m.Data).ThenByDescending(m => m.Id)
+            .Select(m => (decimal?)m.SaldoDepois)
+            .FirstOrDefaultAsync();
+
+        var vendidosIds = movimentos.Where(m => m.ProdutoVendidoId != null).Select(m => m.ProdutoVendidoId!.Value).Distinct().ToList();
+        var vendidos = await Context.Produtos.AsNoTracking().Where(p => vendidosIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Nome);
+        var usuariosIds = movimentos.Where(m => m.UsuarioId != null).Select(m => m.UsuarioId!).Distinct().ToList();
+        var usuarios = await Context.Users.AsNoTracking().Where(u => usuariosIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName ?? u.Email ?? "");
+
+        return Ok(new
+        {
+            produto = new
+            {
+                produto.Id, produto.Nome, Unidade = Kardex.Unidade(produto), produto.ConteudoMl, produto.EhCombo, produto.EstoqueMinimo,
+                produto.Estoque, produto.EstoqueMl, Saldo = Kardex.Saldo(produto), TextoSaldo = Kardex.TextoSaldo(produto),
+            },
+            de = inicio, ate = fim,
+            // Saldo no começo do período: o da última linha antes dele (sem linha antes, o kardex ainda não existia).
+            saldoInicial = anterior,
+            entradas = movimentos.Where(m => m.Quantidade > 0).Sum(m => m.Quantidade),
+            saidas = -movimentos.Where(m => m.Quantidade < 0).Sum(m => m.Quantidade),
+            linhas = movimentos.Select(m => new
+            {
+                m.Id, m.Data, m.Tipo, m.Quantidade, m.Unidade, m.SaldoDepois, m.VendaId, m.Motivo,
+                ProdutoVendido = m.ProdutoVendidoId is { } v && vendidos.TryGetValue(v, out var nome) ? nome : null,
+                Usuario = m.UsuarioId is { } u && usuarios.TryGetValue(u, out var quem) ? quem : null,
+            }),
+        });
     }
 
     // Leitor (câmera, USB ou digitado): acha o produto da empresa por esse código.

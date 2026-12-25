@@ -25,11 +25,13 @@ public static class DesfazerVenda
         return null;
     }
 
-    public static async Task DesfazerAsync(AppDbContext context, Venda venda)
+    public static async Task DesfazerAsync(AppDbContext context, Venda venda, string? usuarioId = null)
     {
         var itens = await context.ItensVenda.Where(i => i.VendaId == venda.Id).Select(i => new { i.ProdutoId, i.Quantidade }).ToListAsync();
-        if (!venda.Cancelada && itens.Count > 0)
+        // Venda com kardex: devolve exatamente o que ela tirou de cada insumo, mesmo que a ficha tenha mudado depois.
+        if (!venda.Cancelada && itens.Count > 0 && !await Kardex.EstornarPeloKardexAsync(context, venda, usuarioId))
         {
+            // Venda antiga (de antes do kardex): devolve pela ficha de hoje, como sempre foi.
             var combos = await Combos.CarregarAsync(context, itens.Select(i => i.ProdutoId).Distinct());
             var devolver = Combos.BaixasDeEstoque(itens.Select(i => (i.ProdutoId, i.Quantidade)), combos);
             foreach (var (produtoId, quantidade) in devolver)
@@ -45,13 +47,11 @@ public static class DesfazerVenda
                     if (produto is not null) produto.Estoque += quantidade;
                 }
             }
-        }
-
-        if (!venda.Cancelada && itens.Count > 0)
-        {
             var combosMl = await Combos.CarregarMlAsync(context, itens.Select(i => i.ProdutoId).Distinct());
             await Combos.AplicarBaixasMlAsync(context,
                 Combos.BaixasMl(itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl), devolver: true);
+            await Kardex.RegistrarAsync(context, venda.EmpresaId, TiposMovimentacao.Estorno, +1,
+                Kardex.LinhasDaVenda(itens.Select(i => (i.ProdutoId, i.Quantidade)), combos, combosMl), venda, usuarioId);
         }
 
         context.Pagamentos.RemoveRange(await context.Pagamentos.Where(p => p.VendaId == venda.Id).ToListAsync());
