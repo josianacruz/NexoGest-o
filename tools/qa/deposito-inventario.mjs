@@ -123,4 +123,25 @@ r = await req("POST", P + `/deposito/inventarios/${inv2}/cancelar`, undefined, a
 check("cancelar o inventário", r.s === 200, r);
 r = await req("GET", P + "/deposito/estoque", undefined, a.token);
 check("cancelado: estoque igual", Number(r.j.find((i) => i.id === lata.id).saldo) === 7, r.j);
+// Ficha Kardex: digita o código ou o nome e vê tudo que entrou e saiu, inclusive venda cancelada (devolução).
+const gelo = await criar({ nome: "Gelo de coco", preco: 4, estoque: 0, codigoBarras: "7891234567895" });
+await req("POST", P + "/deposito/entradas", { produtoId: gelo.id, quantidade: 5, fornecedor: "Fábrica de gelo" }, a.token);
+const vendaGelo = (await req("POST", P + "/vendas", { formaPagamento: "PIX", itens: [{ produtoId: gelo.id, quantidade: 2 }] }, a.token)).j;
+r = await req("POST", P + `/vendas/${vendaGelo.id}/cancelar`, undefined, a.token);
+check("venda do gelo cancelada", r.s === 200, r);
+r = await req("GET", P + "/deposito/relatorios/kardex?produto=7891234567895", undefined, a.token);
+const tipos = (r.j.linhas ?? []).map((l) => l[1]);
+check("ficha kardex pelo código mostra cadastro, entrada, venda e devolução", r.s === 200 && r.j.titulo.includes("Gelo de coco") && tipos.includes("Entrada") && tipos.includes("Venda") && tipos.some((t) => t.startsWith("Devolução")), r.j);
+check("ficha kardex: saldo depois de cada movimento termina em 5", Number(r.j.linhas.at(-1)[5]) === 5 && r.j.resumo.includes("saldo agora 5 un"), r.j);
+r = await req("GET", P + "/deposito/relatorios/kardex?produto=cerveja", undefined, a.token);
+check("ficha kardex pelo nome acha a lata", r.s === 200 && r.j.titulo.includes("Cerveja lata") && r.j.linhas.some((l) => l[1] === "Inventário"), r.j);
+r = await req("GET", P + "/deposito/relatorios/kardex?produto=co", undefined, a.token);
+check("busca com mais de um produto devolve as opções", r.s === 200 && r.j.opcoes?.length >= 2 && r.j.linhas.length === 0, r.j);
+const semMov = await criar({ nome: "Canudo", preco: 1, estoque: 0 });
+r = await req("GET", P + `/deposito/relatorios/kardex?produtoId=${semMov.id}`, undefined, a.token);
+check("produto sem movimento diz isso", r.s === 200 && r.j.linhas.length === 0 && r.j.resumo.includes("Sem movimentação"), r.j);
+r = await req("GET", P + "/deposito/relatorios/kardex?produto=7891234567895", undefined, at);
+check("atendente não vê a ficha kardex", r.s === 403, r.s);
+r = await req("GET", PB + `/deposito/relatorios/kardex?produtoId=${gelo.id}`, undefined, b.token);
+check("outra loja não vê a ficha do produto daqui", r.s === 200 && r.j.linhas.length === 0 && !JSON.stringify(r.j).includes("Gelo"), r.j);
 console.log("\nACHADOS:", achados);

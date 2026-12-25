@@ -50,9 +50,111 @@ public class RelatoriosDepositoController : TenantControllerBase
 
     private static readonly Dictionary<string, string> NomeDoTipo = new()
     {
-        [TiposMovimentacao.Venda] = "Venda", [TiposMovimentacao.Estorno] = "Cancelamento", [TiposMovimentacao.Compra] = "Entrada",
+        [TiposMovimentacao.Venda] = "Venda", [TiposMovimentacao.Estorno] = "Devolução (venda cancelada)", [TiposMovimentacao.Compra] = "Entrada",
         [TiposMovimentacao.Saida] = "Saída", [TiposMovimentacao.Conferencia] = "Inventário", [TiposMovimentacao.Ajuste] = "Ajuste",
     };
+
+    // Ficha Kardex de um produto: tudo que entrou e saiu no período (entradas, saídas, vendas, devoluções, inventário),
+    // com o saldo depois de cada movimento. Busca pelo código exato ou por parte do nome; com mais de um, devolve as opções.
+    [HttpGet("kardex")]
+    public async Task<IActionResult> FichaKardex(int empresaId, [FromQuery] string? produto = null, [FromQuery] int? produtoId = null,
+        [FromQuery] DateOnly? de = null, [FromQuery] DateOnly? ate = null)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Deposito) is null)
+            return Forbid();
+        if (!DepositoController.PodeAutorizar(PapelAtual))
+            return StatusCode(403, new { mensagem = "Só a dona ou a gerente vê os relatórios do depósito." });
+
+        var (inicio, fim, d0, d1) = Periodo(de, ate, DateTime.UtcNow);
+        var periodo = $"{d0:dd/MM/yyyy} a {d1:dd/MM/yyyy}";
+        var colunas = new[] { Data("Data"), Texto("Movimento"), Numero("Entrou"), Numero("Saiu"), Texto("Unidade"), Numero("Saldo depois"), Texto("Detalhe"), Texto("Responsável") };
+        object Vazio(string resumo, object? opcoes = null) => new { titulo = "Ficha Kardex", periodo, colunas, linhas = Array.Empty<object?[]>(), resumo, opcoes };
+
+        var termo = Campos.Limpar(produto ?? "").Trim();
+        Produto? p = null;
+        var ativos = Context.Produtos.AsNoTracking().Where(x => !x.Excluido);
+        if (produtoId is { } pid)
+            p = await ativos.FirstOrDefaultAsync(x => x.Id == pid);
+        else if (termo.Length > 0)
+        {
+            p = await ativos.FirstOrDefaultAsync(x => x.CodigoBarras == termo);
+            if (p is null)
+            {
+                var minusculo = termo.ToLower();
+                var achados = await ativos.Where(x => x.Nome.ToLower().Contains(minusculo) || (x.CodigoBarras != null && x.CodigoBarras.Contains(termo)))
+                    .OrderBy(x => x.Nome).Take(20).Select(x => new { x.Id, x.Nome, Codigo = x.CodigoBarras, x.EhCombo }).ToListAsync();
+                if (achados.Count == 0)
+                    return Ok(Vazio($"Nenhum produto com o código ou nome \"{termo}\"."));
+                if (achados.Count > 1)
+                    return Ok(Vazio($"Achei {achados.Count} produtos com \"{termo}\". Escolha um.", achados));
+                p = await ativos.FirstAsync(x => x.Id == achados[0].Id);
+            }
+        }
+        else
+            return Ok(Vazio("Digite o código ou o nome do produto."));
+        if (p is null)
+            return Ok(Vazio("Produto não encontrado."));
+
+        var nomeProduto = p.CodigoBarras is { Length: > 0 } c ? $"{p.Nome} (código {c})" : p.Nome;
+        if (p.EhCombo)
+            return Ok(new
+            {
+                titulo = $"Ficha Kardex: {nomeProduto}", periodo, colunas, linhas = Array.Empty<object?[]>(),
+                resumo = "Este produto é ficha técnica (combo/copão): ele não tem estoque próprio. Veja a ficha de cada insumo.",
+                produto = new { p.Id, p.Nome, Codigo = p.CodigoBarras },
+            });
+
+        var movs = await Context.MovimentacoesEstoque.AsNoTracking()
+            .Where(m => m.ProdutoId == p.Id && m.Data >= inicio && m.Data < fim)
+            .OrderBy(m => m.Data).ThenBy(m => m.Id).Take(MaxLinhas)
+            .Select(m => new { m.Data, m.Tipo, m.Quantidade, m.Unidade, m.SaldoDepois, m.VendaId, m.Fornecedor, m.NotaFiscal, m.MotivoTipo, m.Destino, m.Motivo, m.UsuarioId, m.ProdutoVendidoId })
+            .ToListAsync();
+        var anterior = await Context.MovimentacoesEstoque.AsNoTracking()
+            .Where(m => m.ProdutoId == p.Id && m.Data < inicio)
+            .OrderByDescending(m => m.Data).ThenByDescending(m => m.Id)
+            .Select(m => (decimal?)m.SaldoDepois).FirstOrDefaultAsync();
+        var ultimo = await Context.MovimentacoesEstoque.AsNoTracking().Where(m => m.ProdutoId == p.Id)
+            .OrderByDescending(m => m.Data).Select(m => (DateTime?)m.Data).FirstOrDefaultAsync();
+        var nomes = await NomesAsync(movs.Select(m => m.UsuarioId));
+        var idsVendidos = movs.Where(m => m.ProdutoVendidoId != null && m.ProdutoVendidoId != p.Id).Select(m => m.ProdutoVendidoId!.Value).Distinct().ToList();
+        var vendidos = await Context.Produtos.AsNoTracking().IgnoreQueryFilters().Where(x => idsVendidos.Contains(x.Id) && x.EmpresaId == p.EmpresaId)
+            .ToDictionaryAsync(x => x.Id, x => x.Nome);
+
+        var linhas = movs.Select(m =>
+        {
+            // Detalhe: venda (e por qual combo/copão), fornecedor e nota, motivo, destino e observação.
+            var partes = new List<string?>
+            {
+                m.VendaId is { } v ? $"venda {v}" : null,
+                m.ProdutoVendidoId is { } pv && vendidos.TryGetValue(pv, out var vn) ? $"pelo {vn}" : null,
+                m.Fornecedor is { } f ? $"de {f}" : null,
+                m.NotaFiscal is { } nf ? $"nota {nf}" : null,
+                NomeMotivo(m.MotivoTipo),
+                m.Destino is { } d ? $"para {d}" : null,
+                m.Motivo,
+            };
+            return new object?[]
+            {
+                m.Data, NomeDoTipo.TryGetValue(m.Tipo, out var t) ? t : m.Tipo,
+                m.Quantidade > 0 ? m.Quantidade : null, m.Quantidade < 0 ? -m.Quantidade : null,
+                m.Unidade, m.SaldoDepois, string.Join(" · ", partes.Where(x => !string.IsNullOrWhiteSpace(x))),
+                m.UsuarioId is { } u && nomes.TryGetValue(u, out var n) ? n : null,
+            };
+        }).ToList();
+
+        var unidade = Kardex.Unidade(p);
+        var br = new System.Globalization.CultureInfo("pt-BR");
+        string Num(decimal v) => Math.Round(v, 2).ToString("0.##", br);
+        var entrou = movs.Where(m => m.Quantidade > 0).Sum(m => m.Quantidade);
+        var saiu = -movs.Where(m => m.Quantidade < 0).Sum(m => m.Quantidade);
+        var resumo = movs.Count == 0
+            ? $"Sem movimentação de estoque no período. Saldo agora: {Num(Kardex.Saldo(p))} {unidade}."
+              + (ultimo is { } u0 ? $" Último movimento em {TimeZoneInfo.ConvertTimeFromUtc(u0, Brasilia):dd/MM/yyyy}." : " Ainda não tem nenhum movimento registrado.")
+            : $"{movs.Count} movimentos · entrou {Num(entrou)} {unidade} · saiu {Num(saiu)} {unidade}"
+              + (anterior is { } a ? $" · saldo no começo {Num(a)} {unidade}" : "")
+              + $" · saldo agora {Num(Kardex.Saldo(p))} {unidade}";
+        return Ok(new { titulo = $"Ficha Kardex: {nomeProduto}", periodo, colunas, linhas, resumo, produto = new { p.Id, p.Nome, Codigo = p.CodigoBarras } });
+    }
 
     [HttpGet("{tipo}")]
     public async Task<IActionResult> Gerar(int empresaId, string tipo, [FromQuery] DateOnly? de = null, [FromQuery] DateOnly? ate = null)

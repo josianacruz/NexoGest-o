@@ -12,6 +12,9 @@ export interface Relatorio {
   colunas: ColunaRelatorio[];
   linhas: Celula[][];
   resumo: string;
+  // Ficha Kardex: as opções quando a busca acha mais de um produto, e o produto da ficha.
+  opcoes?: { id: number; nome: string; codigo?: string | null }[] | null;
+  produto?: { id: number; nome: string; codigo?: string | null };
 }
 
 export function formatarCelula(c: Celula, tipo: ColunaRelatorio["tipo"]): string {

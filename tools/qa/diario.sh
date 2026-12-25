@@ -93,7 +93,7 @@ salao-lembrete.mjs|alta|Salão: lembrete do dia anterior (confirmar, remarcar, c
 lanchonete-comandas.mjs|alta|Lanchonete: comandas, estoque e duas mesas ao mesmo tempo
 deposito-ficha-tecnica.mjs|alta|Depósito: copão baixa copo, whisky em ml, energético e gelo em g, kardex e cancelamento
 deposito-modulo.mjs|alta|Depósito: ligar o módulo, estoque atual e PDV sem estoque só com o ok da dona
-deposito-inventario.mjs|alta|Depósito: inventário mensal (contagem sem saldo, justificativa, aprovação e ajuste) e relatórios
+deposito-inventario.mjs|alta|Depósito: inventário mensal (contagem sem saldo, justificativa, aprovação e ajuste), relatórios e ficha Kardex
 comandas-e-cancelar.mjs|alta|Comandas e cancelar venda (roteiro antigo)
 loja-e-vendas.mjs|alta|Loja e vendas (roteiro antigo)
 cadastro-e-login.mjs|alta|Cadastro e login (roteiro antigo)
