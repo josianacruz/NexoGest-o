@@ -99,6 +99,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<Comanda>().HasIndex(c => c.CodigoEntregador).IsUnique();
         builder.Entity<Comanda>().Property(c => c.CodigoEntregador).HasMaxLength(40);
         builder.Entity<Comanda>().Property(c => c.Entregador).HasMaxLength(60);
+        builder.Entity<Comanda>().Property(c => c.UltimaChaveDoPedido).HasMaxLength(40);
         builder.Entity<Comanda>().HasOne(c => c.EntregadorCadastrado).WithMany().HasForeignKey(c => c.EntregadorId).OnDelete(DeleteBehavior.SetNull);
         builder.Entity<Entregador>().HasQueryFilter(e => EmpresaAtualId != null && e.EmpresaId == EmpresaAtualId);
         builder.Entity<Entregador>().HasIndex(e => e.EmpresaId);

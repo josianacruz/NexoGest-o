@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
-import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, type Quantidades } from "../../../../lib/pedidoOnline";
+import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, type Quantidades } from "../../../../lib/pedidoOnline";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
 import { E } from "../../_estilo";
 import SetaVoltar from "../../_SetaVoltar";
-import { acompanharPedido, avisarQuePagou, type PedidoAcompanhado } from "../../_pedidoOnline";
+import { acompanharPedido, avisarQuePagou, chamarNaMesa, type PedidoAcompanhado } from "../../_pedidoOnline";
 
 // Página do cliente depois de mandar o pedido: as etapas (Recebido, Preparando, Saiu para entrega, Entregue), itens,
 // total e, se escolheu Pix, o QR Code com o valor certo. Atualiza sozinha a cada 30 s com a tela à vista.
@@ -23,6 +24,7 @@ export default function PedidoPage() {
   const [qr, setQr] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [avisando, setAvisando] = useState(false);
+  const [chamando, setChamando] = useState<"Garcom" | "Conta" | null>(null);
 
   const carregar = useCallback(async () => {
     const r = await acompanharPedido(codigo);
@@ -60,6 +62,8 @@ export default function PedidoPage() {
   const { nome: nomeLoja } = separarNomeEslogan(pedido.loja.nome);
   const empresaId = pedido.empresaId;
   const podeMudar = !!pedido.podeMudar && !!empresaId;
+  const contaDaMesa = !!pedido.contaDaMesa;
+  const mesaDoLink = contaDaMesa ? pedido.mesa : null; // volta ao cardápio da mesma mesa
 
   // "← Mudar o pedido": volta para o "Quase lá" com tudo como estava (itens, receber, pagar) e, ao mandar, troca este
   // mesmo pedido. Em outro aparelho (sem o rascunho), monta o carrinho a partir do pedido.
@@ -97,7 +101,7 @@ export default function PedidoPage() {
       /* aparelho sem armazenamento: abre o cardápio do jeito que der */
     }
     if (podeMudar && veioDaqui) router.back();
-    else router.push(podeMudar ? `/pedir/${empresaId}?etapa=dados` : `/pedir/${empresaId}`);
+    else router.push(linkDoCardapioDaMesa(empresaId, mesaDoLink, podeMudar));
   }
   const concluido = pedido.status === "Concluido";
   const etapa = pedido.etapa ?? (concluido ? "Entregue" : "Recebido");
@@ -114,6 +118,14 @@ export default function PedidoPage() {
     }
   }
 
+  async function chamarAMesa(tipo: "Garcom" | "Conta") {
+    setChamando(tipo);
+    const r = await chamarNaMesa(codigo, tipo);
+    setChamando(null);
+    if (r.ok) carregar();
+    else setErro(r.mensagem);
+  }
+
   async function paguei() {
     setAvisando(true);
     const r = await avisarQuePagou(codigo);
@@ -127,8 +139,34 @@ export default function PedidoPage() {
       {empresaId ? <SetaVoltar texto={podeMudar ? "Mudar o pedido" : "Voltar ao cardápio"} aoVoltar={voltar} /> : null}
       <header className="text-center">
         <p className={E.suave}>{nomeLoja}</p>
-        <h1 className={`${E.titulo} mt-1 text-3xl ${E.texto}`}>Pedido nº {pedido.numero}</h1>
+        <h1 className={`${E.titulo} mt-1 text-3xl ${E.texto}`}>{contaDaMesa ? `Mesa ${pedido.mesa}` : `Pedido nº ${pedido.numero}`}</h1>
+        {contaDaMesa && <p className={`mt-1 text-sm ${E.suave}`}>Conta nº {pedido.numero} · tudo o que a mesa pediu</p>}
       </header>
+
+      {contaDaMesa && !concluido && (
+        <section className={`${E.cartao} space-y-3 p-5`} aria-label="Mesa">
+          {pedido.aguardandoAceite && <p className={E.texto}>O atendente vai confirmar o pedido da mesa em instantes.</p>}
+          {empresaId ? (
+            <Link href={linkDoCardapioDaMesa(empresaId, pedido.mesa)} className={E.botaoEscuro}>
+              Pedir mais
+            </Link>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className={E.botaoContorno} disabled={chamando !== null || !!pedido.garcomChamado} onClick={() => chamarAMesa("Garcom")}>
+              {pedido.garcomChamado ? "Garçom chamado" : chamando === "Garcom" ? "Chamando…" : "Chamar o garçom"}
+            </button>
+            <button type="button" className={E.botaoContorno} disabled={chamando !== null || !!pedido.contaPedida} onClick={() => chamarAMesa("Conta")}>
+              {pedido.contaPedida ? "Conta pedida" : chamando === "Conta" ? "Pedindo…" : "Pedir a conta"}
+            </button>
+          </div>
+          {pedido.garcomChamado && <p className={`text-sm ${E.ok}`}>Chamamos o garçom. Ele já vem.</p>}
+          {pedido.contaPedida && (
+            <p className={`text-sm ${E.ok}`}>
+              Conta pedida. O total da mesa é {brl(pedido.total)}.{pedido.pix ? " Dá para pagar com Pix aqui embaixo ou com o atendente." : " O atendente vem trazer a conta."}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className={`${E.cartao} p-5`} aria-label="Etapas do pedido">
         <ol className="grid grid-cols-4 gap-1">
@@ -173,13 +211,13 @@ export default function PedidoPage() {
             {pedido.mesa ? ` · mesa ${pedido.mesa}` : ""}
           </p>
         )}
-        {!concluido && <p className={`mt-1 text-sm ${E.suave}`}>{fraseDoPagamento(pedido.pagarPorPix, pedido.modo)}</p>}
+        {!concluido && <p className={`mt-1 text-sm ${E.suave}`}>{fraseDoPagamento(pedido.pagarPorPix, pedido.modo, contaDaMesa)}</p>}
         {podeMudar && <p className={`mt-3 text-sm ${E.suave}`}>Quer trocar alguma coisa, até a forma de pagar? Toque em Mudar o pedido enquanto a loja não começa a preparar.</p>}
       </section>
 
       {!concluido && pedido.pix && (
         <section className={`${E.cartao} space-y-3 p-5 text-center`}>
-          <h2 className={`${E.titulo} text-xl ${E.texto}`}>Pague com Pix</h2>
+          <h2 className={`${E.titulo} text-xl ${E.texto}`}>{contaDaMesa ? "Pague a conta da mesa com Pix" : "Pague com Pix"}</h2>
           <p className={`text-sm ${E.suave}`}>Abra o app do seu banco, escolha Pix e leia o código ou use o copia e cola. Confira se quem recebe é {pedido.pix.recebedor}.</p>
           {qr && copiaECola && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -198,7 +236,7 @@ export default function PedidoPage() {
         </section>
       )}
 
-      {!concluido && !pedido.pix && <p className={`text-center text-sm ${E.suave}`}>O pagamento é feito direto com a loja, na hora.</p>}
+      {!concluido && !pedido.pix && !contaDaMesa && <p className={`text-center text-sm ${E.suave}`}>O pagamento é feito direto com a loja, na hora.</p>}
       {erro && <p className={E.erro}>{erro}</p>}
 
       {whatsapp && (

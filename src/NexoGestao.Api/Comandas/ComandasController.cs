@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Caixas;
 using NexoGestao.Api.Data;
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.PedidoOnline;
 using NexoGestao.Api.Produtos;
 using NexoGestao.Api.Shared;
 using NexoGestao.Api.Vendas;
@@ -115,6 +116,11 @@ public class ComandasController : TenantControllerBase
                 c.CodigoEntregador,
                 c.EntregadorId,
                 TelefoneEntregador = c.EntregadorCadastrado != null ? c.EntregadorCadastrado.Telefone : null,
+                c.PedidosNaMesa,
+                c.AguardandoAceite,
+                c.GarcomChamadoEm,
+                c.ContaPedidaEm,
+                c.ChamadoAtendidoEm,
                 Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
@@ -142,6 +148,16 @@ public class ComandasController : TenantControllerBase
             c.CodigoEntregador,
             c.EntregadorId,
             c.TelefoneEntregador,
+            // Mesa pelo QR Code: quantos pedidos entraram, se espera o "Aceitar" e se a mesa chamou (Garcom ou Conta).
+            c.PedidosNaMesa,
+            c.AguardandoAceite,
+            Chamado = MesaDaComanda.ChamadoAberto(c.GarcomChamadoEm, c.ContaPedidaEm, c.ChamadoAtendidoEm),
+            ChamadoEm = MesaDaComanda.ChamadoAberto(c.GarcomChamadoEm, c.ContaPedidaEm, c.ChamadoAtendidoEm) switch
+            {
+                ChamadoMesa.Conta => c.ContaPedidaEm,
+                ChamadoMesa.Garcom => c.GarcomChamadoEm,
+                _ => null,
+            },
             Itens = c.Itens.Select(i => new
             {
                 i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,
@@ -263,6 +279,36 @@ public class ComandasController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { removido = true });
+    }
+
+    // Primeiro pedido da mesa pelo QR Code: a equipe confere que é de verdade e aceita. Recusar é cancelar a comanda.
+    [HttpPost("{comandaId:int}/aceitar")]
+    public async Task<IActionResult> Aceitar(int empresaId, int comandaId)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas);
+        if (empresaAutorizada is null)
+            return Forbid();
+        var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
+        if (comanda is null || comanda.Status != StatusComanda.Aberta)
+            return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
+        comanda.AguardandoAceite = false;
+        await Context.SaveChangesAsync();
+        return Ok(new { aceito = true });
+    }
+
+    // "Já atendi": apaga o aviso de "chamou o garçom" ou "pediu a conta" até a mesa chamar de novo.
+    [HttpPost("{comandaId:int}/atendido")]
+    public async Task<IActionResult> Atendido(int empresaId, int comandaId)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas);
+        if (empresaAutorizada is null)
+            return Forbid();
+        var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
+        if (comanda is null || comanda.Status != StatusComanda.Aberta)
+            return NotFound(new { mensagem = "Comanda não encontrada ou já fechada." });
+        comanda.ChamadoAtendidoEm = DateTime.UtcNow;
+        await Context.SaveChangesAsync();
+        return Ok(new { atendido = true });
     }
 
     [HttpDelete("{comandaId:int}")]
@@ -431,6 +477,7 @@ public class ComandasController : TenantControllerBase
         Context.Vendas.Add(venda);
         comanda.Venda = venda;
         comanda.Status = StatusComanda.Fechada;
+        comanda.AguardandoAceite = false;
 
         // Criada junto com a venda na mesma SaveChangesAsync (via navegação, sem
         // precisar do Id ainda) pra nunca existir uma venda fiado sem conta a receber.

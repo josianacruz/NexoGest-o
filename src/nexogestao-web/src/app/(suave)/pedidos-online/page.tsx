@@ -23,10 +23,11 @@ interface Config {
   aceitaEntrega: boolean;
   aviso: string | null;
   corCardapio: string | null;
+  confirmarPrimeiroPedidoDaMesa?: boolean; // versão antiga da API não manda
   temPix: boolean;
 }
 
-const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", corCardapio: null, temPix: false };
+const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", corCardapio: null, confirmarPrimeiroPedidoDaMesa: true, temPix: false };
 
 // Pedidos pelo site (lanchonete, restaurante, bar): a dona liga e escolhe como o cliente recebe.
 // O Pix usa a chave Pix da loja (a mesma das outras telas de pagamento), que dá para mudar aqui ou em Configurações.
@@ -186,6 +187,16 @@ export default function PedidosOnlinePage() {
                   <input type="checkbox" checked={c.aceitaEntrega} onChange={marcar("aceitaEntrega")} /> Entrega
                 </label>
               </div>
+              {c.aceitaNoLocal && (
+                <div className="flex flex-col gap-1 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={c.confirmarPrimeiroPedidoDaMesa !== false} onChange={marcar("confirmarPrimeiroPedidoDaMesa")} /> Confirmar o primeiro pedido de cada mesa
+                  </label>
+                  <span className="text-xs text-black/60 dark:text-white/60">
+                    O primeiro pedido que chega pelo QR Code de uma mesa acende em Comandas para você tocar em Aceitar. Assim ninguém pede de fora, de brincadeira. Os outros pedidos da mesma mesa entram direto na conta.
+                  </span>
+                </div>
+              )}
               <p className="text-xs text-black/60 dark:text-white/60">
                 A cor do cardápio fica na aba <Link href="/marketing/cardapio" className="font-semibold underline">Cardápio</Link>, junto dos pratos.
               </p>
@@ -214,7 +225,7 @@ export default function PedidosOnlinePage() {
                   <label className={labelStyle}>Número da mesa (opcional)</label>
                   <input value={mesa} onChange={(e) => setMesa(e.target.value.slice(0, 10))} inputMode="numeric" placeholder="Ex.: 3" className={`${inputStyle} w-32`} />
                   <span className="text-xs text-black/60 dark:text-white/60">
-                    Para o balcão ou o WhatsApp, deixe vazio. Para mesas, coloque o número e salve um cartão para cada mesa: o pedido já chega dizendo de qual mesa é.
+                    Para o balcão ou o WhatsApp, deixe vazio. Para mesas, coloque o número e salve um cartão para cada mesa: tudo o que a mesa pede entra numa comanda só, e o cliente pode chamar o garçom ou pedir a conta pelo celular.
                   </span>
                 </div>
                 <p className="text-sm break-all text-black/70 dark:text-white/70">{link}</p>

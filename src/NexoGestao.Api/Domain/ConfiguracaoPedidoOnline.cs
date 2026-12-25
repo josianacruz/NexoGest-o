@@ -12,5 +12,7 @@ public class ConfiguracaoPedidoOnline
     public bool AceitaRetirar { get; set; } = true;
     public bool AceitaEntrega { get; set; }
     public string? Aviso { get; set; }
+    // Primeiro pedido de cada mesa pelo QR Code espera a equipe tocar em "Aceitar" (evita pedido de quem não está lá).
+    public bool ConfirmarPrimeiroPedidoDaMesa { get; set; } = true;
     public string? CorCardapio { get; set; } // cor do cardápio escolhida pela dona, "#RRGGBB"; sem cor, o cardápio sugere pela foto do produto // ex.: "Entrega só no bairro Centro" ou "Taxa de entrega R$ 5 combinada no WhatsApp"
 }
