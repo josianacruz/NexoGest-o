@@ -74,6 +74,7 @@ const ROTULO: Record<string, string> = {
   Interesses: "Interesses",
   Afiliados: "Afiliados",
   ChamarDeVolta: "Chamar de volta",
+  Deposito: "Depósito (estoque)",
 };
 
 const NOME_PERFIL: Record<string, string> = { Salao: "Beleza", Loja: "Varejo", Deposito: "Depósito", Alimentacao: "Alimentação", ServicosGerais: "Serviços gerais", Completo: "Completo", Personalizado: "Personalizado" };
@@ -136,7 +137,7 @@ export default function AdminPage() {
   }
 
   // "Chamar de volta" e "Afiliados" são ligados à parte, empresa por empresa (não vêm em nenhum perfil).
-  async function alternarModuloAParte(e: EmpresaAdmin, modulo: "ChamarDeVolta" | "Afiliados") {
+  async function alternarModuloAParte(e: EmpresaAdmin, modulo: "ChamarDeVolta" | "Afiliados" | "Deposito") {
     if (salvando) return;
     const nome = ROTULO[modulo] ?? modulo;
     const ligar = !e.modulos.includes(modulo);
@@ -171,7 +172,7 @@ export default function AdminPage() {
   }
 
   const filtradas = lista.filter((e) => combinaComBusca(busca, [separarNomeEslogan(e.nome).nome, ...e.donos, ...(e.telefones ?? [])]));
-  const desligaria = aplicando ? aplicando.empresa.modulos.filter((m) => m !== "Afiliados" && m !== "ChamarDeVolta" && !PERFIS[aplicando.perfil].modulos.includes(m)) : [];
+  const desligaria = aplicando ? aplicando.empresa.modulos.filter((m) => m !== "Afiliados" && m !== "ChamarDeVolta" && m !== "Deposito" && !PERFIS[aplicando.perfil].modulos.includes(m)) : [];
   const ligaria = aplicando ? PERFIS[aplicando.perfil].modulos.filter((m) => !aplicando.empresa.modulos.includes(m)) : [];
 
   return (
@@ -248,6 +249,9 @@ export default function AdminPage() {
                 💌 Chamar de volta: {e.modulos.includes("ChamarDeVolta") ? "ligado" : "desligado"}
               </button>
             )}
+            <button type="button" role="switch" aria-checked={e.modulos.includes("Deposito")} disabled={salvando} onClick={() => alternarModuloAParte(e, "Deposito")} className={`${e.modulos.includes("Deposito") ? SUAVE.chipAtivo : SUAVE.chip} self-start`}>
+              🏬 Depósito (estoque): {e.modulos.includes("Deposito") ? "ligado" : "desligado"}
+            </button>
             <button type="button" role="switch" aria-checked={e.modulos.includes("Afiliados")} disabled={salvando} onClick={() => alternarModuloAParte(e, "Afiliados")} className={`${e.modulos.includes("Afiliados") ? SUAVE.chipAtivo : SUAVE.chip} self-start`}>
               🎥 Afiliados TikTok: {e.modulos.includes("Afiliados") ? "ligado" : "desligado"}
             </button>

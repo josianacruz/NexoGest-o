@@ -622,14 +622,24 @@ function VendasConteudo() {
             desconto: descontoGeral > 0 ? descontoGeral : null,
           };
 
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(corpo),
-      });
+      const enviar = (extra: Record<string, unknown> = {}) =>
+        fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ ...corpo, ...extra }),
+        });
+      let res = await enviar();
+
+      // Depósito ligado: falta estoque. A dona ou a gerente pode confirmar e vender mesmo assim.
+      if (res.status === 409 && !interesseId) {
+        const falta = await res.clone().json().catch(() => null);
+        if (falta?.faltaEstoque && falta.podeAutorizar && window.confirm(`${falta.mensagem}\n\nVender mesmo assim?`)) {
+          res = await enviar({ autorizarSemEstoque: true });
+        }
+      }
 
       if (!res.ok) {
         setErro(await mensagemDeErro(res, "Não foi possível registrar a venda."));

@@ -66,6 +66,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
     titulo: "Gestão",
     itens: [
       { chave: "Servicos", rotulo: "Meus serviços e preços", href: "/servicos", icone: "✂️", dica: "O que você faz, quanto custa e quanto tempo leva" },
+      { chave: "Deposito", rotulo: "Depósito", href: "/deposito", icone: "🏬", dica: "O estoque de cada produto agora" },
       { chave: "Financeiro", rotulo: "Relatórios", href: "/relatorios", icone: "📊" },
       { chave: null, rotulo: "Configurações", href: "/configuracoes", icone: "⚙️" },
     ],
