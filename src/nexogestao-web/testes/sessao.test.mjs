@@ -39,3 +39,9 @@ test("Manter conectado desmarcado não deixa a sessão salva no aparelho", () =>
   assert.match(auth, /manterConectado \? localStorage : sessionStorage/);
   assert.match(login, /salvarSessao\(data\.token, data\.refreshToken, lembrar\)/);
 });
+
+test("recusa de refresh antigo não apaga a sessão nova salva por outra aba", () => {
+  assert.match(sessao, /navigator\.locks\.request\("nexo-renovar-sessao"/);
+  assert.match(sessao, /atual !== usado\) resultado = await tentarRenovar\(atual\)/);
+  assert.match(sessao, /atual !== refreshQueExpirou\) return;/);
+});
