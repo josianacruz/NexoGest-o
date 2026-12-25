@@ -96,6 +96,26 @@ check("outra loja não vê o inventário daqui", r.s === 200 && !r.j.inventarios
 r = await req("GET", PB + `/deposito/inventarios/${inv}/folha`, undefined, b.token);
 check("outra loja não abre a folha daqui", r.s === 403 || r.s === 404, r.s);
 
+// Relatórios (etapa 5) e conferência do saldo com o histórico (etapa 6).
+r = await req("GET", P + "/deposito/relatorios/estoque", undefined, at);
+check("atendente não vê os relatórios", r.s === 403, r.s);
+for (const tipo of ["estoque", "estoque-baixo", "entradas", "saidas", "perdas", "historico", "balanco", "divergencias", "conferencia"]) {
+  r = await req("GET", P + `/deposito/relatorios/${tipo}`, undefined, a.token);
+  check(`relatório ${tipo} abre`, r.s === 200 && Array.isArray(r.j.colunas) && Array.isArray(r.j.linhas) && r.j.linhas.every((l) => l.length === r.j.colunas.length), r);
+}
+r = await req("GET", P + "/deposito/relatorios/divergencias", undefined, a.token);
+check("divergências trazem a justificativa", r.j.linhas.some((l) => l.includes("quebrou no freezer")), r.j);
+r = await req("GET", P + "/deposito/relatorios/balanco", undefined, a.token);
+check("balanço mensal mostra o inventário aprovado", r.j.linhas.length === 1 && Number(r.j.linhas[0][6]) === -44, r.j);
+r = await req("GET", P + "/deposito/relatorios/conferencia", undefined, a.token);
+check("conferência: lata e whisky batem com o histórico", ["Cerveja lata", "Whisky"].every((n) => r.j.linhas.find((l) => l[0] === n)?.[6] === "ok"), r.j);
+r = await req("GET", P + "/deposito/relatorios/historico", undefined, a.token);
+check("histórico tem venda, inventário e cadastro", ["Venda", "Inventário"].every((t) => r.j.linhas.some((l) => l[2] === t)), r.j);
+r = await req("GET", PB + "/deposito/relatorios/historico", undefined, b.token);
+check("relatório da outra loja não traz nada daqui", r.s === 200 && r.j.linhas.length === 0, r.j);
+r = await req("GET", P + "/deposito/relatorios/estoque", undefined, b.token);
+check("outra loja não abre relatório daqui", r.s === 403 || r.s === 404, r.s);
+
 // Cancelar não mexe em nada.
 r = await req("POST", P + "/deposito/inventarios", {}, a.token);
 const inv2 = r.j.id;
