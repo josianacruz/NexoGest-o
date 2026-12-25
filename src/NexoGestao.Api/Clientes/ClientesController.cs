@@ -11,6 +11,8 @@ public record CriarClienteRequest(string Nome, string? Telefone, string? Email, 
 // Documento null = formulário antigo, que não manda o campo: o CPF guardado fica como está. "" apaga.
 public record AtualizarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null, string? Documento = null);
 public record TelefoneDoClienteRequest(string? Telefone);
+// Limite de fiado: null ou 0 tira o limite.
+public record LimiteFiadoRequest(decimal? Limite);
 
 // Aniversário digitado como "dd/mm" (ou vazio). Aceita 29/02.
 public static class Aniversario
@@ -98,6 +100,7 @@ public class ClientesController : TenantControllerBase
                 c.Documento,
                 c.AniversarioDia,
                 c.AniversarioMes,
+                c.LimiteFiado,
                 SaldoDevedor = Context.Vendas
                     .Where(v => v.ClienteId == c.Id && v.SaldoDevedor != null)
                     .Sum(v => v.SaldoDevedor),
@@ -268,6 +271,23 @@ public class ClientesController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { cliente.Id, cliente.Nome });
+    }
+
+    // Limite de fiado do cliente: só a dona e a gerente mudam. Na venda fiado, passar do limite pede o ok delas.
+    [HttpPut("{clienteId:int}/limite-fiado")]
+    public async Task<IActionResult> LimiteFiado(int empresaId, int clienteId, LimiteFiadoRequest request)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Clientes);
+        if (empresaAutorizada is null || !NexoGestao.Api.Deposito.DepositoController.PodeAutorizar(PapelAtual))
+            return Forbid();
+        if (request.Limite is < 0 || request.Limite > Campos.ValorMaximo)
+            return BadRequest(new { mensagem = "Confira o valor do limite." });
+        var cliente = await Context.Clientes.FirstOrDefaultAsync(c => c.Id == clienteId);
+        if (cliente is null)
+            return NotFound(new { mensagem = "Cliente não encontrado." });
+        cliente.LimiteFiado = request.Limite is > 0 ? decimal.Round(request.Limite.Value, 2) : null;
+        await Context.SaveChangesAsync();
+        return Ok(new { cliente.Id, cliente.LimiteFiado });
     }
 
     // Só o WhatsApp do cliente, direto da tela de pagamento (venda, comanda, conta, agenda): quando falta o número para

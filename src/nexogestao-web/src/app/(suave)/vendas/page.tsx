@@ -589,6 +589,13 @@ function VendasConteudo() {
         if (falta?.faltaEstoque && falta.podeAutorizar && window.confirm(`${falta.mensagem}\n\nVender mesmo assim?`)) {
           res = await enviar({ autorizarSemEstoque: true });
         }
+        // Cliente com limite de fiado: a dona ou a gerente pode vender passando do limite.
+        if (res.status === 409) {
+          const limite = await res.clone().json().catch(() => null);
+          if (limite?.acimaDoLimite && limite.podeAutorizar && window.confirm(`${limite.mensagem}\n\nVender mesmo assim?`)) {
+            res = await enviar({ autorizarSemEstoque: falta?.faltaEstoque ? true : undefined, autorizarAcimaDoLimite: true });
+          }
+        }
       }
 
       if (!res.ok) {

@@ -68,6 +68,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
       { chave: "Servicos", rotulo: "Meus serviços e preços", href: "/servicos", icone: "✂️", dica: "O que você faz, quanto custa e quanto tempo leva" },
       { chave: "Deposito", rotulo: "Depósito", href: "/deposito", icone: "🏬", dica: "O estoque de cada produto agora" },
       { chave: "Deposito", rotulo: "Cascos", href: "/deposito/cascos", icone: "🍾", dica: "Quem levou casco e falta devolver" },
+      { chave: "Deposito", rotulo: "Contas a pagar", href: "/deposito/contas-a-pagar", icone: "🧾", dica: "Boletos e despesas, e o que sobra no mês" },
       { chave: "Financeiro", rotulo: "Relatórios", href: "/relatorios", icone: "📊" },
       { chave: null, rotulo: "Configurações", href: "/configuracoes", icone: "⚙️" },
     ],
@@ -81,6 +82,8 @@ const ehSalaoDoMenu = (e: EmpresaDoMenu) => e.tipoNegocio === "Beleza";
 export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
   if (e.papel === "Cozinha") return i.href === "/cozinha" && e.comandasHabilitadas && e.modulos.includes("Comandas");
   if (e.papel === "Caixa" && !HREFS_DO_CAIXA.has(i.href)) return false;
+  // Contas a pagar mexe com o dinheiro da loja: só a dona e a gerente.
+  if (i.href === "/deposito/contas-a-pagar" && e.papel && !["Dono", "Gerente", "Admin"].includes(e.papel)) return false;
   const salao = ehSalaoDoMenu(e);
   if (i.chave !== null) {
     const temModulo = i.chave === "Caixa" ? temCaixa(e.modulos) : e.modulos.includes(i.chave);

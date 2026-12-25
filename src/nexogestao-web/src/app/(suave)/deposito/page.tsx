@@ -7,6 +7,7 @@ import Modal from "../../_components/Modal";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { SUAVE } from "../../_suave/tokens";
 import { novaChave } from "../../../lib/pedidoOnline";
+import EntradaPelaNota from "./EntradaPelaNota";
 
 interface ItemDoEstoque {
   id: number;
@@ -83,6 +84,8 @@ export default function DepositoPage() {
   const [busca, setBusca] = useState("");
   const [soBaixo, setSoBaixo] = useState(false);
   const [lancando, setLancando] = useState<"entrada" | "saida" | null>(null);
+  const [pelaNota, setPelaNota] = useState(false);
+  const [avisoNota, setAvisoNota] = useState<string | null>(null);
   const [recarregar, setRecarregar] = useState(0);
   const [inventarios, setInventarios] = useState<ResumoInventario[]>([]);
   const [podeAdministrar, setPodeAdministrar] = useState(false);
@@ -160,6 +163,9 @@ export default function DepositoPage() {
         <button type="button" onClick={() => setLancando("entrada")} className="min-h-11 rounded-2xl bg-emerald-600 px-4 text-sm font-semibold text-white">
           + Entrada de mercadoria
         </button>
+        <button type="button" onClick={() => { setAvisoNota(null); setPelaNota(true); }} className="min-h-11 rounded-2xl border border-emerald-600 px-4 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+          Entrada pela nota (XML)
+        </button>
         <button type="button" onClick={() => setLancando("saida")} className="min-h-11 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white">
           − Saída
         </button>
@@ -167,11 +173,18 @@ export default function DepositoPage() {
           Cascos
         </Link>
         {podeAdministrar && (
+          <Link href="/deposito/contas-a-pagar" className={`${SUAVE.chip} inline-flex items-center`}>
+            Contas a pagar
+          </Link>
+        )}
+        {podeAdministrar && (
           <Link href="/deposito/relatorios" className={`${SUAVE.chip} inline-flex items-center`}>
             Relatórios
           </Link>
         )}
       </div>
+
+      {avisoNota && <p role="status" className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">{avisoNota}</p>}
 
       <section className={`${SUAVE.cartao} space-y-2 p-4`}>
         <h2 className="font-semibold">Inventário do mês</h2>
@@ -275,6 +288,18 @@ export default function DepositoPage() {
         </section>
       )}
 
+      {pelaNota && (
+        <EntradaPelaNota
+          api={api}
+          onFechar={() => setPelaNota(false)}
+          onLancado={(m) => {
+            setPelaNota(false);
+            setAvisoNota(m);
+            setRecarregar((n) => n + 1);
+          }}
+        />
+      )}
+
       {lancando && itens && (
         <LancarMovimento
           tipo={lancando}
@@ -307,6 +332,8 @@ function LancarMovimento({ tipo, itens, fornecedores, podeAutorizar, api, onFech
   const [produtoId, setProdutoId] = useState(0);
   const [quantidade, setQuantidade] = useState("");
   const [fracao, setFracao] = useState("");
+  // Entrada em caixa/fardo: quantas unidades vêm em cada uma (o estoque conta a unidade).
+  const [porCaixa, setPorCaixa] = useState("");
   const [fornecedor, setFornecedor] = useState("");
   const [notaFiscal, setNotaFiscal] = useState("");
   const [motivoTipo, setMotivoTipo] = useState("");
@@ -323,7 +350,8 @@ function LancarMovimento({ tipo, itens, fornecedores, podeAutorizar, api, onFech
     e.preventDefault();
     if (enviando) return;
     if (!produto) return setErro("Escolha o produto.");
-    const q = Math.trunc(Number(quantidade) || 0);
+    const caixa = tipo === "entrada" && !fracionado ? Math.max(1, Math.trunc(Number(porCaixa) || 1)) : 1;
+    const q = Math.trunc(Number(quantidade) || 0) * caixa;
     const f = Math.trunc(Number(fracao) || 0);
     if (tipo === "entrada" && q < 1) return setErro("Informe quantas unidades chegaram.");
     if (tipo === "saida" && q < 1 && f < 1) return setErro("Informe quanto saiu.");
@@ -373,9 +401,15 @@ function LancarMovimento({ tipo, itens, fornecedores, podeAutorizar, api, onFech
         </label>
         <div className="flex gap-2">
           <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
-            {fracionado ? (produto!.unidade === "ml" ? "Garrafas fechadas" : "Sacos fechados") : "Quantidade (un)"}
+            {fracionado ? (produto!.unidade === "ml" ? "Garrafas fechadas" : "Sacos fechados") : tipo === "entrada" && Number(porCaixa) > 1 ? "Quantas caixas" : "Quantidade (un)"}
             <input type="number" min={0} inputMode="numeric" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} className={campo} />
           </label>
+          {tipo === "entrada" && !fracionado && (
+            <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+              Unidades por caixa (se veio em caixa)
+              <input type="number" min={1} inputMode="numeric" value={porCaixa} onChange={(e) => setPorCaixa(e.target.value)} placeholder="Ex.: 12" className={campo} />
+            </label>
+          )}
           {tipo === "saida" && fracionado && (
             <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
               E mais, da aberta ({produto!.unidade})
@@ -420,6 +454,9 @@ function LancarMovimento({ tipo, itens, fornecedores, podeAutorizar, api, onFech
               <input value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} className={campo} placeholder="Ex.: festa, outra loja, lixo" />
             </label>
           </>
+        )}
+        {tipo === "entrada" && !fracionado && Number(porCaixa) > 1 && Number(quantidade) > 0 && (
+          <p className={`text-xs ${SUAVE.textoSuave}`}>Entram {Math.trunc(Number(quantidade)) * Math.trunc(Number(porCaixa))} unidades.</p>
         )}
         {erro && <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>{erro}</p>}
         <button type="submit" disabled={enviando} className={`min-h-12 rounded-2xl px-4 font-semibold text-white disabled:opacity-60 ${tipo === "entrada" ? "bg-emerald-600" : "bg-rose-600"}`}>

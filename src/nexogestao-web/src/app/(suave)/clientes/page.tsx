@@ -36,6 +36,7 @@ interface Cliente {
   proximoVencimento?: string | null;
   aniversarioDia?: number | null;
   aniversarioMes?: number | null;
+  limiteFiado?: number | null;
 }
 
 interface ContaReceber {
@@ -87,6 +88,17 @@ export default function ClientesPage() {
   // Cada botão só aparece no negócio que tem o módulo dele (salão sem Cobranças não vê "Cobrar o que deve").
   const temCobrancas = !!empresa?.modulos.includes("Cobrancas");
   const temVendas = !!empresa?.modulos.includes("Vendas");
+  // Limite de fiado: no depósito, a dona e a gerente põem um teto por cliente.
+  const podeLimite = !!empresa?.modulos.includes("Deposito") && ["Dono", "Gerente", "Admin"].includes(empresa?.papel ?? "");
+  async function mudarLimite(c: Cliente) {
+    const atual = c.limiteFiado ? String(c.limiteFiado).replace(".", ",") : "";
+    const texto = window.prompt(`Limite de fiado de ${c.nome} (R$). Deixe vazio para não ter limite.`, atual);
+    if (texto === null) return;
+    const valor = Number(texto.replace(/\./g, "").replace(",", ".")) || 0;
+    const r = await api(`/clientes/${c.id}/limite-fiado`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limite: valor > 0 ? valor : null }) }).catch(() => null);
+    if (r?.ok) setClientes((lista) => lista.map((x) => (x.id === c.id ? { ...x, limiteFiado: valor > 0 ? valor : null } : x)));
+    else window.alert("Não consegui salvar o limite. Tente de novo.");
+  }
   // Aniversário (para a lista de aniversariantes do Marketing) só no salão.
   const ehSalao = empresa?.tipoNegocio === "Beleza";
 
@@ -304,6 +316,12 @@ export default function ClientesPage() {
                 </button>
               ) : (
                 <span className={`${SUAVE.selo} w-fit ${SUAVE.seloOk}`}>Em dia</span>
+              )}
+
+              {podeLimite && (
+                <button type="button" onClick={() => mudarLimite(c)} className={`w-fit text-xs underline ${SUAVE.textoFraco}`}>
+                  {c.limiteFiado ? `Limite de fiado: ${brl(c.limiteFiado)}` : "Pôr limite de fiado"}
+                </button>
               )}
 
               <div className="mt-auto flex gap-2">

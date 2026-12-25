@@ -16,4 +16,6 @@ public class Cliente
     public int? AniversarioMes { get; set; }
     // Excluir cliente = esconder (Ativo = false). Vendas, horários e contas antigas continuam no histórico com o nome dela.
     public bool Ativo { get; set; } = true;
+    // Limite de fiado (depósito): o máximo que o cliente pode ficar devendo. Nulo = sem limite.
+    public decimal? LimiteFiado { get; set; }
 }
