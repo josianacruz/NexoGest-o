@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { API_URL } from "../../lib/api";
-import { MODULOS_MENU, temModulo } from "../../lib/modulos";
+import { MODULOS_MENU, temAvisos, temModulo } from "../../lib/modulos";
 import { EMPRESAS_TEMA_CLARO, definirPadraoClaroDaEmpresa } from "../../lib/tema";
 import ThemeToggle from "./ThemeToggle";
 import { useEmpresaOpcional } from "../_suave/EmpresaContext";
@@ -57,7 +57,7 @@ function NavAntigo({
         // Padrão claro só pra essas empresas (por Id, nunca por nome); nunca sobrescreve a escolha da pessoa.
         definirPadraoClaroDaEmpresa(EMPRESAS_TEMA_CLARO.includes(escolherEmpresa(empresas).id));
 
-        if (temModulo(escolherEmpresa(empresas).modulos ?? [], "Agenda")) {
+        if (temAvisos(escolherEmpresa(empresas).modulos ?? [])) {
           const resNotificacoes = await fetch(
             `${API_URL}/api/empresas/${escolherEmpresa(empresas).id}/notificacoes/nao-lidas`,
             { headers: { Authorization: `Bearer ${token}` } }
@@ -141,7 +141,7 @@ function NavAntigo({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm min-w-0">
-          {modulos !== null && temModulo(modulos, "Agenda") && (
+          {modulos !== null && temAvisos(modulos) && (
             <Link href="/notificacoes" className="relative h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-lg" title="Notificações">
               🔔
               {naoLidas > 0 && (

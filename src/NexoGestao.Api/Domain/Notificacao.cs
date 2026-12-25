@@ -14,4 +14,19 @@ public class Notificacao
     public int? AgendamentoId { get; set; }
     public bool Lida { get; set; } = false;
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
+
+    // "agenda" (agendamento, avaliação, pedido do cardápio) ou "estoque" (produto acabando, negativo ou parado).
+    // Cada tipo só aparece para a loja que tem o módulo dele ligado (Agenda ou Produtos).
+    public string Tipo { get; set; } = TiposNotificacao.Agenda;
+    // Aviso de estoque: o produto do aviso (nulo no resumo de vários parados) e a frase explicando o que fazer.
+    public int? ProdutoId { get; set; }
+    public string? Texto { get; set; }
+
+    public const int MaxTexto = 400;
+}
+
+public static class TiposNotificacao
+{
+    public const string Agenda = "agenda";
+    public const string Estoque = "estoque";
 }

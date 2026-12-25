@@ -55,7 +55,6 @@ export const ROTAS_DOS_MODULOS: { prefixo: string; modulo: string }[] = [
   { prefixo: "/agenda", modulo: "Agenda" },
   { prefixo: "/contas", modulo: "Agenda" },
   { prefixo: "/avaliacoes", modulo: "Agenda" },
-  { prefixo: "/notificacoes", modulo: "Agenda" },
   { prefixo: "/servicos", modulo: "Servicos" },
   { prefixo: "/cobrancas", modulo: "Cobrancas" },
   { prefixo: "/relatorios", modulo: "Financeiro" },
@@ -78,11 +77,18 @@ export function temCaixa(modulos: string[]): boolean {
   return modulos.includes("Vendas") || modulos.includes("Comandas") || modulos.includes("Agenda");
 }
 
+// Avisos (o sininho) não é um módulo próprio: tem avisos da agenda (quem tem Agenda) e avisos de estoque
+// (quem tem Produtos). A API só manda a cada loja os avisos dos módulos dela.
+export function temAvisos(modulos: string[]): boolean {
+  return modulos.includes("Agenda") || modulos.includes("Produtos");
+}
+
 type EmpresaDaPorta = { modulos: string[]; comandasHabilitadas: boolean; nicho: string; tipoNegocio?: string | null };
 
 export function podeAbrirRota(caminho: string, empresa: EmpresaDaPorta, acessoTotal = false): boolean {
   if (acessoTotal) return true;
   if (caminho === "/caixa" || caminho.startsWith("/caixa/")) return temCaixa(empresa.modulos);
+  if (caminho === "/notificacoes" || caminho.startsWith("/notificacoes/")) return temAvisos(empresa.modulos);
   const modulo = moduloDaRota(caminho);
   if (modulo === null) return true;
   if (!empresa.modulos.includes(modulo)) return false;
