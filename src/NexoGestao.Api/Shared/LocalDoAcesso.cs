@@ -9,8 +9,8 @@ namespace NexoGestao.Api.Shared;
 
 // De onde veio cada entrada (tela Administração > Novos clientes > Acessos): IP, aparelho e cidade/estado aproximados.
 //
-// IP: o Render passa o endereço real no cabeçalho X-Forwarded-For; o Program.cs já confia só no último valor dessa lista
-// (o que o próprio Render escreveu), então RemoteIpAddress é o IP de quem entrou.
+// IP: o Render passa o endereço real no cabeçalho X-Forwarded-For; IpDoVisitante tira dali o IP de quem entrou
+// (pulando os endereços internos e os da Cloudflare) e grava em RemoteIpAddress.
 // Aparelho: um resumo curto do navegador ("iPhone · Safari"), nunca o texto inteiro do navegador.
 // Cidade e estado: o IP é consultado no ipgeolocation.io (plano grátis, 1.000 consultas por dia, uso comercial permitido)
 // só se existir a variável Geo__IpGeolocationChave. Sem ela, a cidade fica em branco e nada sai do servidor.
