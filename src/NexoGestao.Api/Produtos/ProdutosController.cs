@@ -349,6 +349,9 @@ public class ProdutosController : TenantControllerBase
         var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos);
         if (empresaAutorizada is null || PapelAtual == PapelUsuario.Caixa)
             return Forbid();
+        // Inventário em contagem: quem conta não vê o saldo do sistema (nem pelo histórico).
+        if (!Deposito.DepositoController.PodeAutorizar(PapelAtual) && await Deposito.InventariosController.EmContagemAsync(Context, empresaAutorizada.Value))
+            return StatusCode(403, new { mensagem = "O inventário está em contagem: o histórico volta a aparecer quando a contagem for enviada." });
         var produto = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId && !p.Excluido);
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });

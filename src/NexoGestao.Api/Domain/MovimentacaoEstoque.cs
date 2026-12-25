@@ -22,7 +22,29 @@ public class MovimentacaoEstoque
     public string? UsuarioId { get; set; }
     public string? Motivo { get; set; }
 
+    // Entrada de mercadoria (Depósito): de quem veio e a nota fiscal, se tiver.
+    public string? Fornecedor { get; set; }
+    public string? NotaFiscal { get; set; }
+    // Saída de mercadoria (Depósito): para onde foi e o tipo do motivo (perda, avaria, consumo, vencido, outro).
+    public string? Destino { get; set; }
+    public string? MotivoTipo { get; set; }
+    // Chave de cada envio da tela: o mesmo envio repetido (toque duplo, internet voltando) não lança duas vezes.
+    public string? ChaveEnvio { get; set; }
+
     public const int MaxMotivo = 200;
+    public const int MaxFornecedor = 120;
+    public const int MaxNotaFiscal = 60;
+    public const int MaxDestino = 120;
+}
+
+public static class MotivosDeSaida
+{
+    public const string Perda = "perda";
+    public const string Avaria = "avaria";
+    public const string Consumo = "consumo";
+    public const string Vencido = "vencido";
+    public const string Outro = "outro";
+    public static readonly string[] Todos = { Perda, Avaria, Consumo, Vencido, Outro };
 }
 
 public static class TiposMovimentacao
@@ -32,6 +54,7 @@ public static class TiposMovimentacao
     public const string Compra = "compra";
     public const string Conferencia = "conferencia";
     public const string Ajuste = "ajuste";
+    public const string Saida = "saida";
 }
 
 public static class UnidadesMedida

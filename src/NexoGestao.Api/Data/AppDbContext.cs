@@ -19,6 +19,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<Produto> Produtos => Set<Produto>();
     public DbSet<ItemCombo> ItensCombo => Set<ItemCombo>();
     public DbSet<MovimentacaoEstoque> MovimentacoesEstoque => Set<MovimentacaoEstoque>();
+    public DbSet<Inventario> Inventarios => Set<Inventario>();
+    public DbSet<ItemInventario> ItensInventario => Set<ItemInventario>();
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
     public DbSet<Comanda> Comandas => Set<Comanda>();
@@ -156,6 +158,36 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<MovimentacaoEstoque>().Property(m => m.Unidade).HasMaxLength(2);
         builder.Entity<MovimentacaoEstoque>().Property(m => m.UsuarioId).HasMaxLength(64);
         builder.Entity<MovimentacaoEstoque>().Property(m => m.Motivo).HasMaxLength(MovimentacaoEstoque.MaxMotivo);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Fornecedor).HasMaxLength(MovimentacaoEstoque.MaxFornecedor);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.NotaFiscal).HasMaxLength(MovimentacaoEstoque.MaxNotaFiscal);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Destino).HasMaxLength(MovimentacaoEstoque.MaxDestino);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.MotivoTipo).HasMaxLength(20);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.ChaveEnvio).HasMaxLength(64);
+        builder.Entity<MovimentacaoEstoque>().HasIndex(m => new { m.EmpresaId, m.ChaveEnvio }).IsUnique().HasFilter("\"ChaveEnvio\" IS NOT NULL");
+        builder.Entity<MovimentacaoEstoque>().HasIndex(m => new { m.EmpresaId, m.Tipo, m.Data });
+        // Inventário mensal: cada loja só vê os seus; no máximo um aberto por loja (o índice confere no banco).
+        builder.Entity<Inventario>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
+        builder.Entity<Inventario>().HasOne<Empresa>().WithMany().HasForeignKey(i => i.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<Inventario>().Property(i => i.Referencia).HasMaxLength(7);
+        builder.Entity<Inventario>().Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Entity<Inventario>().Property(i => i.AbertoPor).HasMaxLength(64);
+        builder.Entity<Inventario>().Property(i => i.ContagemEnviadaPor).HasMaxLength(64);
+        builder.Entity<Inventario>().Property(i => i.EnviadoParaAprovacaoPor).HasMaxLength(64);
+        builder.Entity<Inventario>().Property(i => i.AprovadoPor).HasMaxLength(64);
+        builder.Entity<Inventario>().Property(i => i.CanceladoPor).HasMaxLength(64);
+        builder.Entity<Inventario>().HasIndex(i => new { i.EmpresaId, i.AbertoEm });
+        builder.Entity<Inventario>().HasIndex(i => i.EmpresaId).IsUnique()
+            .HasFilter("\"Status\" IN ('Contagem','Conferencia','AguardandoAprovacao')")
+            .HasDatabaseName("IX_Inventarios_UmAbertoPorLoja");
+        builder.Entity<ItemInventario>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
+        builder.Entity<ItemInventario>().HasOne(i => i.Inventario).WithMany(i => i.Itens).HasForeignKey(i => i.InventarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ItemInventario>().HasOne(i => i.Produto).WithMany().HasForeignKey(i => i.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ItemInventario>().HasIndex(i => new { i.InventarioId, i.ProdutoId }).IsUnique();
+        builder.Entity<ItemInventario>().Property(i => i.NomeProduto).HasMaxLength(120);
+        builder.Entity<ItemInventario>().Property(i => i.Unidade).HasMaxLength(2);
+        builder.Entity<ItemInventario>().Property(i => i.ContadoPor).HasMaxLength(64);
+        builder.Entity<ItemInventario>().Property(i => i.Justificativa).HasMaxLength(ItemInventario.MaxJustificativa);
+        builder.Entity<ItemInventario>().Ignore(i => i.Diferenca);
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Nome).HasMaxLength(200);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Link).HasMaxLength(500);

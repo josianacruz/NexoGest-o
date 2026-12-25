@@ -96,6 +96,8 @@ export default function ProdutosPage() {
   // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
   // Interesses é do varejo; vem da empresa em uso, que respeita o "Ver como a cliente" da administradora.
   const temInteresses = !ehDeposito && (empresa?.modulos ?? []).includes("Interesses");
+  // Módulo Depósito ligado: entradas e saídas são lançadas lá (com fornecedor ou motivo), não pelo cadastro.
+  const temModuloDeposito = (empresa?.modulos ?? []).includes("Deposito");
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -938,7 +940,8 @@ export default function ProdutosPage() {
                       value={form.estoque}
                       onChange={(e) => setForm({ ...form, estoque: e.target.value })}
                       required
-                      className={inputStyle}
+                      readOnly={temModuloDeposito && modalAberto === "editar"}
+                      className={`${inputStyle} ${temModuloDeposito && modalAberto === "editar" ? "opacity-70" : ""}`}
                     />
                   </div>
                   <div className="flex flex-col gap-1 flex-1 min-w-0">
@@ -953,7 +956,12 @@ export default function ProdutosPage() {
                     />
                   </div>
                 </div>
-                {modalAberto === "editar" && (
+                {modalAberto === "editar" && temModuloDeposito && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Para mudar o estoque, lance a entrada ou a saída em <a href="/deposito" className="font-semibold underline">Depósito</a>, com fornecedor ou motivo.
+                  </p>
+                )}
+                {modalAberto === "editar" && !temModuloDeposito && (
                   <AjusteDeEstoque
                     atual={Number(form.estoque) || 0}
                     aoMudar={(novo) => setForm((f) => ({ ...f, estoque: String(novo) }))}
