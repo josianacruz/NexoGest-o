@@ -22,6 +22,10 @@ public class Produto
     // NCM: código fiscal de 8 números, exigido no cupom/nota. Opcional até a loja ligar a nota.
     public string? Ncm { get; set; }
 
+    // Reforma tributária (IBS/CBS, 2027): CST-IBS/CBS (3 números) e cClassTrib (6 números). Opcionais; o contador indica.
+    public string? CstIbsCbs { get; set; }
+    public string? CClassTrib { get; set; }
+
     // Link público da Story (Interesses): token opaco, nunca o Id. Nulo até a
     // primeira geração; LinkStoryAtivo permite desativar sem perder o token.
     public string? LinkStoryToken { get; set; }

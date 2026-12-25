@@ -2040,6 +2040,14 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
+                    b.Property<string>("CstIbsCbs")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("CClassTrib")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasColumnType("text");

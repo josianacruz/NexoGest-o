@@ -8,10 +8,10 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.Produtos;
 
-public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null, int? ConteudoMl = null, string? UnidadeMedida = null);
+public record CriarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, string? Ncm = null, int? ConteudoMl = null, string? UnidadeMedida = null, string? CstIbsCbs = null, string? CClassTrib = null);
 // ItensCombo: lista com itens transforma o produto em combo (preço fechado, baixa o estoque dos itens).
 // CodigoBarras: null mantém o que está gravado (telas antigas não mandam o campo); "" apaga.
-public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null, int? ConteudoMl = null, string? UnidadeMedida = null);
+public record AtualizarProdutoRequest(string Nome, string? Categoria, decimal Preco, decimal Custo, int Estoque, int EstoqueMinimo, string? FotoUrl = null, AtributosProduto? Atributos = null, bool? Ativo = null, string? CodigoBarras = null, List<ItemComboRequest>? ItensCombo = null, List<FaixaPreco>? FaixasPreco = null, bool? MostrarItensCombo = null, string? Frase = null, int? EstoqueAnterior = null, string? Ncm = null, int? ConteudoMl = null, string? UnidadeMedida = null, string? CstIbsCbs = null, string? CClassTrib = null);
 // FaixasPreco na edição: null mantém, lista vazia apaga.
 // Na edição, ItensCombo null mantém como está (telas antigas), lista vazia deixa de ser combo.
 public record AtivarLinkStoryRequest(bool Ativo);
@@ -65,6 +65,10 @@ public class ProdutosController : TenantControllerBase
         var ncm = NormalizarNcm(request.Ncm);
         if (request.Ncm is not null && request.Ncm.Trim().Length > 0 && ncm is null)
             return BadRequest(new { mensagem = "O NCM tem 8 números (ex.: 22030000). Confira no cadastro ou com o contador." });
+        if (CodigosReforma.Invalido(request.CstIbsCbs, CodigosReforma.TamanhoCst))
+            return BadRequest(new { mensagem = CodigosReforma.ErroCst });
+        if (CodigosReforma.Invalido(request.CClassTrib, CodigosReforma.TamanhoClassTrib))
+            return BadRequest(new { mensagem = CodigosReforma.ErroClassTrib });
         if (await ProdutoComCodigoAsync(codigo, ignorarId: null) is { } dono)
             return CodigoEmUso(codigo!, dono);
 
@@ -109,6 +113,8 @@ public class ProdutosController : TenantControllerBase
             AtributosJson = atributosJson,
             CodigoBarras = codigo,
             Ncm = ncm,
+            CstIbsCbs = CodigosReforma.Normalizar(request.CstIbsCbs, CodigosReforma.TamanhoCst),
+            CClassTrib = CodigosReforma.Normalizar(request.CClassTrib, CodigosReforma.TamanhoClassTrib),
             ConteudoMl = request.ConteudoMl ?? 0,
             UnidadeMedida = unidade,
         };
@@ -139,7 +145,7 @@ public class ProdutosController : TenantControllerBase
             .Select(p => new
             {
                 p.Id, p.Nome, p.Categoria, p.Preco, p.Custo, p.Estoque, p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase, p.ConteudoMl, p.EstoqueMl, p.UnidadeMedida,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.AtributosJson, p.CodigoBarras, p.Ncm, p.CstIbsCbs, p.CClassTrib, p.EhCombo, p.FaixasPrecoJson, p.MostrarItensCombo, p.Frase, p.ConteudoMl, p.EstoqueMl, p.UnidadeMedida,
             })
             .ToListAsync();
 
@@ -165,7 +171,7 @@ public class ProdutosController : TenantControllerBase
                 // No combo, "estoque" é quantos combos dá pra montar com o que tem dos itens.
                 Estoque = p.EhCombo ? ((itens ?? new()).Count == 0 ? 0 : Math.Max(0, (itens ?? new()).Min(i => i.Ml > 0 ? (int)((i.Estoque * (decimal)i.ConteudoMl + i.EstoqueMl) / i.Ml) : i.Quantidade <= 0 ? 0 : i.Estoque / i.Quantidade))) : p.Estoque,
                 p.EstoqueMinimo, p.Ativo,
-                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras, p.Ncm,
+                p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras, p.Ncm, p.CstIbsCbs, p.CClassTrib,
                 Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
                 p.EhCombo,
                 ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade, i.Ml, Unidade = porId[i.ProdutoId].UnidadeMedida == UnidadesMedida.Grama ? UnidadesMedida.Grama : UnidadesMedida.Ml }),
@@ -261,6 +267,20 @@ public class ProdutosController : TenantControllerBase
             if (request.Ncm.Trim().Length > 0 && ncm is null)
                 return BadRequest(new { mensagem = "O NCM tem 8 números (ex.: 22030000). Confira no cadastro ou com o contador." });
             produto.Ncm = ncm;
+        }
+
+        // Reforma tributária (IBS/CBS): mesma regra do NCM. null mantém, vazio apaga, tamanho certo grava.
+        if (request.CstIbsCbs is not null)
+        {
+            if (CodigosReforma.Invalido(request.CstIbsCbs, CodigosReforma.TamanhoCst))
+                return BadRequest(new { mensagem = CodigosReforma.ErroCst });
+            produto.CstIbsCbs = CodigosReforma.Normalizar(request.CstIbsCbs, CodigosReforma.TamanhoCst);
+        }
+        if (request.CClassTrib is not null)
+        {
+            if (CodigosReforma.Invalido(request.CClassTrib, CodigosReforma.TamanhoClassTrib))
+                return BadRequest(new { mensagem = CodigosReforma.ErroClassTrib });
+            produto.CClassTrib = CodigosReforma.Normalizar(request.CClassTrib, CodigosReforma.TamanhoClassTrib);
         }
 
         produto.Nome = Campos.Limpar(request.Nome);

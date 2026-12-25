@@ -338,6 +338,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<NotaFiscalVenda>().Property(n => n.UrlXml).HasMaxLength(500);
         builder.Entity<NotaFiscalVenda>().Property(n => n.Mensagem).HasMaxLength(500);
         builder.Entity<Produto>().Property(p => p.Ncm).HasMaxLength(8);
+        builder.Entity<Produto>().Property(p => p.CstIbsCbs).HasMaxLength(3);
+        builder.Entity<Produto>().Property(p => p.CClassTrib).HasMaxLength(6);
 
         // Caixa: só um aberto por empresa; vendas e pagamentos apontam para o caixa em que entraram.
         builder.Entity<Caixa>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
