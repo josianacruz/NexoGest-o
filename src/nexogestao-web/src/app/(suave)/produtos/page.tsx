@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { combina } from "../../../lib/buscaRapida";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,8 @@ import { apagarRascunho, guardarRascunho, lerRascunho, useRascunho } from "../..
 import { blobParaDataUrl } from "../../../lib/imagem";
 import BibliotecaRapida, { type MidiaResumo } from "../../_suave/BibliotecaRapida";
 import CamposDoNicho, { atributosDaApi, atributosParaApi, atributosVazios, resumoDosAtributos, type AtributosForm, type Nicho } from "../../_suave/CamposDoNicho";
-import { exemploFraseDoProduto, mostraDuracao, ramoDaLoja } from "../../../lib/textosDoRamo";
+import { categoriasProntas, exemploFraseDoProduto, exemploNomeDoProduto, mostraDuracao, ramoDaLoja } from "../../../lib/textosDoRamo";
+import { SUAVE } from "../../_suave/tokens";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
@@ -614,7 +616,7 @@ export default function ProdutosPage() {
                     </td>
                     <td className="py-2.5 px-4">{p.categoria}</td>
                     <td className="py-2.5 px-4">
-                      R$ {p.preco.toFixed(2).replace(".", ",")}
+                      {reais(p.preco)}
                       {(p.faixasPreco?.length ?? 0) > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{textoDasFaixas(p.preco, p.faixasPreco)}</div>
                       )}
@@ -746,7 +748,7 @@ export default function ProdutosPage() {
                 }}
                 required
                 autoFocus
-                placeholder={tipoProduto === "copao" ? "Ex.: Copão de whisky" : tipoProduto === "garrafa" ? "Ex.: Whisky 1 litro" : ""}
+                placeholder={tipoProduto === "copao" ? "Ex.: Copão de whisky" : tipoProduto === "garrafa" ? "Ex.: Whisky 1 litro" : exemploNomeDoProduto(ramo, nicho)}
                 className={inputStyle}
               />
             </div>
@@ -833,7 +835,18 @@ export default function ProdutosPage() {
                 value={form.categoria}
                 onChange={(e) => { setCategoriaSugerida(""); setForm({ ...form, categoria: e.target.value }); }}
                 className={inputStyle}
+                placeholder={ehDeposito ? undefined : "Toque numa abaixo ou escreva outra"}
               />
+              {/* Depósito já sugere a categoria sozinho pelo nome: lá o cadastro fica limpo, sem os botões. */}
+              {!ehDeposito && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {[...new Set([...categoriasProntas(ramo, nicho), ...categorias])].slice(0, 8).map((c) => (
+                    <button key={c} type="button" onClick={() => { setCategoriaSugerida(""); setForm((f) => ({ ...f, categoria: c })); }} aria-pressed={form.categoria === c} className={form.categoria === c ? SUAVE.chipAtivo : SUAVE.chip}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {!ehDeposito && <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />}
             <div className="flex gap-3">
@@ -863,12 +876,12 @@ export default function ProdutosPage() {
             </div>
             {tipoProduto === "copao" && Number(form.preco) > 0 && (
               <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">
-                Custo R$ {custoCombo.toFixed(2).replace(".", ",")} · Lucro por copão: R$ {(Number(form.preco) - custoCombo).toFixed(2).replace(".", ",")}
+                Custo {reais(custoCombo)} · Lucro por copão: {reais((Number(form.preco) - custoCombo))}
               </p>
             )}
             {tipoProduto === "garrafa" && Number(form.conteudoMl) > 0 && Number(form.custo) > 0 && (
               <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">
-                Dá {Math.floor(Number(form.conteudoMl) / 60)} doses de 60 ml · custo da dose: R$ {((Number(form.custo) / Number(form.conteudoMl)) * 60).toFixed(2).replace(".", ",")}
+                Dá {Math.floor(Number(form.conteudoMl) / 60)} doses de 60 ml · custo da dose: {reais(((Number(form.custo) / Number(form.conteudoMl)) * 60))}
               </p>
             )}
             {combo.ligado ? (

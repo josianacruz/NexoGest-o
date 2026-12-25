@@ -1,4 +1,5 @@
 "use client";
+import PorQueDesligado from "../../_components/PorQueDesligado";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -298,6 +299,7 @@ function Configuracoes() {
             <button type="submit" disabled={!ehDono || salvando || !alterado || tirarBarra(nome).length === 0} className={botaoPrimario}>
               {salvando ? "Salvando..." : "Salvar nome"}
             </button>
+            {ehDono && !salvando && <PorQueDesligado motivo={tirarBarra(nome).length === 0 ? "Falta o nome da loja." : null} />}
           </form>
         </section>
 

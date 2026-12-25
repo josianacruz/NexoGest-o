@@ -71,7 +71,7 @@ export default function MandarParaCliente() {
     <section data-ajuda="inicio-mandar" aria-label="Mandar para a cliente" className={`${SUAVE.cartao} space-y-4 p-4`}>
       <h2 className="font-semibold">Mandar para a cliente</h2>
       {linha("link", "📅", "Link para agendar", "A cliente escolhe o serviço, o dia e a hora sozinha.")}
-      {linha("tabela", "📋", "Tabela de serviços", "Os serviços com os preços e o link para agendar.", servicos.length === 0)}
+      {linha("tabela", "📋", "Lista de preços", "Os serviços com os preços e o link para agendar.", servicos.length === 0)}
       {copiado && (
         <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
           Copiado. Agora é só colar na conversa da cliente.

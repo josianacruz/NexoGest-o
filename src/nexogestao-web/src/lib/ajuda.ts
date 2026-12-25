@@ -33,7 +33,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   "/vendas": [
     { alvo: "venda-nova", titulo: "Nova venda", texto: "Abre o formulário para registrar uma venda." },
     { alvo: "venda-codigo", titulo: "Produto", texto: "Procure pelo nome ou código, confira a quantidade e toque em + Adicionar. 📷 já põe no carrinho; código novo cadastra." },
-    { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Cobranças até você receber." },
+    { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Quem me deve até você receber." },
     { alvo: "venda-finalizar", titulo: "Finalizar venda", texto: "Confira o total e toque aqui para salvar a venda." },
     { alvo: "venda-historico", titulo: "Histórico", texto: "Todas as vendas já feitas ficam aqui embaixo." },
   ],
@@ -69,7 +69,7 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
     { alvo: "conta-nova", titulo: "Nova conta", texto: "Para quem chegou sem horário marcado." },
     { alvo: "conta-fechar", titulo: "Fechar conta", texto: "Toque quando a cliente for pagar e escolha como ela pagou. O valor vai para os Relatórios." },
   ],
-  "/cardapio": [{ alvo: "cardapio-comidas", titulo: "Cardápio do salão", texto: "Monte o café, a água e os lanchinhos que você oferece. Eles entram na conta da cliente." }],
+  "/cardapio": [{ alvo: "cardapio-comidas", titulo: "Comidas e bebidas do salão", texto: "Monte o café, a água e os lanchinhos que você oferece. Eles entram na conta da cliente." }],
   "/tabela-de-servicos": [{ alvo: "tabela-enviar", titulo: "Enviar pelo WhatsApp", texto: "Manda a tabela e o link para agendar numa mensagem só. Você escolhe a cliente no WhatsApp." }],
   "/avaliacoes": [
     { alvo: "avaliacao-responder", titulo: "Responder", texto: "Veja as fotos da cliente e diga o valor." },

@@ -82,9 +82,9 @@ export function regraDoCaixa(modulos: readonly string[], comandasHabilitadas = t
 export function ondeOPixAparece(modulos: readonly string[], comandasHabilitadas = true): string {
   const telas = telasDeRecebimento(modulos, comandasHabilitadas);
   if (modulos.includes("Vendas")) telas.splice(1, 0, "fiado");
-  if (modulos.includes("Cobrancas")) telas.push("Cobranças");
+  if (modulos.includes("Cobrancas")) telas.push("Quem me deve");
   const site = modulos.includes("Comandas") && comandasHabilitadas ? " Ele também vai no pedido pelo site." : "";
-  return `ao receber em ${juntar(telas.length ? telas : ["Cobranças"])}.${site}`;
+  return `ao receber em ${juntar(telas.length ? telas : ["Quem me deve"])}.${site}`;
 }
 
 /** O que a loja usa no sistema (tela de contratar / teste grátis). */
@@ -130,4 +130,20 @@ export function exemploFraseDoProduto(ramo: Ramo): string {
   if (ramo === "Alimentacao") return "Ex.: Feito na hora, com muito queijo";
   if (ramo === "Salao" || ramo === "ServicosGerais") return "Ex.: Deixa o cabelo macio por semanas";
   return "Ex.: Ótimo para presentear";
+}
+
+/** Categorias prontas para tocar no cadastro de produto, do jeito do ramo (a pessoa ainda pode escrever outra). */
+export function categoriasProntas(ramo: Ramo, nicho?: Nicho | null): string[] {
+  if (ramo === "Alimentacao") return ["Bebidas", "Lanches", "Porções", "Pratos", "Sobremesas"];
+  if (nicho === "Moda") return ["Roupas", "Calçados", "Acessórios", "Bolsas"];
+  if (ramo === "Salao" || ramo === "ServicosGerais") return ["Cabelo", "Unhas", "Pele", "Revenda"];
+  return ["Presentes", "Acessórios", "Casa", "Eletrônicos"];
+}
+
+/** Exemplo de nome no cadastro de produto, para a tela não ficar vazia. */
+export function exemploNomeDoProduto(ramo: Ramo, nicho?: Nicho | null): string {
+  if (ramo === "Alimentacao") return "Ex.: X-Burguer, Coca-Cola lata";
+  if (nicho === "Moda") return "Ex.: Vestido floral M";
+  if (ramo === "Salao" || ramo === "ServicosGerais") return "Ex.: Shampoo hidratante 300 ml";
+  return "Ex.: Caneca personalizada";
 }

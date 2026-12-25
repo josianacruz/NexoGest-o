@@ -146,3 +146,15 @@ export function quandoAbriu(abertoEm: string, agora: Date = new Date()): string 
   if (diaEmBrasilia(aberto) === diaEmBrasilia(ontem)) return "ontem";
   return `no dia ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(aberto)}`;
 }
+
+// Quem abriu o caixa, sem mostrar e-mail na tela (o e-mail da conta não precisa aparecer para quem está no balcão).
+export function quemAbriu(abertoPor: string | null | undefined): string | null {
+  const t = (abertoPor ?? "").trim();
+  if (!t || t.includes("@")) return null;
+  return t;
+}
+
+// Dinheiro e Pix separados no topo do caixa (o resto, como cartão, fica no resumo por forma de pagamento).
+export function entrouPorForma(recebidoPorForma: readonly { forma: string; valor: number }[], forma: string): number {
+  return recebidoPorForma.filter((l) => l.forma.toLowerCase() === forma.toLowerCase()).reduce((s, l) => s + l.valor, 0);
+}
