@@ -65,7 +65,7 @@ export default function EntregasPage() {
   const carregar = useCallback(async (id: number) => {
     const t = localStorage.getItem("nexo_token");
     const r = await fetch(`${API_URL}/api/empresas/${id}/entregas`, { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" }).catch(() => null);
-    if (!r) return setErro(tipoSemResposta() === "sem-conexao" ? "Sem conexão com a internet. Tentando de novo em instantes." : "O sistema está acordando. Tentando de novo em instantes.");
+    if (!r) return setErro(tipoSemResposta() === "sem-conexao" ? "Sem conexão com a internet. Tentando de novo em instantes." : "Tentando de novo em instantes.");
     if (r.status === 403) return setErro(MODULO_INDISPONIVEL_MSG);
     if (r.ok) {
       setPainel(await r.json());

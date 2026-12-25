@@ -12,7 +12,7 @@ export default function AvisoDeConexao({ estilo = "suave" }: { estilo?: "suave" 
   useEffect(() => {
     const aoMudar = (e: Event) => {
       const d = (e as CustomEvent<{ ok: boolean; tipo?: TipoFalhaDeRede }>).detail;
-      setFalha(d.ok ? null : (d.tipo ?? "acordando"));
+      setFalha(d.ok || !d.tipo || d.tipo === "acordando" ? null : d.tipo);
     };
     const caiu = () => setFalha("sem-conexao");
     const voltou = () => setFalha(null);
