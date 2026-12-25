@@ -7,6 +7,7 @@ import { acoesDoCliente } from "../src/lib/acoesDoCliente.ts";
 
 const SALAO = { modulos: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Beleza", nicho: "BelezaServicos" };
 const COMIDA = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Alimentacao", nicho: "Alimentos" };
+const DEPOSITO = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Interesses", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
 const LOJA = { modulos: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
 
 const textoDoTour = (e) => passosDoTour(e).map((p) => `${p.titulo} ${p.texto} ${p.dica ?? ""}`).join("\n");
@@ -54,4 +55,8 @@ test("tela inicial da lanchonete: Comandas, Entregas, Nova venda e Cobranças", 
 
 test("tela inicial do salão: agenda, novidade e a lista de clientes para agendar", () => {
   assert.deepEqual(ligados(blocosDoInicio(SALAO.modulos, { podeAdministrar: true })), ["agendaDoDia", "agendarAgora", "cobrancas", "enviarNovidade", "listaDeClientes"]);
+});
+
+test("tela inicial do depósito de bebidas: Entregas, Nova venda e Cobranças; sem Comandas nem Interesses", () => {
+  assert.deepEqual(ligados(blocosDoInicio(DEPOSITO.modulos, { podeAdministrar: true, tipoNegocio: DEPOSITO.tipoNegocio })), ["cobrancas", "entregas", "novaVenda"]);
 });
