@@ -1605,6 +1605,72 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("MovimentosCaixa");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.MovimentoCasco", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ChaveEnvio")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("Data")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FormaGarantia")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("Garantia")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("PrazoDevolucao")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<int>("TipoCascoId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId");
+
+                    b.HasIndex("TipoCascoId");
+
+                    b.HasIndex("EmpresaId", "ChaveEnvio")
+                        .IsUnique()
+                        .HasFilter("\"ChaveEnvio\" IS NOT NULL");
+
+                    b.HasIndex("EmpresaId", "ClienteId", "TipoCascoId");
+
+                    b.ToTable("MovimentosCasco");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.NotaFiscalVenda", b =>
                 {
                     b.Property<int>("Id")
@@ -2183,6 +2249,39 @@ namespace NexoGestao.Api.Migrations
                     b.HasIndex("EmpresaId", "ExpiraEm");
 
                     b.ToTable("StoriesLoja");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.TipoCasco", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal>("ValorGarantia")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.ToTable("TiposCasco");
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.VagaDivulgada", b =>
@@ -2803,6 +2902,31 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Caixa");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.MovimentoCasco", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Cliente", "Cliente")
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NexoGestao.Api.Domain.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NexoGestao.Api.Domain.TipoCasco", "TipoCasco")
+                        .WithMany()
+                        .HasForeignKey("TipoCascoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cliente");
+
+                    b.Navigation("TipoCasco");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.NotaFiscalVenda", b =>
                 {
                     b.HasOne("NexoGestao.Api.Domain.Empresa", "Empresa")
@@ -2964,6 +3088,15 @@ namespace NexoGestao.Api.Migrations
                     b.Navigation("Empresa");
 
                     b.Navigation("Midia");
+                });
+
+            modelBuilder.Entity("NexoGestao.Api.Domain.TipoCasco", b =>
+                {
+                    b.HasOne("NexoGestao.Api.Domain.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("NexoGestao.Api.Domain.VagaDivulgada", b =>
