@@ -155,4 +155,62 @@ public class RelatoriosDepositoTests
         Assert.Equal(new DateOnly(2026, 12, 1), de);
         Assert.Equal(new DateOnly(2026, 12, 24), ate); // 01:00 UTC ainda é dia 24 em Brasília
     }
+
+    [Fact]
+    public async Task Relatorios_de_cascos_contas_fiado_e_notas_ficam_so_na_loja()
+    {
+        var db = await Cenario();
+        var agora = DateTime.UtcNow;
+        db.Clientes.AddRange(
+            new Cliente { Id = 1, EmpresaId = 1, Nome = "Ana", Telefone = "16999990000", LimiteFiado = 50 },
+            new Cliente { Id = 2, EmpresaId = 1, Nome = "Bia" },
+            new Cliente { Id = 3, EmpresaId = 2, Nome = "Da outra" });
+        db.TiposCasco.AddRange(new TipoCasco { Id = 1, EmpresaId = 1, Nome = "Casco 600 ml", ValorGarantia = 2 }, new TipoCasco { Id = 2, EmpresaId = 2, Nome = "Outro", ValorGarantia = 1 });
+        db.MovimentosCasco.AddRange(
+            new MovimentoCasco { EmpresaId = 1, TipoCascoId = 1, ClienteId = 1, Tipo = TiposMovimentoCasco.Levou, Quantidade = 3, Garantia = 6, FormaGarantia = "dinheiro", PrazoDevolucao = agora.AddDays(-1), Data = agora.AddHours(-2) },
+            new MovimentoCasco { EmpresaId = 1, TipoCascoId = 1, ClienteId = 1, Tipo = TiposMovimentoCasco.Devolveu, Quantidade = -1, Garantia = -2, FormaGarantia = "dinheiro", Data = agora.AddHours(-1) },
+            new MovimentoCasco { EmpresaId = 1, TipoCascoId = 1, ClienteId = 2, Tipo = TiposMovimentoCasco.Levou, Quantidade = 1, Data = agora.AddHours(-1) },
+            new MovimentoCasco { EmpresaId = 1, TipoCascoId = 1, ClienteId = 2, Tipo = TiposMovimentoCasco.Devolveu, Quantidade = -1, Data = agora.AddMinutes(-30) },
+            new MovimentoCasco { EmpresaId = 2, TipoCascoId = 2, ClienteId = 3, Tipo = TiposMovimentoCasco.Levou, Quantidade = 9, Data = agora });
+        var hoje = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(agora, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")));
+        db.ContasPagar.AddRange(
+            new ContaPagar { EmpresaId = 1, Descricao = "Boleto Ambev", Valor = 100, Vencimento = hoje, Paga = true, PagaEm = agora, FormaPagamento = "pix" },
+            new ContaPagar { EmpresaId = 1, Descricao = "Luz", Categoria = CategoriasContaPagar.ContasDaCasa, Valor = 80, Vencimento = hoje },
+            new ContaPagar { EmpresaId = 1, Descricao = "Cancelada", Valor = 999, Vencimento = hoje, Cancelada = true },
+            new ContaPagar { EmpresaId = 2, Descricao = "Da outra", Valor = 5, Vencimento = hoje });
+        db.ContasReceber.AddRange(
+            new ContaReceber { EmpresaId = 1, ClienteId = 1, VendaId = 1, ValorOriginal = 70, ValorPendente = 70, DataVencimento = agora.AddDays(-2) },
+            new ContaReceber { EmpresaId = 1, ClienteId = 2, VendaId = 2, ValorOriginal = 10, ValorPendente = 0, Status = StatusContaReceber.Pago, DataVencimento = agora },
+            new ContaReceber { EmpresaId = 2, ClienteId = 3, VendaId = 3, ValorOriginal = 5, ValorPendente = 5, DataVencimento = agora });
+        db.NotasFornecedorImportadas.AddRange(
+            new NotaFornecedorImportada { EmpresaId = 1, Chave = new string('1', 44), Fornecedor = "Distribuidora", Numero = "123", ValorTotal = 450 },
+            new NotaFornecedorImportada { EmpresaId = 2, Chave = new string('2', 44), Fornecedor = "Outra", ValorTotal = 1 });
+        await db.SaveChangesAsync();
+        var rel = Rel(db, "dona");
+
+        var pendentes = Gerar(await rel.Gerar(1, "cascos-pendentes")).GetProperty("linhas").EnumerateArray().ToList();
+        var ana = Assert.Single(pendentes); // a Bia devolveu tudo e a outra loja não entra
+        Assert.Equal("Ana", ana[0].GetString());
+        Assert.Equal(2, ana[3].GetInt32());
+        Assert.Equal(4, ana[4].GetDecimal());
+        Assert.Equal("passou do prazo", ana[7].GetString());
+        Assert.Equal(4, Gerar(await rel.Gerar(1, "cascos-movimentos")).GetProperty("linhas").GetArrayLength());
+
+        var contas = Gerar(await rel.Gerar(1, "contas-a-pagar"));
+        var linhasContas = contas.GetProperty("linhas").EnumerateArray().ToList();
+        Assert.Equal(2, linhasContas.Count); // sem a cancelada e sem a da outra loja
+        Assert.Contains(linhasContas, l => l[1].GetString() == "Luz" && l[7].GetString() == "vence hoje");
+        Assert.Contains("pago R$", contas.GetProperty("resumo").GetString());
+
+        var fiado = Gerar(await rel.Gerar(1, "fiado")).GetProperty("linhas").EnumerateArray().ToList();
+        var devendo = Assert.Single(fiado);
+        Assert.Equal(70, devendo[2].GetDecimal());
+        Assert.Equal(70, devendo[3].GetDecimal());
+        Assert.Equal("acima do limite", devendo[8].GetString());
+
+        var notas = Gerar(await rel.Gerar(1, "notas-fornecedor")).GetProperty("linhas").EnumerateArray().ToList();
+        Assert.Equal("Distribuidora", Assert.Single(notas)[1].GetString());
+
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Rel(db, "conta").Gerar(1, "fiado")).StatusCode);
+    }
 }
