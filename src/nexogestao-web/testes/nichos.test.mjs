@@ -22,8 +22,13 @@ test("salão não abre telas de lanchonete nem de loja", () => {
 
 test("lanchonete não abre agenda, serviços nem avaliações", () => {
   const lanche = empresaDo("Alimentacao");
-  for (const rota of ["/agenda", "/contas", "/servicos", "/avaliacoes", "/notificacoes", "/interesses", "/marketing/tabela-servicos", "/marketing/horario-disponivel"]) assert.equal(podeAbrirRota(rota, lanche), false, rota);
+  for (const rota of ["/agenda", "/contas", "/servicos", "/avaliacoes", "/interesses", "/marketing/tabela-servicos", "/marketing/horario-disponivel"]) assert.equal(podeAbrirRota(rota, lanche), false, rota);
   for (const rota of ["/comandas", "/produtos", "/vendas", "/marketing/cardapio"]) assert.equal(podeAbrirRota(rota, lanche), true, rota);
+});
+
+test("Avisos (sininho) abre para quem tem agenda ou produtos: avisos da agenda e de estoque", () => {
+  for (const perfil of ["Salao", "Loja", "Alimentacao", "ServicosGerais"]) assert.equal(podeAbrirRota("/notificacoes", empresaDo(perfil)), true, perfil);
+  assert.equal(podeAbrirRota("/notificacoes", { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, nicho: "Outros" }), false);
 });
 
 test("loja não abre comandas, agenda nem a arte de cardápio de comida", () => {

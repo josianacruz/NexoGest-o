@@ -4,6 +4,8 @@
 // Sem import de outros arquivos: os testes rodam este arquivo direto no Node.
 // Caixa não é módulo próprio: aparece para quem recebe no balcão (mesma regra de temCaixa em modulos.ts).
 const temCaixa = (m: readonly string[]) => m.includes("Vendas") || m.includes("Comandas") || m.includes("Agenda");
+// Avisos (sininho) também não é módulo: avisos da agenda e de estoque (mesma regra de temAvisos em modulos.ts).
+const temAvisos = (m: readonly string[]) => m.includes("Agenda") || m.includes("Produtos");
 
 export type ChaveDeAviso = "naoLidas" | "vencidas" | "interessesNovos" | "avaliacoesNovas";
 
@@ -34,7 +36,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
     itens: [
       { chave: null, rotulo: "Início", href: "/inicio", icone: "🏠" },
       { chave: "Agenda", rotulo: "Agenda", href: "/agenda", icone: "📅" },
-      { chave: "Agenda", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas" },
+      { chave: "Avisos", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas", dica: "Agenda e estoque: o que precisa da sua atenção" },
       { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
       { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
       { chave: "Servicos", rotulo: "Mandar preços no WhatsApp", href: "/tabela-de-servicos", icone: "📋", dica: "A lista de preços pronta para mandar às clientes" },
@@ -86,7 +88,7 @@ export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
   if (i.href === "/deposito/contas-a-pagar" && e.papel && !["Dono", "Gerente", "Admin"].includes(e.papel)) return false;
   const salao = ehSalaoDoMenu(e);
   if (i.chave !== null) {
-    const temModulo = i.chave === "Caixa" ? temCaixa(e.modulos) : e.modulos.includes(i.chave);
+    const temModulo = i.chave === "Caixa" ? temCaixa(e.modulos) : i.chave === "Avisos" ? temAvisos(e.modulos) : e.modulos.includes(i.chave);
     if (!temModulo) return false;
     if (i.chave === "Comandas" && !e.comandasHabilitadas) return false;
   }
@@ -95,7 +97,7 @@ export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
   // Depósito (Comércio com Comandas pela entrega): Interesses é da loja/revenda; agenda, contas,
   // cardápio e serviços são do salão/serviços; afiliados não é do depósito.
   const deposito = e.tipoNegocio === "Comercio" && e.modulos.includes("Comandas");
-  if (deposito && ["/interesses", "/agenda", "/notificacoes", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"].includes(i.href)) return false;
+  if (deposito && ["/interesses", "/agenda", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"].includes(i.href)) return false;
   if (salao && i.href === "/produtos") return false;
   if (!salao && (i.href === "/contas" || i.href === "/cardapio")) return false;
   return true;

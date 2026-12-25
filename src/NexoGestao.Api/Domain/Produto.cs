@@ -55,4 +55,10 @@ public class Produto
     // Unidade de controle: "un" (unidade), "ml" (garrafa) ou "g" (saco de gelo a granel, por ex.).
     // Em ml e g, ConteudoMl é o conteúdo da embalagem nessa unidade (saco de 5 kg = 5000) e EstoqueMl o que sobrou na aberta.
     public string UnidadeMedida { get; set; } = UnidadesMedida.Unidade;
+
+    // Avisos de estoque no sininho (Produtos/AvisosDeEstoque.cs), para não repetir o mesmo aviso a cada venda:
+    // o último nível avisado (0 normal, 1 no mínimo, 2 zerado, 3 negativo), que volta a 0 quando a loja repõe,
+    // e quando avisou que o produto está parado (volta a nulo quando ele vende de novo).
+    public int AvisoEstoqueNivel { get; set; }
+    public DateTime? AvisoParadoEm { get; set; }
 }

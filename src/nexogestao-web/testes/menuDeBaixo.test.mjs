@@ -32,8 +32,8 @@ test("loja: Início, Vender e Clientes (sem Agenda nem Comandas)", () => {
 test("depósito: Vender, Entregas e Clientes; sem Cozinha, Comandas nem Interesses", () => {
   assert.deepEqual(rotulos(DEPOSITO), ["Início", "Vender", "Entregas", "Clientes"]);
   const hrefs = gruposVisiveis(DEPOSITO).flatMap((g) => g.itens.map((i) => i.href));
-  for (const ok of ["/inicio", "/clientes", "/caixa", "/vendas", "/entregas", "/cobrancas", "/produtos", "/marketing", "/relatorios", "/configuracoes"]) assert.ok(hrefs.includes(ok), ok);
-  for (const nao of ["/comandas", "/cozinha", "/interesses", "/agenda", "/notificacoes", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"]) assert.ok(!hrefs.includes(nao), nao);
+  for (const ok of ["/inicio", "/notificacoes", "/clientes", "/caixa", "/vendas", "/entregas", "/cobrancas", "/produtos", "/marketing", "/relatorios", "/configuracoes"]) assert.ok(hrefs.includes(ok), ok);
+  for (const nao of ["/comandas", "/cozinha", "/interesses", "/agenda", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"]) assert.ok(!hrefs.includes(nao), nao);
   assert.ok(gruposVisiveis(LOJA).flatMap((g) => g.itens.map((i) => i.href)).includes("/interesses"), "loja mantém Interesses");
   const comida = gruposVisiveis(COMIDA).flatMap((g) => g.itens.map((i) => i.href));
   assert.ok(comida.includes("/comandas") && comida.includes("/cozinha"), "restaurante mantém");
@@ -70,6 +70,12 @@ test("Marketing aparece como Divulgação, e Caixa, Contas e Cobranças têm exp
   assert.equal(todos.find((i) => i.href === "/marketing").rotulo, "Divulgação");
   assert.ok(!todos.some((i) => i.rotulo === "Marketing"));
   for (const href of ["/caixa", "/contas", "/cobrancas"]) assert.ok(todos.find((i) => i.href === href).dica, href);
+});
+
+test("Avisos aparece para a loja e o depósito (estoque) e para o salão (agenda)", () => {
+  const avisos = GRUPOS_DO_MENU.flatMap((g) => g.itens).find((i) => i.href === "/notificacoes");
+  for (const e of [SALAO, LOJA, COMIDA, DEPOSITO]) assert.equal(itemAparece(avisos, e), true);
+  assert.equal(itemAparece(avisos, { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, tipoNegocio: "Comercio" }), false);
 });
 
 test("caixa só aparece para quem recebe no balcão", () => {

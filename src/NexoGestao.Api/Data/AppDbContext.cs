@@ -61,26 +61,34 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
 
     // Toda venda e todo dinheiro recebido entram no caixa que estiver aberto, sem cada tela precisar lembrar disso
     // (venda, comanda, conta do salão, atendimento concluído, fiado recebido em Cobranças).
+    // E toda saída de estoque (linha nova no kardex) confere na hora se o produto acabou, ficou negativo ou chegou
+    // no mínimo, para o aviso no sininho da loja (Produtos/AvisosDeEstoque.cs), sem nenhuma varredura extra.
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         var vendas = ChangeTracker.Entries<Venda>().Where(e => e.State == EntityState.Added && e.Entity.CaixaId == null).Select(e => e.Entity).ToList();
         var pagamentos = ChangeTracker.Entries<Pagamento>().Where(e => e.State == EntityState.Added && e.Entity.CaixaId == null).Select(e => e.Entity).ToList();
-        if (vendas.Count == 0 && pagamentos.Count == 0)
+        var movimentos = ChangeTracker.Entries<MovimentacaoEstoque>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+        if (vendas.Count == 0 && pagamentos.Count == 0 && movimentos.Count == 0)
             return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        return MarcarCaixaESalvarAsync(vendas, pagamentos, acceptAllChangesOnSuccess, cancellationToken);
+        return MarcarCaixaESalvarAsync(vendas, pagamentos, movimentos, acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private async Task<int> MarcarCaixaESalvarAsync(List<Venda> vendas, List<Pagamento> pagamentos, bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+    private async Task<int> MarcarCaixaESalvarAsync(List<Venda> vendas, List<Pagamento> pagamentos, List<MovimentacaoEstoque> movimentos, bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
     {
-        var empresas = vendas.Select(v => v.EmpresaId).Concat(pagamentos.Select(p => p.EmpresaId)).Distinct().ToList();
-        var abertos = await Caixas.IgnoreQueryFilters()
-            .Where(c => empresas.Contains(c.EmpresaId) && c.FechadoEm == null)
-            .Select(c => new { c.EmpresaId, c.Id })
-            .ToListAsync(cancellationToken);
-        foreach (var v in vendas)
-            v.CaixaId = abertos.FirstOrDefault(c => c.EmpresaId == v.EmpresaId)?.Id;
-        foreach (var p in pagamentos)
-            p.CaixaId = abertos.FirstOrDefault(c => c.EmpresaId == p.EmpresaId)?.Id;
+        if (vendas.Count > 0 || pagamentos.Count > 0)
+        {
+            var empresas = vendas.Select(v => v.EmpresaId).Concat(pagamentos.Select(p => p.EmpresaId)).Distinct().ToList();
+            var abertos = await Caixas.IgnoreQueryFilters()
+                .Where(c => empresas.Contains(c.EmpresaId) && c.FechadoEm == null)
+                .Select(c => new { c.EmpresaId, c.Id })
+                .ToListAsync(cancellationToken);
+            foreach (var v in vendas)
+                v.CaixaId = abertos.FirstOrDefault(c => c.EmpresaId == v.EmpresaId)?.Id;
+            foreach (var p in pagamentos)
+                p.CaixaId = abertos.FirstOrDefault(c => c.EmpresaId == p.EmpresaId)?.Id;
+        }
+        if (movimentos.Count > 0)
+            await NexoGestao.Api.Produtos.AvisosDeEstoque.AvaliarAsync(this, movimentos, cancellationToken);
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -134,6 +142,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<VagaDivulgada>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
         builder.Entity<VagaDivulgada>().HasIndex(v => v.Token).IsUnique();
         builder.Entity<Notificacao>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
+        builder.Entity<Notificacao>().Property(n => n.Tipo).HasMaxLength(20).HasDefaultValue(TiposNotificacao.Agenda);
+        builder.Entity<Notificacao>().Property(n => n.Texto).HasMaxLength(Notificacao.MaxTexto);
         builder.Entity<ConfiguracaoDiaSemana>().HasQueryFilter(d => EmpresaAtualId != null && d.EmpresaId == EmpresaAtualId);
         builder.Entity<Interesse>().HasQueryFilter(i => EmpresaAtualId != null && i.EmpresaId == EmpresaAtualId);
         builder.Entity<Pagamento>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);

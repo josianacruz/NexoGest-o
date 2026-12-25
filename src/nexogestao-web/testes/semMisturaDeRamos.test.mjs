@@ -31,7 +31,7 @@ test("botão Agendar no cartão do cliente só existe onde tem agenda", () => {
 });
 
 test("telas de outro ramo não abrem nem digitando o endereço", () => {
-  for (const r of ["/agenda", "/servicos", "/contas", "/avaliacoes", "/notificacoes", "/marketing/aniversariantes", "/marketing/horario-disponivel", "/comandas", "/pedidos-online"])
+  for (const r of ["/agenda", "/servicos", "/contas", "/avaliacoes", "/marketing/aniversariantes", "/marketing/horario-disponivel", "/comandas", "/pedidos-online"])
     assert.equal(podeAbrirRota(r, LOJA), false, `loja abriu ${r}`);
   for (const r of ["/agenda", "/servicos", "/interesses", "/marketing/aniversariantes"]) assert.equal(podeAbrirRota(r, COMIDA), false, `lanchonete abriu ${r}`);
   for (const r of ["/comandas", "/vendas", "/interesses", "/pedidos-online"]) assert.equal(podeAbrirRota(r, SALAO), false, `salão abriu ${r}`);

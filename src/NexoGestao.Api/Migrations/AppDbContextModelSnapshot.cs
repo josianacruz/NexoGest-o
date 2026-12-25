@@ -1887,9 +1887,23 @@ namespace NexoGestao.Api.Migrations
                     b.Property<bool>("Lida")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("ProdutoId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ServicoNome")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Texto")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("agenda");
 
                     b.Property<string>("Titulo")
                         .IsRequired()
@@ -1966,6 +1980,12 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("AtributosJson")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
+
+                    b.Property<int>("AvisoEstoqueNivel")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("AvisoParadoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Categoria")
                         .HasColumnType("text");
