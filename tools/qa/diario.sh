@@ -133,6 +133,14 @@ LISTA
     else
       registrar REPROVADO alta "Modo balcão no navegador: computador, tablet deitado e celular, leitor, 3*, Esc, F2" "$( (grep '^FALHA' "$TMP/modo-balcao.txt" || tail -5 "$TMP/modo-balcao.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
     fi
+    QA_PRINTS="$SAIDA/prints-precificacao" QA_PRINTS_NO_REGISTRO=$NO_REGISTRO timeout 300 node "$REPO/tools/qa/precificacao.mjs" > "$TMP/precificacao.txt" 2>&1
+    STATUS_PRECO=$?
+    [ "$NO_REGISTRO" = "1" ] && sed 's/^/[precificacao] /' "$TMP/precificacao.txt" >&2
+    if [ "$STATUS_PRECO" -eq 0 ] && ! grep -q '^FALHA' "$TMP/precificacao.txt"; then
+      registrar APROVADO alta "Precificação no celular: custo, markup, venda, margem e lucro (varejo e depósito), combo e reforma" "$(grep -c '^OK' "$TMP/precificacao.txt") verificações OK"
+    else
+      registrar REPROVADO alta "Precificação no celular: custo, markup, venda, margem e lucro (varejo e depósito), combo e reforma" "$( (grep '^FALHA' "$TMP/precificacao.txt" || tail -5 "$TMP/precificacao.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
+    fi
     pkill -f "next start -p 3000" >/dev/null 2>&1 || true
   else
     registrar APROVADO baixa "Telas por ramo no navegador" "não rodou aqui (sem navegador); roda no GitHub a cada pedido e todo dia"

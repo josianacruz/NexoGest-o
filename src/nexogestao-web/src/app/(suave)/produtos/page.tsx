@@ -26,6 +26,7 @@ import { linkDoProduto } from "../../../lib/storyProduto";
 import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo } from "../../../lib/codigoBarras";
 import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
+import { mostraPrecificacao, resumoDaPrecificacao, textoDaVenda, textoDoMarkup } from "../../../lib/precificacao";
 import { ehDepositoDeBebidas, nichoDoCadastroProduto, categoriaSugeridaDoProduto, preparoDoCopao, type ChaveDoPreparoCopao } from "../../../lib/cadastroProdutoDoRamo";
 
 interface Produto {
@@ -42,6 +43,8 @@ interface Produto {
   linkStoryAtivo: boolean;
   codigoBarras?: string | null;
   ncm?: string | null;
+  cstIbsCbs?: string | null; // reforma tributária: CST do IBS/CBS (3 números)
+  cClassTrib?: string | null; // reforma tributária: cClassTrib (6 números)
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
@@ -66,7 +69,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", conteudoMl: "", unidadeMedida: "ml" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", markup: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", cstIbsCbs: "", cClassTrib: "", conteudoMl: "", unidadeMedida: "ml" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
@@ -98,6 +101,8 @@ export default function ProdutosPage() {
   const temInteresses = !ehDeposito && (empresa?.modulos ?? []).includes("Interesses");
   // Módulo Depósito ligado: entradas e saídas são lançadas lá (com fornecedor ou motivo), não pelo cadastro.
   const temModuloDeposito = (empresa?.modulos ?? []).includes("Deposito");
+  // Custo, markup e venda ligados, com margem e lucro: só no Comércio (varejo e depósito). Os outros ramos ficam como antes.
+  const comPrecificacao = mostraPrecificacao(empresa?.tipoNegocio, ramo);
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -248,12 +253,15 @@ export default function ProdutosPage() {
       categoria: p.categoria ?? "",
       preco: String(p.preco),
       custo: String(p.custo),
+      markup: textoDoMarkup(p.custo, p.preco),
       estoque: String(p.estoque),
       estoqueMinimo: String(p.estoqueMinimo),
       fotoUrl: p.fotoUrl ?? "",
       codigoBarras: p.codigoBarras ?? "",
       frase: p.frase ?? "",
       ncm: p.ncm ?? "",
+      cstIbsCbs: p.cstIbsCbs ?? "",
+      cClassTrib: p.cClassTrib ?? "",
       conteudoMl: p.conteudoMl ? String(p.conteudoMl) : "",
       unidadeMedida: p.unidadeMedida === "g" ? "g" : "ml",
     });
@@ -437,6 +445,9 @@ export default function ProdutosPage() {
           codigoBarras: form.codigoBarras === undefined ? undefined : normalizarCodigo(form.codigoBarras),
           // NCM do cupom/nota: texto vazio apaga; rascunho antigo sem o campo não manda nada.
           ncm: form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
+          // Reforma tributária: só o Comércio (varejo e depósito) manda; nos outros ramos fica como está no banco.
+          cstIbsCbs: !comPrecificacao || form.cstIbsCbs === undefined ? undefined : form.cstIbsCbs.replace(/\D/g, ""),
+          cClassTrib: !comPrecificacao || form.cClassTrib === undefined ? undefined : form.cClassTrib.replace(/\D/g, ""),
           conteudoMl: form.conteudoMl === undefined ? undefined : Math.trunc(Number(form.conteudoMl)) || 0,
           // Garrafa (ml) ou gelo a granel (g); nos outros tipos a API decide pela falta de conteúdo (unidade).
           unidadeMedida: tipoProduto === "garrafa" ? (form.unidadeMedida === "g" ? "g" : "ml") : undefined,
@@ -550,6 +561,36 @@ export default function ProdutosPage() {
   const preparoCopao = preparoDoCopao(produtos.filter((o) => o.id !== produtoEditando?.id));
   const faltamParaCopao = preparoCopao.filter((i) => !i.presente);
   const custoCombo = custoDoCombo(combo.itens.filter((i) => i.produtoId > 0), new Map(produtos.map((o) => [o.id, o.custo])), new Map(produtos.map((o) => [o.id, o.conteudoMl ?? 0])));
+  // Combo: quando os itens mudam, o custo muda sozinho. O preço de venda fica como está e o markup se ajusta a ele,
+  // para o preço não mudar escondido (a margem e o lucro embaixo mostram a conta nova na hora).
+  useEffect(() => {
+    if (!comPrecificacao || !combo.ligado || modalAberto === null) return;
+    setForm((f) => {
+      const markup = textoDoMarkup(custoCombo, f.preco);
+      return (f.markup ?? "") === markup ? f : { ...f, markup };
+    });
+  }, [custoCombo, combo.ligado, comPrecificacao, modalAberto]);
+  const custoDoForm = combo.ligado ? custoCombo : Number(String(form.custo).replace(",", ".")) || 0;
+  const resumoPreco = resumoDaPrecificacao(custoDoForm, form.preco);
+  function mudarCusto(valor: string) {
+    setForm((f) => {
+      // Com markup preenchido, o custo novo recalcula a venda. Sem markup, a venda fica e o markup é calculado.
+      if ((f.markup ?? "").trim()) {
+        const venda = textoDaVenda(valor, f.markup ?? "");
+        return { ...f, custo: valor, preco: venda || f.preco };
+      }
+      return { ...f, custo: valor, markup: textoDoMarkup(valor, f.preco) };
+    });
+  }
+  function mudarMarkup(valor: string) {
+    setForm((f) => {
+      const venda = textoDaVenda(custoDoForm, valor);
+      return { ...f, markup: valor, preco: venda || f.preco };
+    });
+  }
+  function mudarVenda(valor: string) {
+    setForm((f) => ({ ...f, preco: valor, markup: textoDoMarkup(custoDoForm, valor) }));
+  }
   // Produto com estoque próprio (ex.: a figura Jesus) não vira combo, senão o estoque dele some das vendas.
   const comboBloqueado = modalAberto === "editar" && !!produtoEditando && !produtoEditando.ehCombo && produtoEditando.estoque !== 0;
 
@@ -886,6 +927,61 @@ export default function ProdutosPage() {
               )}
             </div>
             {!ehDeposito && <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />}
+            {comPrecificacao ? (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="flex min-w-0 flex-col justify-end gap-1">
+                    <label htmlFor="preco-custo" className={labelStyle}>{combo.ligado ? "Custo (soma dos itens)" : "Preço de custo (R$)"}</label>
+                    <input
+                      id="preco-custo"
+                      type="number" min={0} inputMode="decimal"
+                      step="0.01"
+                      value={combo.ligado ? String(custoCombo) : form.custo}
+                      onChange={(e) => mudarCusto(e.target.value)}
+                      readOnly={combo.ligado}
+                      required
+                      className={`${inputStyle} ${combo.ligado ? "opacity-70" : ""}`}
+                    />
+                  </div>
+                  <div className="flex min-w-0 flex-col justify-end gap-1">
+                    <label htmlFor="preco-markup" className={labelStyle}>Markup (%)</label>
+                    <input
+                      id="preco-markup"
+                      type="number" inputMode="decimal"
+                      step="0.1"
+                      placeholder="Opcional"
+                      value={form.markup ?? ""}
+                      onChange={(e) => mudarMarkup(e.target.value)}
+                      className={inputStyle}
+                    />
+                  </div>
+                  <div className="flex min-w-0 flex-col justify-end gap-1">
+                    <label htmlFor="preco-venda" className={labelStyle}>{tipoProduto === "copao" ? "Venda do copão (R$)" : tipoProduto === "garrafa" ? "Venda da garrafa (R$)" : "Preço de venda (R$)"}</label>
+                    <input
+                      id="preco-venda"
+                      type="number" min={0} inputMode="decimal"
+                      step="0.01"
+                      value={form.preco}
+                      onChange={(e) => mudarVenda(e.target.value)}
+                      required
+                      className={inputStyle}
+                    />
+                  </div>
+                </div>
+                <div
+                  role="status"
+                  className={`rounded-xl p-3 text-sm ${resumoPreco.prejuizo
+                    ? "bg-red-50 text-red-800 ring-1 ring-red-300 dark:bg-red-500/10 dark:text-red-200 dark:ring-red-400/40"
+                    : "bg-emerald-50 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100"}`}
+                >
+                  <p className="font-semibold">{resumoPreco.prejuizo ? "Prejuízo! " : ""}{resumoPreco.texto}</p>
+                  {resumoPreco.prejuizo && <p className="mt-1 text-xs font-semibold">O preço de venda está menor que o custo.</p>}
+                  {resumoPreco.semCusto && <p className="mt-1 text-xs">Coloque o custo para ver a margem e o lucro.</p>}
+                  <p className="mt-1 text-xs opacity-90">Markup = acréscimo sobre o custo. Margem = o que sobra da venda.</p>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="flex gap-3">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
                 <label className={labelStyle}>{tipoProduto === "copao" ? "Preço do copão" : tipoProduto === "garrafa" ? "Preço da garrafa fechada" : "Preço"}</label>
@@ -915,6 +1011,8 @@ export default function ProdutosPage() {
               <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">
                 Custo {reais(custoCombo)} · Lucro por copão: {reais((Number(form.preco) - custoCombo))}
               </p>
+            )}
+            </>
             )}
             {tipoProduto === "garrafa" && Number(form.conteudoMl) > 0 && Number(form.custo) > 0 && (
               <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">
@@ -1194,6 +1292,37 @@ export default function ProdutosPage() {
                 />
                 <span className="text-xs text-slate-600 dark:text-slate-300">Só precisa se a loja emitir cupom/nota. Quem sabe o código é o contador ou a nota de compra.</span>
               </div>
+              {comPrecificacao && (
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex min-w-0 flex-col justify-end gap-1">
+                      <label className={labelStyle} htmlFor="produto-cst-ibs-cbs">CST-IBS/CBS (opcional)</label>
+                      <input
+                        id="produto-cst-ibs-cbs"
+                        value={form.cstIbsCbs ?? ""}
+                        onChange={(e) => setForm({ ...form, cstIbsCbs: e.target.value.replace(/\D/g, "").slice(0, 3) })}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="3 números"
+                        className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+                      />
+                    </div>
+                    <div className="flex min-w-0 flex-col justify-end gap-1">
+                      <label className={labelStyle} htmlFor="produto-cclasstrib">cClassTrib (opcional)</label>
+                      <input
+                        id="produto-cclasstrib"
+                        value={form.cClassTrib ?? ""}
+                        onChange={(e) => setForm({ ...form, cClassTrib: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="6 números"
+                        className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+                      />
+                    </div>
+                  </div>
+                  <span className="text-xs text-slate-600 dark:text-slate-300">Códigos novos do IBS e da CBS, que a nota vai pedir a partir de 2027. Quem indica é o contador da loja.</span>
+                </div>
+              )}
               </div>
             </details>
             )}
