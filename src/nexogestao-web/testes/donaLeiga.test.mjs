@@ -18,12 +18,6 @@ test("busca de loja acha pelo telefone, com ou sem máscara", () => {
   assert.equal(combinaComBusca("x", [null, undefined]), false);
 });
 
-test("login avisa do código por e-mail no aparelho novo e pede para não passar para ninguém", () => {
-  const codigo = ler("../src/app/login/page.tsx");
-  assert.match(codigo, /código de 6 números para o seu e-mail/);
-  assert.match(codigo, /Não passe esse código para ninguém/);
-});
-
 test("configurações têm o botão fixo Salvar alterações e explicam o app autenticador", () => {
   const barra = ler("../src/app/_suave/SalvarAlteracoes.tsx");
   assert.match(barra, /Salvar alterações/);

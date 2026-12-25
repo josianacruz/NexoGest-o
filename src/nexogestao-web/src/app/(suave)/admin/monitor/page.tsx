@@ -87,7 +87,7 @@ export default function MonitorPage() {
       setRespostaMs(Math.round(performance.now() - inicio));
       setErro(null);
     } catch (e) {
-      setErro(textoDoErro(e, "A API não respondeu.") + " No plano grátis ela pode levar cerca de 1 minuto para acordar.");
+      setErro(textoDoErro(e, "A API não respondeu."));
     } finally {
       setConferidoEm(new Date());
       setBuscando(false);
@@ -145,7 +145,7 @@ export default function MonitorPage() {
             <p className={`text-sm ${SUAVE.textoSuave}`}>
               Servidor {erro ? "não respondeu" : `respondeu em ${respostaMs} ms`} · banco {dados.banco.ok ? `em ${dados.banco.ms} ms` : "fora do ar"} · {dados.pedidos.errosUltimas24h ? `${dados.pedidos.errosUltimas24h} erro(s) nas últimas 24 h` : "nenhum erro"}
             </p>
-            {acabouDeAcordar(dados.pedidos.ligadoDesde, agora) && <p className={`text-xs ${SUAVE.textoFraco}`}>O servidor acabou de acordar. No plano grátis ele dorme depois de 15 minutos sem uso.</p>}
+            {acabouDeAcordar(dados.pedidos.ligadoDesde, agora) && <p className={`text-xs ${SUAVE.textoFraco}`}>Servidor reiniciou há pouco.</p>}
             {dados.pedidos.erros.length > 0 && (
               <details className="text-xs">
                 <summary className={`cursor-pointer ${SUAVE.textoSuave}`}>Ver os últimos erros</summary>

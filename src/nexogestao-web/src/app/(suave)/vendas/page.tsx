@@ -1,6 +1,4 @@
 "use client";
-import PorQueDesligado from "../../_components/PorQueDesligado";
-import { motivoDeFechar } from "../../../lib/motivoDesligado";
 
 import { reais } from "../../../lib/dinheiro";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -22,10 +20,11 @@ import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, mudarQuantidadeNoCarrinho, somarNoCarrinho, type ResultadoDaBusca } from "../../../lib/codigoBarras";
 import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
 import { conferirPrecoCombinado, descontoEmReais, descontoPorValorFinal, lerValor } from "../../../lib/desconto";
-import { filtrarParaVenda, rotuloParaVenda, textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
+import { textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
+import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../lib/campos";
 
 interface Produto {
   id: number;
@@ -72,6 +71,22 @@ interface Venda {
   cancelada?: boolean;
 }
 
+interface NotaFiscal {
+  vendaId: number;
+  status: string;
+  mensagem?: string | null;
+  chaveAcesso?: string | null;
+  urlDanfe?: string | null;
+}
+
+const TEXTO_DA_NOTA: Record<string, string> = {
+  NaoEmitida: "Cupom não emitido",
+  Pendente: "Cupom pendente",
+  Autorizada: "Cupom autorizado",
+  Rejeitada: "Cupom recusado",
+  Cancelada: "Cupom cancelado",
+};
+
 interface ItemSemEstoque {
   produtoId: number;
   produtoNome: string;
@@ -105,7 +120,7 @@ export default function VendasPage() {
 function VendasConteudo() {
   const searchParams = useSearchParams();
   // Igual ao balcão de verdade: sem caixa aberto, a venda não começa (a API também confere).
-  const { liberado: caixaLiberado } = useCaixa();
+  const { liberado: caixaLiberado, recarregar: recarregarCaixa } = useCaixa();
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -116,6 +131,26 @@ function VendasConteudo() {
   const [produtoSelecionado, setProdutoSelecionado] = useState("");
   const [quantidade, setQuantidade] = useState("1");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
+  const [modoEntrega, setModoEntrega] = useState<"Retirada" | "Entrega">("Retirada");
+  const [cepEntrega, setCepEntrega] = useState("");
+  const [enderecoEntrega, setEnderecoEntrega] = useState("");
+  const [numeroEntrega, setNumeroEntrega] = useState("");
+  const [bairroEntrega, setBairroEntrega] = useState("");
+  const [cidadeEntrega, setCidadeEntrega] = useState("");
+  const [telefoneEntrega, setTelefoneEntrega] = useState("");
+  const [taxaEntrega, setTaxaEntrega] = useState("");
+  const [motoboy, setMotoboy] = useState("");
+  // CEP completo preenche endereço e bairro sozinho; o número a pessoa põe no campo ao lado.
+  async function aoDigitarCepEntrega(valor: string) {
+    const cep = mascaraCEP(valor);
+    setCepEntrega(cep);
+    if (soDigitos(cep).length !== 8) return;
+    const partes = await buscarPartesDoCep(cep);
+    if (!partes) return;
+    if (partes.rua) setEnderecoEntrega(partes.rua);
+    if (partes.bairro) setBairroEntrega(partes.bairro);
+    setCidadeEntrega(partes.cidadeUf);
+  }
   const [clienteSelecionado, setClienteSelecionado] = useState("");
   const [valorRecebido, setValorRecebido] = useState("");
   // Desconto na hora: preço combinado por produto (texto do campo) e desconto no total da venda.
@@ -128,6 +163,8 @@ function VendasConteudo() {
   const [formaPagamentoRecebimento, setFormaPagamentoRecebimento] = useState("Pix");
   const [erro, setErro] = useState<string | null>(null);
   const [avisoEstoque, setAvisoEstoque] = useState<string | null>(null);
+  const [mensagemSucesso, setMensagemSucesso] = useState<{ texto: string; entrega: boolean } | null>(null);
+  const jaPreencheuDaUrl = useRef(false);
   const [valorPagamento, setValorPagamento] = useState<Record<number, string>>({});
   const [formaPagamentoQuitacao, setFormaPagamentoQuitacao] = useState<Record<number, string>>({});
   // Aviso ao lado do "registrar" de cada venda fiado (valor vazio, zero, acima da dívida ou erro da API).
@@ -135,8 +172,6 @@ function VendasConteudo() {
   const [salvando, setSalvando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
-  // Busca do produto na nova venda: digitar "jesus" mostra o Jesus e os combos que têm Jesus.
-  const [buscaProduto, setBuscaProduto] = useState("");
   const [filtroPagamento, setFiltroPagamento] = useState("");
   const [vendaDetalhe, setVendaDetalhe] = useState<Venda | null>(null);
   // Cancelar ou excluir pede um segundo toque de confirmação dentro da própria janela da venda.
@@ -144,6 +179,10 @@ function VendasConteudo() {
   const [erroDetalhe, setErroDetalhe] = useState<string | null>(null);
   const [itensSemEstoque, setItensSemEstoque] = useState<ItemSemEstoque[]>([]);
   const [periodoSemEstoque, setPeriodoSemEstoque] = useState<PeriodoSemEstoque>("dia");
+  // Cupom da venda que acabou de sair e do detalhe aberto (nota desligada também mostra o status, sem gastar).
+  const [ultimaVendaId, setUltimaVendaId] = useState<number | null>(null);
+  const [nota, setNota] = useState<NotaFiscal | null>(null);
+  const [emitindoNota, setEmitindoNota] = useState(false);
 
   const [mostrarNovaVenda, setMostrarNovaVenda] = useState(false);
   const [interesseId, setInteresseId] = useState<number | null>(null);
@@ -214,6 +253,9 @@ function VendasConteudo() {
 
   // Chegando de um Interesse já vem tudo escolhido — só falta o pagamento.
   function preencherAPartirDaUrl() {
+    // Só na abertura da tela: recarregar depois de finalizar não pode reabrir a Nova venda (?nova=1).
+    if (jaPreencheuDaUrl.current) return;
+    jaPreencheuDaUrl.current = true;
     const idInteresse = searchParams.get("interesseId");
     const clienteId = searchParams.get("clienteId");
     const produtoId = searchParams.get("produtoId");
@@ -261,11 +303,11 @@ function VendasConteudo() {
   function adicionarAoCarrinho() {
     const produto = produtos.find((p) => p.id === Number(produtoSelecionado));
     if (!produto) return;
-
-    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
+    // Limpa a escolha antes de somar: toque repetido não adiciona a mesma quantidade de novo.
     setProdutoSelecionado("");
-    setBuscaProduto("");
     setQuantidade("1");
+    campoCodigo.current?.limparAviso();
+    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
   }
 
   // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1). Digitado também aceita o nome.
@@ -280,7 +322,7 @@ function VendasConteudo() {
         : buscarPorCodigoOuNome(produtos, digitado);
     if (busca.tipo === "varios") {
       const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
-      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Toque no produto na lista.`, tipo: "erro" };
     }
     if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
     if (busca.tipo === "codigoNovo") {
@@ -289,18 +331,23 @@ function VendasConteudo() {
       return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
     }
     const produto = busca.produto;
-    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
-    setCarrinho((atual) => somarNoCarrinho(atual, produto));
-    return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+    // Pela câmera, o produto já entra no carrinho (dá para bipar vários seguidos).
+    // Digitando, ele só fica escolhido: a pessoa confere a quantidade e toca em + Adicionar.
+    if (digitado === undefined) {
+      const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
+      setCarrinho((atual) => somarNoCarrinho(atual, produto));
+      return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+    }
+    setProdutoSelecionado(String(produto.id));
+    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
-  // Toque numa sugestão da lista que aparece enquanto digita.
+  // Toque numa sugestão da lista que aparece enquanto digita: só escolhe, quem adiciona é o botão.
   function escolherSugestao(produtoId: number): AvisoDaLeitura {
     const produto = produtos.find((p) => p.id === produtoId);
     if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
-    const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
-    setCarrinho((atual) => somarNoCarrinho(atual, produto));
-    return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
+    setProdutoSelecionado(String(produto.id));
+    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
   function removerDoCarrinho(produtoId: number) {
@@ -354,6 +401,7 @@ function VendasConteudo() {
   async function finalizarVenda(manterAberta = false): Promise<{ id: number; total: number } | null> {
     if (salvando) return null;
     setErro(null);
+    setMensagemSucesso(null);
     const token = getToken();
     if (!token || !empresaId || carrinho.length === 0) return null;
 
@@ -371,9 +419,45 @@ function VendasConteudo() {
       return null;
     }
 
+    if (comandasHabilitadas && modoEntrega === "Entrega" && (!enderecoEntrega.trim() || !numeroEntrega.trim() || !bairroEntrega.trim() || !telefoneEntrega.trim())) {
+      setErro("Para entrega, informe endereço, número, bairro e telefone do cliente.");
+      return null;
+    }
+
     setSalvando(true);
     setAvisoEstoque(null);
     try {
+      // Entrega lançada no caixa (telefone/WhatsApp): vira comanda aberta e cai em Entregas;
+      // o pagamento é fechado na comanda ao entregar, igual ao pedido do site.
+      if (comandasHabilitadas && modoEntrega === "Entrega" && !interesseId) {
+        const resEntrega = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            nomeCliente: clientes.find((c) => String(c.id) === clienteSelecionado)?.nome ?? null,
+            modo: "Entrega",
+            celular: telefoneEntrega.trim(),
+            endereco: `${enderecoEntrega.trim()}, ${numeroEntrega.trim()} - ${bairroEntrega.trim()}${cidadeEntrega ? `, ${cidadeEntrega}` : ""}${cepEntrega ? ` - CEP ${cepEntrega}` : ""}`,
+            entregador: motoboy.trim() || null,
+            observacao: taxaEntrega.trim() ? `Taxa de entrega: R$ ${taxaEntrega.trim()}` : null,
+            itens: carrinho.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+          }),
+        });
+        if (!resEntrega.ok) {
+          setErro(await mensagemDeErro(resEntrega, "Não foi possível lançar a entrega."));
+          return null;
+        }
+        const comanda = await resEntrega.json().catch(() => null);
+        setCarrinho([]); setCepEntrega(""); setEnderecoEntrega(""); setNumeroEntrega(""); setBairroEntrega(""); setCidadeEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
+        setModoEntrega("Retirada");
+        setProdutoSelecionado(""); setQuantidade("1"); setFormaPagamento("PIX");
+        if (!manterAberta) setMostrarNovaVenda(false);
+        setMensagemSucesso({ texto: `Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""} — Total: R$ ${totalCarrinho.toFixed(2).replace(".", ",")}. Acompanhe em Entregas.`, entrega: true });
+        await carregarTudo();
+        recarregarCaixa();
+        return { id: Number(comanda?.id ?? 0), total: totalCarrinho };
+      }
+
       // Venda que veio de um Interesse usa o endpoint que já cuida de marcar
       // o interesse como vendido — o restante (cobrança, estoque) é o mesmo.
       const url = interesseId
@@ -418,11 +502,9 @@ function VendasConteudo() {
       }
 
       const data = await res.json().catch(() => null);
-      if (data?.estoqueNegativo?.length > 0) {
-        setAvisoEstoque(
-          `Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
-        );
-      }
+      const avisoNegativo = data?.estoqueNegativo?.length > 0
+        ? ` Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
+        : "";
 
       // Confirmação para o caixa: só depois que o servidor gravou. Venda no fiado sem entrada ainda não é pagamento.
       const totalVenda = Number(data?.total ?? 0);
@@ -431,6 +513,11 @@ function VendasConteudo() {
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalVenda || undefined, forma: formaPagamento });
 
       setCarrinho([]);
+      setProdutoSelecionado("");
+      setQuantidade("1");
+      setFormaPagamento("PIX");
+      setTipoDesconto("R$");
+      setModoEntrega("Retirada");
       setValorRecebido("");
       setPrecosCombinados({});
       setEditandoPreco(null);
@@ -444,8 +531,15 @@ function VendasConteudo() {
         setClienteInteresseNome(null);
         router.replace("/vendas");
       }
+      if (data?.id) {
+        setUltimaVendaId(Number(data.id));
+        setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
+      }
+      const totalFinal = totalVenda > 0 ? totalVenda : totalCarrinho;
+      setMensagemSucesso({ texto: `Venda finalizada — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${avisoNegativo}`, entrega: false });
       await carregarTudo();
-      return data?.id ? { id: Number(data.id), total: totalVenda > 0 ? totalVenda : totalCarrinho } : null; // vinda de Interesse: a API não devolve o total
+      recarregarCaixa();
+      return data?.id ? { id: Number(data.id), total: totalFinal } : null; // vinda de Interesse: a API não devolve o total
     } finally {
       setSalvando(false);
     }
@@ -542,7 +636,53 @@ function VendasConteudo() {
     setConfirmarAcao(null);
     setErroDetalhe(null);
     setVendaDetalhe(v);
+    setNota(v ? { vendaId: v.id, status: "NaoEmitida" } : null);
+    if (v && empresaId) {
+      const token = getToken();
+      if (token)
+        fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${v.id}/nota`, { headers: { Authorization: `Bearer ${token}` } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => d && setNota(d))
+          .catch(() => {});
+    }
   }
+
+  async function emitirCupom(vendaId: number) {
+    const token = getToken();
+    if (!token || !empresaId || emitindoNota) return;
+    setEmitindoNota(true);
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/vendas/${vendaId}/nota`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ modelo: 65 }),
+      });
+      const d = await res.json().catch(() => null);
+      if (d?.status) setNota(d);
+      else setNota({ vendaId, status: "Pendente", mensagem: d?.mensagem ?? "Não consegui emitir o cupom agora." });
+    } catch {
+      setNota({ vendaId, status: "Pendente", mensagem: textoSemResposta() });
+    } finally {
+      setEmitindoNota(false);
+    }
+  }
+
+  const blocoDoCupom = (vendaId: number) => (
+    <div className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{TEXTO_DA_NOTA[nota && nota.vendaId === vendaId ? nota.status : "NaoEmitida"] ?? "Cupom"}</span>
+        <button onClick={() => emitirCupom(vendaId)} disabled={emitindoNota} className={botaoSecundario}>
+          {emitindoNota ? "Emitindo…" : "Emitir cupom"}
+        </button>
+      </div>
+      {nota?.vendaId === vendaId && nota.mensagem && <p className="mt-1 text-sm text-black/60 dark:text-white/60">{nota.mensagem}</p>}
+      {nota?.vendaId === vendaId && nota.urlDanfe && (
+        <a href={nota.urlDanfe} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-semibold underline">
+          Abrir o cupom
+        </a>
+      )}
+    </div>
+  );
 
   // Cancelar: a venda fica na lista marcada como cancelada. Excluir: some de vez. Nos dois o estoque volta.
   async function desfazerVenda(acao: "cancelar" | "excluir") {
@@ -594,6 +734,19 @@ function VendasConteudo() {
 
         <AvisoCaixaFechado mostrar={!caixaLiberado} />
 
+        {mensagemSucesso && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-200" role="status">
+            <span className="flex-1">{mensagemSucesso.texto}</span>
+            {mensagemSucesso.entrega && (
+              <button type="button" onClick={() => router.push("/entregas")} className={`${botaoPrimario} whitespace-nowrap`}>
+                Ver em Entregas
+              </button>
+            )}
+          </div>
+        )}
+
+        {ultimaVendaId && !mostrarNovaVenda && <div className="mb-4">{blocoDoCupom(ultimaVendaId)}</div>}
+
         {mostrarNovaVenda && caixaLiberado && (
         <div className={`${cardStyle} p-5 mb-6`}>
           <div className="flex items-center justify-between mb-4">
@@ -620,90 +773,51 @@ function VendasConteudo() {
           )}
 
           {!interesseId && (
-            <div data-ajuda="venda-codigo" className="mb-3">
-              <label className={labelStyle}>Código de barras ou nome</label>
+            <div data-ajuda="venda-codigo" className="mb-4">
+              <label className={labelStyle}>Produto</label>
               <div className="mt-1">
                 <CampoCodigoBarras
                   ref={campoCodigo}
                   aoLer={lerCodigo}
                   cameraContinua
                   autoFocus
+                  placeholder="Procure pelo nome ou código (/ mostra todos)"
                   tituloDaCamera="Passe os produtos da venda"
                   sugestoes={(t) => linhasDeProduto(produtos, t)}
                   aoEscolher={escolherSugestao}
                 />
               </div>
-            </div>
-          )}
-
-          {!interesseId && (
-            <div className="flex flex-wrap gap-3 items-end mb-4">
-              <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
-                <label className={labelStyle} htmlFor="venda-busca-produto">Ou escolha pelo nome</label>
-                <input
-                  id="venda-busca-produto"
-                  type="search"
-                  value={buscaProduto}
-                  onChange={(e) => {
-                    const termo = e.target.value;
-                    setBuscaProduto(termo);
-                    // Já deixa escolhido o primeiro que aparece (combo primeiro), para vender com um toque.
-                    const achados = filtrarParaVenda(produtos, termo);
-                    setProdutoSelecionado(termo.trim() && achados.length > 0 ? String(achados[0].id) : "");
-                  }}
-                  placeholder="Digite o nome do produto"
-                  autoComplete="off"
-                  className={inputStyle}
-                />
-                <select data-ajuda="venda-produto"
-                  aria-label="Produto"
-                  value={produtoSelecionado}
-                  onChange={(e) => setProdutoSelecionado(e.target.value)}
-                  className={inputStyle}
-                >
-                  <option value="">
-                    {buscaProduto.trim() && filtrarParaVenda(produtos, buscaProduto).length === 0 ? "Nenhum produto com esse nome" : "Selecione um produto"}
-                  </option>
-                  {filtrarParaVenda(produtos, buscaProduto).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {rotuloParaVenda(p)}
-                    </option>
-                  ))}
-                </select>
+              {produtoSelecionado && (
+                <p className="mt-2 text-sm font-medium">
+                  Escolhido: {produtos.find((p) => p.id === Number(produtoSelecionado))?.nome}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-3 items-end">
+                <div className="flex flex-col gap-1">
+                  <label className={labelStyle}>Qtd.</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={quantidade}
+                    onChange={(e) => setQuantidade(e.target.value)}
+                    className={`${inputStyle} w-20`}
+                  />
+                </div>
+                <button type="button" onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={produtoSelecionado ? botaoPrimario : botaoSecundario}>
+                  + Adicionar
+                </button>
+                {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>}
               </div>
-              <div className="flex flex-col gap-1">
-                <label className={labelStyle}>Qtd.</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={quantidade}
-                  onChange={(e) => setQuantidade(e.target.value)}
-                  className={`${inputStyle} w-20`}
-                />
-              </div>
-              <button onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={botaoSecundario} title={produtoSelecionado ? undefined : "Escolha um produto primeiro"}>
-                {produtoSelecionado ? "+ Adicionar" : "Escolha um produto"}
-              </button>
             </div>
           )}
 
           {carrinho.length > 0 && (
             <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden mb-4">
-              <table className="tabela-cartoes w-full text-sm">
-                <thead>
-                  <tr className="text-left text-black/60 dark:text-white/60 bg-black/[0.02] dark:bg-white/[0.03]">
-                    <th className="py-2 px-3 font-medium">Produto</th>
-                    <th className="py-2 px-3 font-medium">Qtd.</th>
-                    <th className="py-2 px-3 font-medium">Preço</th>
-                    <th className="py-2 px-3 font-medium">Subtotal</th>
-                    <th className="py-2 px-3"></th>
-                  </tr>
-                </thead>
-                <tbody>
+              <ul className="divide-y divide-black/5 dark:divide-white/5 text-sm">
                   {carrinho.map((item) => (
-                    <tr key={item.produtoId} className="border-t border-black/5 dark:border-white/5">
-                      <td className="py-2 px-3">{item.nome}</td>
-                      <td className="py-2 px-3">
+                    <li key={item.produtoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                      <span className="min-w-28 flex-1 truncate font-medium">{item.nome}</span>
+                      <span className="flex items-center">
                         {interesseId ? (
                           item.quantidade
                         ) : (
@@ -712,23 +826,23 @@ function VendasConteudo() {
                               type="button"
                               aria-label={`Tirar um ${item.nome}`}
                               onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, -1))}
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                              className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
                             >
                               −
                             </button>
-                            <span className="min-w-6 text-center font-semibold">{item.quantidade}</span>
+                            <span className="min-w-5 text-center font-semibold">{item.quantidade}</span>
                             <button
                               type="button"
                               aria-label={`Mais um ${item.nome}`}
                               onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, 1))}
-                              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
+                              className="grid h-8 w-8 place-items-center rounded-xl bg-slate-100 text-base font-bold dark:bg-slate-700"
                             >
                               +
                             </button>
                           </div>
                         )}
-                      </td>
-                      <td className="py-2 px-3">
+                      </span>
+                      <span className="text-xs text-black/60 dark:text-white/60">
                         <span className={precoCombinado(item) !== null ? "text-slate-500 line-through" : ""}>
                           {textoDasFaixas(item.precoUnitario, produtos.find((p) => p.id === item.produtoId)?.faixasPreco)}
                         </span>
@@ -763,19 +877,18 @@ function VendasConteudo() {
                           conferirPrecoCombinado(lerValor(precosCombinados[item.produtoId]), subtotalNormal(item), item.quantidade).erro && (
                             <div className="mt-1 text-xs text-red-600">O preço combinado não pode ser maior que o normal.</div>
                           )}
-                      </td>
-                      <td className="py-2 px-3 font-medium">{reais(subtotalDoItem(item))}</td>
-                      <td className="py-2 px-3 text-right">
+                      </span>
+                      <span className="font-semibold">{reais(subtotalDoItem(item))}</span>
+                      <span>
                         {!interesseId && (
                           <button onClick={() => removerDoCarrinho(item.produtoId)} className="text-red-600 hover:underline text-xs font-medium">
                             remover
                           </button>
                         )}
-                      </td>
-                    </tr>
+                      </span>
+                    </li>
                   ))}
-                </tbody>
-              </table>
+              </ul>
             </div>
           )}
 
@@ -833,10 +946,37 @@ function VendasConteudo() {
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3 mb-4">
-            <span className="text-sm font-medium text-black/70 dark:text-white/70">Total da venda</span>
-            <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{reais(totalCarrinho)}</span>
-          </div>
+          {comandasHabilitadas && (
+            <div className="mb-4 flex flex-col gap-2">
+              <span className={labelStyle}>Como o cliente recebe?</span>
+              <div className="flex gap-2">
+                {(["Retirada", "Entrega"] as const).map((m) => (
+                  <button key={m} type="button" onClick={() => setModoEntrega(m)}
+                    className={modoEntrega === m ? botaoPrimario : botaoSecundario}>
+                    {m === "Entrega" ? "🛵 Entrega" : "🏪 Retirada"}
+                  </button>
+                ))}
+              </div>
+              {modoEntrega === "Entrega" && (
+                <div className="flex flex-wrap gap-2">
+                  <input value={cepEntrega} onChange={(e) => void aoDigitarCepEntrega(e.target.value)}
+                    placeholder="CEP" inputMode="numeric" className={`${inputStyle} w-32`} />
+                  <input value={enderecoEntrega} onChange={(e) => setEnderecoEntrega(e.target.value)}
+                    placeholder="Endereço (rua)" className={`${inputStyle} min-w-[220px] flex-1`} />
+                  <input value={numeroEntrega} onChange={(e) => setNumeroEntrega(e.target.value)}
+                    placeholder="Número" className={`${inputStyle} w-24`} />
+                  <input value={bairroEntrega} onChange={(e) => setBairroEntrega(e.target.value)}
+                    placeholder="Bairro" className={`${inputStyle} w-44`} />
+                  <input value={telefoneEntrega} onChange={(e) => setTelefoneEntrega(mascaraTelefone(e.target.value))}
+                    placeholder="Telefone do cliente" className={`${inputStyle} w-40`} />
+                  <input value={taxaEntrega} onChange={(e) => setTaxaEntrega(e.target.value)}
+                    placeholder="Taxa (R$)" inputMode="decimal" className={`${inputStyle} w-28`} />
+                  <input value={motoboy} onChange={(e) => setMotoboy(e.target.value)}
+                    placeholder="Motoboy (opcional)" className={`${inputStyle} w-40`} />
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-3 items-end mb-4">
             <div className="flex flex-col gap-1">
@@ -872,7 +1012,7 @@ function VendasConteudo() {
                   />
                   <input
                     value={clienteNovoTelefone}
-                    onChange={(e) => setClienteNovoTelefone(e.target.value)}
+                    onChange={(e) => setClienteNovoTelefone(mascaraTelefone(e.target.value))}
                     placeholder="Celular (opcional)"
                     className={`${inputStyle} w-36`}
                   />
@@ -1038,25 +1178,36 @@ function VendasConteudo() {
             {erro && <p className="text-sm text-red-600">{erro}</p>}
           </div>
 
-          <div className="flex flex-col items-end gap-1">
-            <button data-ajuda="venda-finalizar"
-              onClick={() => finalizarVenda()}
-              disabled={
-                carrinho.length === 0 ||
-                salvando ||
-                (precisaDeCliente && !clienteSelecionado) ||
-                (formaPagamento === "Fiado" && !dataVencimento) ||
-                !!erroValorFinal
-              }
-              className={`${botaoPrimario} w-full sm:w-auto`}
-            >
-              {salvando ? "Salvando..." : "Finalizar venda"}
-            </button>
-            {!salvando && (
-              <PorQueDesligado
-                motivo={motivoDeFechar({ semItens: carrinho.length === 0, precisaDeCliente, temCliente: !!clienteSelecionado, fiado: formaPagamento === "Fiado", temVencimento: !!dataVencimento, erroNoValor: erroValorFinal })}
-              />
+          {/* Total e finalizar no fluxo normal da tela: barra fixa tampava os campos no celular. */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/40">
+            {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
+              <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
+                {carrinho.length === 0
+                  ? "Bipe ou procure um produto para começar a venda."
+                  : precisaDeCliente && !clienteSelecionado
+                    ? "Escolha o cliente para poder finalizar."
+                    : "Informe a data de vencimento do fiado para poder finalizar."}
+              </p>
             )}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-medium text-black/60 dark:text-white/60">Total</div>
+                <div className="whitespace-nowrap text-xl font-bold text-indigo-600 dark:text-indigo-400">{reais(totalCarrinho)}</div>
+              </div>
+              <button data-ajuda="venda-finalizar"
+                onClick={() => finalizarVenda()}
+                disabled={
+                  carrinho.length === 0 ||
+                  salvando ||
+                  (precisaDeCliente && !clienteSelecionado) ||
+                  (formaPagamento === "Fiado" && !dataVencimento) ||
+                  !!erroValorFinal
+                }
+                className={`${botaoPrimario} w-full whitespace-nowrap`}
+              >
+                {salvando ? "Salvando..." : "Finalizar venda"}
+              </button>
+            </div>
           </div>
         </div>
         )}
@@ -1102,11 +1253,13 @@ function VendasConteudo() {
           </div>
         )}
 
+        {!mostrarNovaVenda && (
+        <section className="mt-10 border-t border-black/10 pt-6 dark:border-white/10">
         <h2 data-ajuda="venda-historico" className="text-sm font-semibold mb-4">Histórico de vendas</h2>
 
         {vendas.length > 0 && (
           <div className="flex flex-wrap gap-3 mb-4">
-            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome do cliente..." className="max-w-xs flex-1" />
+            <SearchInput value={busca} onChange={setBusca} placeholder="Buscar cliente (/ mostra todos)" className="max-w-xs flex-1" />
             <select
               value={filtroPagamento}
               onChange={(e) => setFiltroPagamento(e.target.value)}
@@ -1233,6 +1386,8 @@ function VendasConteudo() {
             </tbody>
           </table>
         </div>
+        </section>
+        )}
       </main>
 
       {vendaDetalhe && (
@@ -1293,6 +1448,8 @@ function VendasConteudo() {
             {vendaDetalhe.saldoDevedor != null && vendaDetalhe.saldoDevedor > 0 && (
               <p className="text-amber-600 font-medium">Saldo devedor: {reais(vendaDetalhe.saldoDevedor)}</p>
             )}
+
+            {!vendaDetalhe.cancelada && blocoDoCupom(vendaDetalhe.id)}
 
             {vendaDetalhe.cancelada && (
               <p className="rounded-lg bg-rose-50 px-3 py-2 font-medium text-rose-700 dark:bg-rose-400/10 dark:text-rose-200">

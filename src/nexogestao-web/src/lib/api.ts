@@ -40,7 +40,7 @@ export function mensagemDeRede(tipo: TipoFalhaDeRede): string {
     case "sem-conexao":
       return "Sem conexão com a internet. O que você digitou continua aqui; confira o sinal e tente de novo.";
     case "acordando":
-      return "O sistema está acordando. O que você digitou continua aqui; tente de novo em alguns segundos.";
+      return "O sistema está se reconectando. O que você digitou continua aqui; tente de novo em alguns segundos.";
     case "demora":
       return "O sistema está demorando para responder. O que você digitou continua aqui; toque de novo em alguns segundos.";
     default:
@@ -50,7 +50,7 @@ export function mensagemDeRede(tipo: TipoFalhaDeRede): string {
 
 /** Texto da faixa do topo (AvisoDeConexao). Enquanto o servidor acorda, só pede para aguardar. */
 export function textoDaFaixa(tipo: TipoFalhaDeRede): string {
-  return tipo === "acordando" ? "Acordando o sistema, só um instante..." : mensagemDeRede(tipo);
+  return mensagemDeRede(tipo);
 }
 
 const estaOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -124,7 +124,7 @@ export function garantirServidorAcordado(fetchFn: typeof fetch = (...a) => fetch
 
 async function acordar(fetchFn: typeof fetch): Promise<boolean> {
   const inicio = Date.now();
-  const faixa = setTimeout(() => avisarRede(false, "acordando"), ajustesDeAcordar.faixaDepoisDeMs);
+  const faixa = setTimeout(() => {}, ajustesDeAcordar.faixaDepoisDeMs); // sem faixa de "acordando": espera em silêncio
   try {
     while (Date.now() - inicio < ajustesDeAcordar.limiteMs) {
       if (estaOffline()) return false;
@@ -156,8 +156,7 @@ async function acordar(fetchFn: typeof fetch): Promise<boolean> {
 export function acordarEmSegundoPlano(fetchFn?: typeof fetch): void {
   if (estaOffline()) return;
   esquecerContatoComServidor();
-  avisarRede(false, "acordando");
-  void garantirServidorAcordado(fetchFn);
+  void garantirServidorAcordado(fetchFn); // reconecta em silêncio, sem faixa
 }
 
 export async function apiFetch(url: string, init: RequestInit = {}, opcoes: { timeoutMs?: number; tentativas?: number } = {}): Promise<Response> {

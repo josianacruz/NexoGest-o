@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 export const API = "http://127.0.0.1:5104";
 let ipN = Math.floor(Math.random() * 60000);
-export function novoIp() { return `10.9.${Math.floor(ipN/250)}.${(ipN++%250)+1}`; }
+// Endereços da faixa 198.18.0.0/15 (reservada para testes, mas o servidor os trata como de fora): os internos (10.x)
+// são pulados pelo servidor, que procura o IP de verdade de quem está usando (IpDoVisitante).
+export function novoIp() { return `198.${18 + (Math.floor(ipN/250/250) % 2)}.${Math.floor(ipN/250) % 250}.${(ipN++%250)+1}`; }
 export async function req(method, path, body, token, ip) {
   const h = { "Content-Type": "application/json", "X-Forwarded-For": ip ?? novoIp() };
   if (token) h.Authorization = `Bearer ${token}`;

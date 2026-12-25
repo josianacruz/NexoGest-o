@@ -50,6 +50,7 @@ export const ROTAS_DOS_MODULOS: { prefixo: string; modulo: string }[] = [
   { prefixo: "/comandas", modulo: "Comandas" },
   { prefixo: "/pedidos-online", modulo: "Comandas" },
   { prefixo: "/entregas", modulo: "Comandas" },
+  { prefixo: "/cozinha", modulo: "Comandas" },
   { prefixo: "/agenda", modulo: "Agenda" },
   { prefixo: "/contas", modulo: "Agenda" },
   { prefixo: "/avaliacoes", modulo: "Agenda" },

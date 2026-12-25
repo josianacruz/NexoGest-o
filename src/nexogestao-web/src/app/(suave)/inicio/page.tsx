@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { obterNomeDoUsuario } from "../../../lib/auth";
 import AgendamentoRapido, { type ClienteResumo } from "../../_suave/AgendamentoRapido";
 import AgendaDia from "../../_suave/AgendaDia";
@@ -18,6 +19,7 @@ import { SUAVE, brl } from "../../_suave/tokens";
 // Início: novidades (Stories), atalhos grandes, agenda do dia em cartões e clientes.
 export default function InicioPage() {
   const { empresa, api } = useEmpresa();
+  const router = useRouter();
   const [modal, setModal] = useState(false);
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
   const [horario, setHorario] = useState<{ dia: string; hora: string } | null>(null);
@@ -29,6 +31,11 @@ export default function InicioPage() {
   const [aReceber, setAReceber] = useState(0);
 
   useEffect(() => setNomeUsuario(obterNomeDoUsuario()), []);
+
+  // Quem é da cozinha cai direto na tela dela: pedidos pra preparar, nada mais.
+  useEffect(() => {
+    if (empresa?.papel === "Cozinha") router.replace("/cozinha");
+  }, [empresa?.papel, router]);
 
   useEffect(() => {
     if (!empresa) return;
@@ -55,7 +62,7 @@ export default function InicioPage() {
   const dataBruta = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const dataHoje = dataBruta.charAt(0).toUpperCase() + dataBruta.slice(1);
   const tem = (m: string) => empresa.modulos.includes(m);
-  const blocos = blocosDoInicio(empresa.modulos, { podeAdministrar: empresa.podeAdministrar, comandasHabilitadas: empresa.comandasHabilitadas });
+  const blocos = blocosDoInicio(empresa.modulos, { podeAdministrar: empresa.podeAdministrar, comandasHabilitadas: empresa.comandasHabilitadas, papel: empresa.papel, tipoNegocio: empresa.tipoNegocio });
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 space-y-8">
@@ -96,6 +103,15 @@ export default function InicioPage() {
             </span>
             <span className="font-semibold">Comandas</span>
             <span className={`text-xs ${SUAVE.textoFraco}`}>Mesas e pedidos abertos</span>
+          </Link>
+        )}
+        {blocos.entregas && (
+          <Link href="/entregas" className={`${SUAVE.cartaoClicavel} flex flex-col items-start gap-2 bg-emerald-50 p-5 ring-2 ring-emerald-300 dark:bg-emerald-300/10 dark:ring-emerald-300/40`}>
+            <span className="text-4xl" aria-hidden="true">
+              🛵
+            </span>
+            <span className="text-lg font-bold">Entregas</span>
+            <span className={`text-xs ${SUAVE.textoFraco}`}>Pedidos a caminho</span>
           </Link>
         )}
         {blocos.interesses && (

@@ -19,6 +19,7 @@ import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
 import { telefoneDoCadastro } from "../../../lib/telefone";
+import { mascaraTelefone } from "../../../lib/campos";
 
 interface Cliente {
   id: number;

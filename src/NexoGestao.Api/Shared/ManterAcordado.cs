@@ -1,14 +1,14 @@
 namespace NexoGestao.Api.Shared;
 
 // Mantém a API acordada no Render grátis, que desliga o servidor depois de ~15 minutos sem visita.
-// A cada 10 minutos a própria API visita o seu endereço público (/health). O pedido sai pela internet e volta pela
+// A cada 5 minutos a própria API visita o seu endereço público (/health). O pedido sai pela internet e volta pela
 // porta da frente do Render, então conta como visita de verdade. /health não toca o banco: o Neon continua
 // dormindo quando ninguém usa. Só liga no Render (variável RENDER_EXTERNAL_URL, que o próprio Render cria);
 // nos testes e no computador não faz nada. O robô .github/workflows/manter-acordado.yml é a reserva: se o servidor
 // cair por algum motivo, ele acorda de novo.
 public static class ManterAcordado
 {
-    public static readonly TimeSpan Intervalo = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan Intervalo = TimeSpan.FromMinutes(5);
 
     public static Uri? EnderecoDaVisita(string? enderecoPublico)
     {

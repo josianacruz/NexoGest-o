@@ -10,7 +10,15 @@ using NexoGestao.Api.Vendas;
 
 namespace NexoGestao.Api.Comandas;
 
-public record AbrirComandaRequest(string? NomeCliente = null);
+public record AbrirComandaRequest(
+    string? NomeCliente = null,
+    // Lançada no caixa (telefone/WhatsApp): Retirar ou Entrega, com os itens do carrinho.
+    ModoPedido? Modo = null,
+    string? Celular = null,
+    string? Endereco = null,
+    string? Entregador = null,
+    string? Observacao = null,
+    List<AdicionarItemRequest>? Itens = null);
 public record AdicionarItemRequest(int ProdutoId, int Quantidade);
 public record AlterarQuantidadeRequest(int Quantidade);
 public record FecharComandaRequest(
@@ -40,6 +48,20 @@ public class ComandasController : TenantControllerBase
         if (Campos.NomeDeItem(request.NomeCliente, "o nome da comanda", 60, obrigatorio: false) is { } erroNome)
             return BadRequest(new { mensagem = erroNome });
 
+        if (request.Modo == ModoPedido.Entrega && string.IsNullOrWhiteSpace(request.Endereco))
+            return BadRequest(new { mensagem = "Informe o endereço para a entrega." });
+
+        var itens = new List<ItemComanda>();
+        foreach (var item in request.Itens ?? new())
+        {
+            var produto = await Context.Produtos.FirstOrDefaultAsync(p => p.Id == item.ProdutoId);
+            if (produto is null || !produto.Ativo || item.Quantidade <= 0)
+                return BadRequest(new { mensagem = "Item inválido no pedido." });
+            if (ConferirQuantidade(produto, item.Quantidade) is { } erroItem)
+                return BadRequest(new { mensagem = erroItem });
+            itens.Add(new ItemComanda { ProdutoId = produto.Id, Quantidade = item.Quantidade });
+        }
+
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
 
         var comanda = new Comanda
@@ -47,6 +69,13 @@ public class ComandasController : TenantControllerBase
             EmpresaId = empresaAutorizada.Value,
             Numero = ultimoNumero + 1,
             NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? null : Campos.Limpar(request.NomeCliente),
+            Modo = request.Modo,
+            Celular = string.IsNullOrWhiteSpace(request.Celular) ? null : Campos.Limpar(request.Celular),
+            Endereco = string.IsNullOrWhiteSpace(request.Endereco) ? null : Campos.Limpar(request.Endereco),
+            Entregador = string.IsNullOrWhiteSpace(request.Entregador) ? null : Campos.Limpar(request.Entregador),
+            Observacao = string.IsNullOrWhiteSpace(request.Observacao) ? null : Campos.Limpar(request.Observacao),
+            CodigoEntregador = request.Modo == ModoPedido.Entrega ? Guid.NewGuid().ToString("N")[..12] : null,
+            Itens = itens,
         };
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
@@ -79,6 +108,9 @@ public class ComandasController : TenantControllerBase
                 c.PagarPorPix,
                 c.ClienteAvisouPix,
                 c.Etapa,
+                c.PreparandoEm,
+                c.SaiuEm,
+                c.EntregueEm,
                 c.Entregador,
                 c.CodigoEntregador,
                 c.EntregadorId,
@@ -103,6 +135,9 @@ public class ComandasController : TenantControllerBase
             c.PagarPorPix,
             c.ClienteAvisouPix,
             c.Etapa,
+            c.PreparandoEm,
+            c.SaiuEm,
+            c.EntregueEm,
             c.Entregador,
             c.CodigoEntregador,
             c.EntregadorId,
@@ -352,6 +387,16 @@ public class ComandasController : TenantControllerBase
             estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
         }
 
+        // Copão: confere se tem ml suficiente nas garrafas da ficha.
+        var combosMl = await Combos.CarregarMlAsync(Context, comanda.Itens.Select(i => i.ProdutoId));
+        var baixasMl = Combos.BaixasMl(comanda.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl);
+        foreach (var (produtoId, ml) in baixasMl)
+        {
+            var garrafa = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
+            if (garrafa is not null && Combos.MlDisponivel(garrafa) < ml)
+                return BadRequest(new { mensagem = $"Estoque insuficiente de {garrafa.Nome} para a dose." });
+        }
+
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
         {
             if (request.ValorRecebido < total)
@@ -424,6 +469,8 @@ public class ComandasController : TenantControllerBase
 
         foreach (var (produtoId, estoqueFinal) in estoqueFinalPorProduto)
             await EstoqueUtil.DefinirEstoqueAsync(Context, produtoId, estoqueFinal);
+
+        await Combos.AplicarBaixasMlAsync(Context, baixasMl);
 
         await transacao.CommitAsync();
 

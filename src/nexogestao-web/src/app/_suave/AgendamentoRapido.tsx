@@ -2,6 +2,7 @@
 import { mascaraTelefone } from "../../lib/campos";
 
 import { combina } from "../../lib/buscaRapida";
+import { mascaraTelefone } from "../../lib/campos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { criarLinkWhatsApp } from "../../lib/whatsapp";
 import { janelaDoDia, type DiaTrabalho } from "../../lib/horarioTrabalho";

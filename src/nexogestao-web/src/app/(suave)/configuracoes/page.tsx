@@ -13,12 +13,14 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { NICHOS, type Nicho } from "../../_suave/CamposDoNicho";
 import HorarioDeTrabalho from "../../_suave/HorarioDeTrabalho";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
+import FiscalDaLojaForm from "../../_suave/fiscal/FiscalDaLojaForm";
 import RamoDoNegocio from "../../_suave/RamoDoNegocio";
 import { SalvarAlteracoesProvider, usePendente } from "../../_suave/SalvarAlteracoes";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
 import { avisoWhatsAppSalvo, exemplosDoNome, nichosDoRamo, ondeApareceONome, paraQueServeOWhatsApp, ramoDaLoja } from "../../../lib/textosDoRamo";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas, esquecerMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { mascaraTelefone } from "../../../lib/campos";
 
 // 5511912345678 → (11) 91234-5678 (só para mostrar; a API guarda os dígitos)
 function formatarZap(digitos: string) {
@@ -313,7 +315,7 @@ function Configuracoes() {
               <label htmlFor="zap-loja" className={labelStyle}>
                 Número com DDD
               </label>
-              <input id="zap-loja" className={`${inputStyle} w-full`} type="tel" inputMode="tel" autoComplete="off" placeholder="(11) 91234-5678" value={whatsapp} maxLength={20} disabled={!ehDono} onChange={(e) => setWhatsapp(e.target.value)} />
+              <input id="zap-loja" className={`${inputStyle} w-full`} type="tel" inputMode="tel" autoComplete="off" placeholder="(11) 91234-5678" value={whatsapp} maxLength={20} disabled={!ehDono} onChange={(e) => setWhatsapp(mascaraTelefone(e.target.value))} />
             </div>
             {avisoZap && (
               <p role={avisoZap.tipo === "erro" ? "alert" : "status"} className={`rounded-2xl p-3 text-sm ${avisoZap.tipo === "erro" ? "bg-rose-100 text-rose-900 dark:bg-rose-400/20 dark:text-rose-100" : "bg-emerald-100 text-emerald-900 dark:bg-emerald-400/20 dark:text-emerald-100"}`}>
@@ -328,6 +330,8 @@ function Configuracoes() {
         </section>
 
         <PixDaLojaForm />
+
+        <FiscalDaLojaForm />
 
         {empresaId && !demonstracao && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
 

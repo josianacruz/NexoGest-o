@@ -89,6 +89,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         {
             loja = new { empresa.Nome, empresa.WhatsApp },
             config.Aviso,
+            corCardapio = config.CorCardapio,
             modos = new { noLocal = config.AceitaNoLocal, retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
             temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
             itens,

@@ -8,7 +8,7 @@ import { normalizarCodigo } from "../../lib/codigoBarras";
 // Campo único para o código de barras: aceita leitor USB/Bluetooth (que "digita" o código e aperta Enter),
 // digitação à mão + Enter, e o botão 📷 que abre a câmera do celular.
 // Com `sugestoes`, a cada letra ou número digitado aparece a lista do que combina, para tocar e escolher.
-export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void };
+export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void; limparAviso: () => void };
 export type SugestaoDoCampo = { id: number; titulo: string; detalhe?: string };
 
 const CampoCodigoBarras = forwardRef<
@@ -41,6 +41,7 @@ const CampoCodigoBarras = forwardRef<
     focar: () => input.current?.focus(),
     abrirCamera: () => setCamera(true),
     fecharCamera: () => setCamera(false),
+    limparAviso: () => setAviso(null),
   }));
 
   const lista = sugestoes && aoEscolher && texto.trim() ? sugestoes(texto) : [];
@@ -144,10 +145,10 @@ const CampoCodigoBarras = forwardRef<
         <button
           type="button"
           onClick={() => setCamera(true)}
-          aria-label="Ler com a câmera"
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-200 text-xl text-violet-950 hover:bg-violet-300 sm:h-11 sm:w-11 dark:bg-violet-300/25 dark:text-violet-50"
+          aria-label="Ler código de barras com a câmera"
+          className="flex h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-violet-600 px-4 text-base font-bold text-white shadow-sm hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400"
         >
-          📷
+          <span aria-hidden="true" className="text-xl leading-none">📷</span> Bipar
         </button>
       </div>
       {aviso && (

@@ -1,4 +1,4 @@
-// Menu do celular para a dona leiga: 4 botões fixos embaixo, só com telas do próprio ramo.
+// Menu do celular para a dona leiga: Início, até 3 telas do próprio ramo e o Mais embaixo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { botoesDeBaixo, gruposVisiveis, itemAparece, GRUPOS_DO_MENU } from "../src/lib/menuDoSistema.ts";
@@ -8,6 +8,7 @@ import { chaveDosPassos, mostrarComecePorAqui, passosIniciais } from "../src/lib
 const SALAO = { modulos: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Beleza", nicho: "BelezaServicos" };
 const COMIDA = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Alimentacao", nicho: "Alimentos" };
 const LOJA = { modulos: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
+const DEPOSITO = { modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Interesses", "Financeiro", "Agenda", "Servicos", "Afiliados"], comandasHabilitadas: true, tipoNegocio: "Comercio", nicho: "Outros" };
 const SERVICOS = { modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobrancas", "Marketing", "Financeiro"], comandasHabilitadas: true, tipoNegocio: "Servicos", nicho: "Outros" };
 
 const rotulos = (e) => botoesDeBaixo(e).map((b) => b.rotulo);
@@ -16,8 +17,8 @@ test("salão: Início, Agenda e Contas embaixo (sem Vender de loja)", () => {
   assert.deepEqual(rotulos(SALAO), ["Início", "Agenda", "Contas"]);
 });
 
-test("lanchonete: Início, Comandas e Vender (sem Agenda)", () => {
-  assert.deepEqual(rotulos(COMIDA), ["Início", "Comandas", "Vender"]);
+test("lanchonete: Início, Comandas, Vender e Entregas (sem Agenda)", () => {
+  assert.deepEqual(rotulos(COMIDA), ["Início", "Comandas", "Vender", "Entregas"]);
 });
 
 test("lanchonete com comandas desligadas: troca Comandas por Clientes", () => {
@@ -28,22 +29,32 @@ test("loja: Início, Vender e Clientes (sem Agenda nem Comandas)", () => {
   assert.deepEqual(rotulos(LOJA), ["Início", "Vender", "Clientes"]);
 });
 
+test("depósito: Vender, Entregas e Clientes; sem Cozinha, Comandas nem Interesses", () => {
+  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Vender", "Entregas", "Clientes"]);
+  const hrefs = gruposVisiveis(DEPOSITO).flatMap((g) => g.itens.map((i) => i.href));
+  for (const ok of ["/inicio", "/clientes", "/caixa", "/vendas", "/entregas", "/cobrancas", "/produtos", "/marketing", "/relatorios", "/configuracoes"]) assert.ok(hrefs.includes(ok), ok);
+  for (const nao of ["/comandas", "/cozinha", "/interesses", "/agenda", "/notificacoes", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"]) assert.ok(!hrefs.includes(nao), nao);
+  assert.ok(gruposVisiveis(LOJA).flatMap((g) => g.itens.map((i) => i.href)).includes("/interesses"), "loja mantém Interesses");
+  const comida = gruposVisiveis(COMIDA).flatMap((g) => g.itens.map((i) => i.href));
+  assert.ok(comida.includes("/comandas") && comida.includes("/cozinha"), "restaurante mantém");
+});
+
 test("serviços com venda: Início, Agenda e Vender", () => {
   assert.deepEqual(rotulos(SERVICOS), ["Início", "Agenda", "Vender"]);
 });
 
 test("nenhum botão de baixo abre tela trancada para o ramo", () => {
-  for (const e of [SALAO, COMIDA, LOJA, SERVICOS, { ...COMIDA, comandasHabilitadas: false }]) {
+  for (const e of [SALAO, COMIDA, LOJA, DEPOSITO, SERVICOS, { ...COMIDA, comandasHabilitadas: false }]) {
     for (const b of botoesDeBaixo(e)) {
       assert.ok(podeAbrirRota(b.href.split("?")[0], e), `${e.tipoNegocio}: ${b.href}`);
       assert.ok(gruposVisiveis(e).some((g) => g.itens.some((i) => i.href === b.ativoEm)), `${e.tipoNegocio}: ${b.href} não está no menu`);
     }
-    assert.ok(botoesDeBaixo(e).length <= 3, "com o Mais, no máximo 4 botões");
+    assert.ok(botoesDeBaixo(e).length <= 4, "com o Mais, no máximo 5 botões");
   }
 });
 
 test("menu: nenhum item abre tela trancada para o ramo", () => {
-  for (const e of [SALAO, COMIDA, LOJA, SERVICOS]) {
+  for (const e of [SALAO, COMIDA, LOJA, DEPOSITO, SERVICOS]) {
     for (const g of gruposVisiveis(e)) for (const i of g.itens) assert.ok(podeAbrirRota(i.href, e), `${e.tipoNegocio}: ${i.href}`);
   }
 });
@@ -101,4 +112,25 @@ test("o cartão some quando todos os passos estão feitos", () => {
 
 test("o 'já fiz tudo' é guardado por loja", () => {
   assert.notEqual(chaveDosPassos(1), chaveDosPassos(2));
+});
+
+test("entregas aparece no menu de quem tem comandas", () => {
+  const hrefs = (e) => gruposVisiveis(e).flatMap((g) => g.itens.map((i) => i.href));
+  assert.ok(hrefs(COMIDA).includes("/entregas"));
+  assert.ok(!hrefs({ ...COMIDA, comandasHabilitadas: false }).includes("/entregas"));
+  assert.ok(!hrefs(LOJA).includes("/entregas"));
+});
+
+test("cozinha: só a tela da cozinha no menu e embaixo", () => {
+  const cozinha = { ...COMIDA, papel: "Cozinha" };
+  assert.deepEqual(gruposVisiveis(cozinha).flatMap((g) => g.itens.map((i) => i.href)), ["/cozinha"]);
+  assert.deepEqual(rotulos(cozinha), ["Cozinha"]);
+});
+
+test("caixa: vende, recebe e entregas; sem relatórios, divulgação nem configurações", () => {
+  const hrefs = gruposVisiveis({ ...COMIDA, papel: "Caixa" }).flatMap((g) => g.itens.map((i) => i.href));
+  for (const ok of ["/inicio", "/caixa", "/vendas", "/comandas", "/entregas", "/cobrancas", "/clientes"])
+    assert.ok(hrefs.includes(ok), ok);
+  for (const nao of ["/relatorios", "/marketing", "/configuracoes", "/produtos", "/cozinha"])
+    assert.ok(!hrefs.includes(nao), nao);
 });

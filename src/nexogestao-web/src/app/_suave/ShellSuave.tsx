@@ -10,7 +10,7 @@ import EscolherTipoDeNegocio from "./EscolherTipoDeNegocio";
 import ThemeToggle from "../_components/ThemeToggle";
 import { destinoSeFechada, separarNomeEslogan } from "../../lib/modulos";
 import { botoesDeBaixo, gruposVisiveis } from "../../lib/menuDoSistema";
-import { encerrarSessao } from "../../lib/auth";
+import { sairMantendoLogin } from "../../lib/auth";
 import { CHAVE_VER_COMO_CLIENTE, destinoDaAdministradora, mostraCoisasDaDona, mostraFaixaDeSuporte, mostraMenuPlataforma, mostraSeletorDeEmpresa, naAreaDaPlataforma } from "../../lib/verComoCliente";
 import { CHAVE_EMPRESA_ATIVA } from "../../lib/empresaAtiva";
 import { observarTabelas } from "../../lib/tabelasEmCartoes";
@@ -234,6 +234,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
   }
 
   function sair() {
+    // Sair mantém o login salvo neste aparelho: voltar é um toque, sem digitar a senha.
     if (ehAdmin) {
       // A administradora sai da loja junto com a conta: o próximo login abre na Administração.
       try {
@@ -243,7 +244,7 @@ function Estrutura({ children }: { children: React.ReactNode }) {
         /* ignora */
       }
     }
-    encerrarSessao();
+    sairMantendoLogin();
     router.push("/login");
   }
 

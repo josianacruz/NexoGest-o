@@ -48,7 +48,7 @@ test("nada vem marcado: comer aqui não é o mesmo que Pix agora", () => {
 test("as 6 combinações: receber e pagar são escolhas separadas", () => {
   for (const modo of ["NoLocal", "Retirar", "Entrega"])
     for (const pix of [true, false]) {
-      const d = { ...dados, modo, pagarPorPix: pix, endereco: "Rua A, 10" };
+      const d = { ...dados, modo, pagarPorPix: pix, endereco: "Rua A", numero: "10", bairro: "Centro" };
       assert.equal(oQueFalta(d, 1, true), null, `${modo} ${pix}`);
       const c = corpoDoPedido({ 1: 1 }, [{ id: 1 }], d);
       assert.equal(c.pagarPorPix, pix, `${modo} ${pix}`);

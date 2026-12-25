@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { API_URL, textoSemResposta } from "../../../lib/api";
 import { copiarTexto } from "../../../lib/copiar";
-import { ORDEM_DAS_ETAPAS, linkDoMotoboy, mensagemParaOMotoboy, mostrarTelefone, nomeDaEtapa, proximaEtapa, type Entregador, type Etapa } from "../../../lib/entregas";
+import { etapasDoModo, linkDoMotoboy, mensagemParaOMotoboy, mostrarTelefone, nomeDaEtapa, proximaEtapa, type Entregador, type Etapa } from "../../../lib/entregas";
 import { criarLinkWhatsAppComTexto, normalizarTelefone } from "../../../lib/whatsapp";
+import { mascaraTelefone } from "../../../lib/campos";
 import type { Modo } from "../../../lib/pedidoOnline";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto } from "../../_components/ui";
 
@@ -26,10 +27,15 @@ export default function EtapasDoPedido({
   empresaId,
   pedido,
   aoMudar,
+  aoEntregar,
+  simples = false,
 }: {
   empresaId: number;
   pedido: PedidoComEtapa;
   aoMudar: () => void;
+  simples?: boolean;
+  // Chamado quando a loja confirma que recebeu e quer fechar a comanda na hora.
+  aoEntregar?: () => void;
 }) {
   const etapa: Etapa = pedido.etapa ?? "Recebido";
   const entrega = pedido.modo === "Entrega";
@@ -83,7 +89,16 @@ export default function EtapasDoPedido({
       setEscolhendoMotoboy(false);
       setCadastrando(false);
       if (nova === "Pronto" && entrega) setAviso("Pronto! Agora toque em Enviar no WhatsApp.");
+      if (nova === "AguardandoMotoboy") setAviso("Pronto na bancada. Quando o motoboy chegar, toque em Saiu para entrega.");
       aoMudar();
+      // Entregou não é o mesmo que pagou: pergunta na hora para não acumular comanda aberta.
+      if (nova === "Entregue" && entrega) {
+        const fecharAgora = window.confirm(
+          "Pedido entregue. Recebeu o pagamento?\n\nOK = fechar a comanda agora.\nCancelar = deixar aberta e fechar depois."
+        );
+        if (fecharAgora) aoEntregar?.();
+        else setAviso("Entregue e ainda aberto. Feche a comanda quando receber o pagamento.");
+      }
     } catch {
       setErro(textoSemResposta());
     } finally {
@@ -137,14 +152,14 @@ export default function EtapasDoPedido({
     setAviso((await copiarTexto(link)) ? "Link copiado. Cole na conversa com o motoboy." : `Não deu para copiar. Toque e segure no link: ${link}`);
   }
 
-  const proxima = proximaEtapa(etapa);
+  const proxima = proximaEtapa(etapa, pedido.modo);
   const primeiroNome = (pedido.entregador ?? "").trim().split(/\s+/)[0] || "motoboy";
 
   return (
     <div className="space-y-2">
-      <p className={labelStyle}>Etapa que o cliente vê</p>
-      <div className="flex flex-wrap gap-1.5">
-        {ORDEM_DAS_ETAPAS.map((e) => (
+      {!simples && <p className={labelStyle}>Etapa que o cliente vê</p>}
+      {!simples && <div className="flex flex-wrap gap-1.5">
+        {etapasDoModo(pedido.modo).map((e) => (
           <button
             key={e}
             type="button"
@@ -160,9 +175,9 @@ export default function EtapasDoPedido({
             {nomeDaEtapa(e, pedido.modo)}
           </button>
         ))}
-      </div>
+      </div>}
       {proxima && !escolhendoMotoboy && (
-        <button type="button" disabled={salvando} onClick={() => mudar(proxima)} className={botaoPrimario}>
+        <button type="button" disabled={salvando} onClick={() => mudar(proxima)} className={`${botaoPrimario} ${simples ? "w-full py-3 text-base" : ""}`}>
           {salvando ? "Salvando..." : `Marcar "${nomeDaEtapa(proxima, pedido.modo)}"`}
         </button>
       )}
@@ -210,7 +225,7 @@ export default function EtapasDoPedido({
                 <input
                   id={`tel-entregador-${pedido.id}`}
                   value={telefone}
-                  onChange={(e) => setTelefone(e.target.value.replace(/[^\d()\s+-]/g, "").slice(0, 20))}
+                  onChange={(e) => setTelefone(mascaraTelefone(e.target.value))}
                   placeholder="(16) 99999-9999"
                   inputMode="tel"
                   type="tel"

@@ -20,7 +20,12 @@ export interface EmpresaDoMenu {
   modulos: readonly string[];
   comandasHabilitadas: boolean;
   tipoNegocio: string | null;
+  papel?: string; // Dono, Gerente, Atendente, Caixa, Cozinha ou Admin
 }
+
+// O que cada função enxerga (a trava de verdade fica na API; aqui é só não mostrar o que não é dela):
+// - Cozinha: só a tela da cozinha. - Caixa: vender, receber, fechar e entregas, sem gestão/divulgação.
+const HREFS_DO_CAIXA = new Set(["/inicio", "/caixa", "/vendas", "/comandas", "/entregas", "/cobrancas", "/clientes"]);
 
 // Agrupados por o que a pessoa quer fazer.
 export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
@@ -42,6 +47,8 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
       { chave: "Caixa", rotulo: "Caixa", href: "/caixa", icone: "💵", dica: "O dinheiro do dia, na gaveta" },
       { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
       { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
+      { chave: "Comandas", rotulo: "Entregas", href: "/entregas", icone: "🛵", dica: "Acompanhar os pedidos que saíram" },
+      { chave: "Comandas", rotulo: "Cozinha", href: "/cozinha", icone: "🍳", dica: "Pedidos pra preparar, com botão Pronto" },
       { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳", dica: "Receber de quem foi atendida hoje" },
       { chave: "Cobrancas", rotulo: "Quem me deve", href: "/cobrancas", icone: "💰", aviso: "vencidas", dica: "Fiado: quem ficou de pagar depois" },
       { chave: "Interesses", rotulo: "Quem quer comprar", href: "/interesses", icone: "💬", aviso: "interessesNovos", dica: "Quem pediu um produto pelo link ou pelo Story" },
@@ -70,12 +77,20 @@ const ehSalaoDoMenu = (e: EmpresaDoMenu) => e.tipoNegocio === "Beleza";
 // O item aparece para esta loja? No salão, comidas e bebidas ficam na aba Cardápio (sem "Produtos");
 // "Contas" (fechar a conta do atendimento) e "Cardápio" são só do salão.
 export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
+  if (e.papel === "Cozinha") return i.href === "/cozinha" && e.comandasHabilitadas && e.modulos.includes("Comandas");
+  if (e.papel === "Caixa" && !HREFS_DO_CAIXA.has(i.href)) return false;
   const salao = ehSalaoDoMenu(e);
   if (i.chave !== null) {
     const temModulo = i.chave === "Caixa" ? temCaixa(e.modulos) : e.modulos.includes(i.chave);
     if (!temModulo) return false;
     if (i.chave === "Comandas" && !e.comandasHabilitadas) return false;
   }
+  // Depósito usa o módulo Comandas só pela entrega: Cozinha e Comandas são do restaurante.
+  if ((i.href === "/cozinha" || i.href === "/comandas") && e.tipoNegocio !== "Alimentacao") return false;
+  // Depósito (Comércio com Comandas pela entrega): Interesses é da loja/revenda; agenda, contas,
+  // cardápio e serviços são do salão/serviços; afiliados não é do depósito.
+  const deposito = e.tipoNegocio === "Comercio" && e.modulos.includes("Comandas");
+  if (deposito && ["/interesses", "/agenda", "/notificacoes", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"].includes(i.href)) return false;
   if (salao && i.href === "/produtos") return false;
   if (!salao && (i.href === "/contas" || i.href === "/cardapio")) return false;
   return true;
@@ -94,22 +109,25 @@ export interface BotaoDeBaixo {
   ativoEm: string; // caminho que acende o botão
 }
 
-// Os botões fixos embaixo no celular: Início, dois do dia a dia do ramo e "Mais" (que abre o menu completo).
+// Os botões fixos embaixo no celular: Início, o dia a dia do ramo e "Mais" (que abre o menu completo).
 //  - Salão: Agenda e Contas (fechar a conta de quem foi atendida).
 //  - Serviços com venda: Agenda e Vender.
-//  - Lanchonete/bar: Comandas e Vender.
+//  - Lanchonete/bar: Comandas, Vender e Entregas. Depósito: Vender, Entregas e Clientes.
 //  - Loja/revenda: Vender e Clientes.
 // Só entra botão de tela que o menu mostra para esta loja; se faltar, entra Clientes ou Quem me deve (Cobranças).
 export function botoesDeBaixo(e: EmpresaDoMenu): BotaoDeBaixo[] {
+  if (e.papel === "Cozinha") return [{ rotulo: "Cozinha", href: "/cozinha", icone: "🍳", ativoEm: "/cozinha" }];
   const pode = (href: string) => itemAparece(item(href), e);
   const meio: BotaoDeBaixo[] = [];
+  const limite = pode("/entregas") ? 3 : 2;
   const por = (b: BotaoDeBaixo) => {
-    if (meio.length < 2 && !meio.some((x) => x.ativoEm === b.ativoEm)) meio.push(b);
+    if (meio.length < limite && !meio.some((x) => x.ativoEm === b.ativoEm)) meio.push(b);
   };
   if (pode("/agenda")) por({ rotulo: "Agenda", href: "/agenda", icone: "📅", ativoEm: "/agenda" });
   else if (pode("/comandas")) por({ rotulo: "Comandas", href: "/comandas", icone: "🧾", ativoEm: "/comandas" });
   if (pode("/vendas")) por({ rotulo: "Vender", href: "/vendas?nova=1", icone: "🛍️", ativoEm: "/vendas" });
   else if (pode("/contas")) por({ rotulo: "Contas", href: "/contas", icone: "💳", ativoEm: "/contas" });
+  if (pode("/entregas")) por({ rotulo: "Entregas", href: "/entregas", icone: "🛵", ativoEm: "/entregas" });
   if (pode("/clientes")) por({ rotulo: "Clientes", href: "/clientes", icone: "👥", ativoEm: "/clientes" });
   if (pode("/cobrancas")) por({ rotulo: "Quem me deve", href: "/cobrancas", icone: "💰", ativoEm: "/cobrancas" });
   return [{ rotulo: "Início", href: "/inicio", icone: "🏠", ativoEm: "/inicio" }, ...meio];

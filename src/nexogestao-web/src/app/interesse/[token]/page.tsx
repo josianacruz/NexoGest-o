@@ -133,6 +133,7 @@ export default function InteressePage() {
   const escolhida = opcoes.find((o) => o.quantidade === quantidade) ?? opcoes[0];
   const temPix = !!(info.disponivel && pixDaOpcao);
   const linkZap = info.disponivel ? criarLinkWhatsAppComTexto(info.whatsApp, mensagemDeInteresse(info.produtoNome, escolhida, temPix)) : null;
+  const linkComprovante = temPix && pixDaOpcao ? criarLinkWhatsAppComTexto(info.whatsApp, `Olá! Sou ${nome}. Confirmei interesse em ${info.produtoNome} (${precoBr(pixDaOpcao.total)}) e paguei o Pix. Segue o comprovante.`) : null;
   const botaoForte = { background: p.destaque, color: p.textoNoDestaque, boxShadow: `0 10px 28px ${p.destaque}55` };
   const campo = "w-full rounded-2xl border border-white/25 bg-white/10 px-4 py-3 text-base text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none";
 
@@ -207,11 +208,11 @@ export default function InteressePage() {
         </span>
       )}
 
-      {temPix && pixDaOpcao && !enviado && (
+      {temPix && pixDaOpcao && (
         <SemQuebrar>
         <div className="mt-6 flex w-full max-w-[340px] flex-col items-center gap-3 rounded-3xl bg-white/10 p-5">
           <span className="text-sm font-semibold uppercase" style={{ letterSpacing: "0.12em", color: p.textoSuave }}>
-            Pague com Pix
+            {enviado ? "Interesse confirmado! Pague com Pix" : "Pague com Pix"}
           </span>
           <span className="text-3xl font-bold">{precoBr(pixDaOpcao.total)}</span>
           {qrPix && (
@@ -235,6 +236,11 @@ export default function InteressePage() {
           <span className="text-xs" style={{ color: p.textoSuave }}>
             Confira se quem recebe é {info.pix?.recebedor}. Depois de pagar, mande o comprovante no WhatsApp.
           </span>
+          {enviado && linkComprovante && (
+            <a href={linkComprovante} target="_blank" rel="noopener noreferrer" className="flex min-h-12 w-full items-center justify-center rounded-2xl px-5 text-base font-bold" style={{ background: "#16a34a", color: "#fff" }}>
+              Enviar comprovante no WhatsApp
+            </a>
+          )}
         </div>
         </SemQuebrar>
       )}
@@ -244,7 +250,7 @@ export default function InteressePage() {
           <p className="rounded-2xl bg-white/10 p-4 text-sm">{info.mensagem ?? "Essa peça não está mais disponível."}</p>
         ) : enviado ? (
           <p role="status" className="rounded-2xl bg-white/10 p-4 text-sm">
-            Interesse registrado! A loja vai te chamar no WhatsApp. 💎
+            {temPix ? "Interesse registrado! Pague o Pix e envie o comprovante para reservar o seu. 💎" : "Interesse registrado! A loja vai te chamar no WhatsApp. 💎"}
           </p>
         ) : (
           <>

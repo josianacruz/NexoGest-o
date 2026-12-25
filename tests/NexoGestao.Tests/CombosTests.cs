@@ -335,4 +335,27 @@ public class CombosTests
         Assert.IsType<OkObjectResult>(await Produtos(l.Db).Excluir(1, combo));
         Assert.IsType<OkObjectResult>(await Produtos(l.Db).Excluir(1, l.Jesus));
     }
+
+    [Fact]
+    public void Copao_custo_por_ml_e_baixa_abrindo_garrafa()
+    {
+        // Whisky 1L custando R$ 60: 60 ml custa R$ 3,60.
+        Assert.Equal(3.6m, Combos.CustoItem(60m, 1000, 1, 60));
+        var garrafa = new Produto { ConteudoMl = 1000, Estoque = 2, EstoqueMl = 100 };
+        Combos.BaixarMl(garrafa, 120); // 2 copões: acaba a aberta e abre outra
+        Assert.Equal(1, garrafa.Estoque);
+        Assert.Equal(980m, garrafa.EstoqueMl);
+        Combos.DevolverMl(garrafa, 120);
+        Assert.Equal(2, garrafa.Estoque);
+        Assert.Equal(100m, garrafa.EstoqueMl);
+    }
+
+    [Fact]
+    public async Task Copao_sem_conteudo_da_garrafa_nao_cadastra()
+    {
+        var l = await Lojinha();
+        var r = await Produtos(l.Db).Criar(1, new CriarProdutoRequest("Copão", null, 20m, 0m, 0, 0,
+            ItensCombo: new() { new(l.Jesus, 1, Ml: 60) }));
+        Assert.IsType<BadRequestObjectResult>(r);
+    }
 }

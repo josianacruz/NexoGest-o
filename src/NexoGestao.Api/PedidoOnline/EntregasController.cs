@@ -33,7 +33,7 @@ public class EntregasController : TenantControllerBase
 
         var inicioDoDia = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3).Date.AddHours(3), DateTimeKind.Utc); // 00:00 de Brasília
         var lidas = await Context.Comandas.AsNoTracking()
-            .Where(c => c.Origem == OrigemComanda.Site && c.Modo == ModoPedido.Entrega
+            .Where(c => c.Modo == ModoPedido.Entrega
                         && ((c.Status == StatusComanda.Aberta && c.Etapa != EtapaPedido.Entregue)
                             || (c.Etapa == EtapaPedido.Pronto && c.SaiuEm >= inicioDoDia.AddDays(-1))
                             || (c.Etapa == EtapaPedido.Entregue && c.EntregueEm >= inicioDoDia)))
@@ -43,7 +43,9 @@ public class EntregasController : TenantControllerBase
                 c.Id,
                 c.Numero,
                 c.NomeCliente,
+                c.Celular,
                 c.Endereco,
+                c.Observacao,
                 c.Etapa,
                 c.Status,
                 c.Entregador,
@@ -51,6 +53,7 @@ public class EntregasController : TenantControllerBase
                 c.EntregadorId,
                 TelefoneEntregador = c.EntregadorCadastrado != null ? c.EntregadorCadastrado.Telefone : null,
                 c.DataAbertura,
+                c.PreparandoEm,
                 c.SaiuEm,
                 c.EntregueEm,
                 c.PagarPorPix,
@@ -65,7 +68,9 @@ public class EntregasController : TenantControllerBase
             c.Id,
             c.Numero,
             c.NomeCliente,
+            c.Celular,
             c.Endereco,
+            c.Observacao,
             c.Etapa,
             fechada = c.Status == StatusComanda.Fechada,
             c.Entregador,
@@ -73,6 +78,7 @@ public class EntregasController : TenantControllerBase
             c.EntregadorId,
             c.TelefoneEntregador,
             c.DataAbertura,
+            c.PreparandoEm,
             c.SaiuEm,
             c.EntregueEm,
             c.PagarPorPix,
@@ -95,11 +101,63 @@ public class EntregasController : TenantControllerBase
         return Ok(new
         {
             naCozinha = pedidos.Where(p => p.Etapa is EtapaPedido.Recebido or EtapaPedido.Preparando),
+            prontosEsperando = pedidos.Where(p => p.Etapa == EtapaPedido.AguardandoMotoboy),
             aCaminho = pedidos.Where(p => p.Etapa == EtapaPedido.Pronto),
             entregues = pedidos.Where(p => p.Etapa == EtapaPedido.Entregue).OrderByDescending(p => p.EntregueEm),
             motoboys,
             entregadores = await ListarCadastradosAsync(),
         });
+    }
+
+    // ---------- tela da cozinha: só pedidos, itens, observação e o botão Pronto ----------
+    // Sem preço, sem nome/telefone do cliente, sem endereço e sem caixa. É a única parte
+    // que o papel Cozinha consegue chamar (liberaCozinha); dona/caixa também podem abrir.
+    [HttpGet("cozinha")]
+    public async Task<IActionResult> Cozinha(int empresaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas, liberaCozinha: true) is null)
+            return Forbid();
+
+        var pedidos = await Context.Comandas.AsNoTracking()
+            .Where(c => c.Status == StatusComanda.Aberta && c.Modo != null
+                        && (c.Etapa == EtapaPedido.Recebido || c.Etapa == EtapaPedido.Preparando))
+            .OrderBy(c => c.DataAbertura)
+            .Select(c => new
+            {
+                c.Id,
+                c.Numero,
+                c.DataAbertura,
+                c.Modo,
+                c.Mesa,
+                c.Observacao,
+                Itens = c.Itens.Select(i => new { i.Produto.Nome, i.Quantidade }),
+            })
+            .Take(100)
+            .ToListAsync();
+        return Ok(pedidos);
+    }
+
+    [HttpPut("cozinha/{comandaId:int}/pronto")]
+    public async Task<IActionResult> CozinhaPronto(int empresaId, int comandaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas, liberaCozinha: true) is null)
+            return Forbid();
+
+        var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
+        if (comanda is null || comanda.Status != StatusComanda.Aberta || comanda.Modo is null)
+            return NotFound(new { mensagem = "Pedido não encontrado." });
+        if (comanda.Etapa is not (EtapaPedido.Recebido or EtapaPedido.Preparando))
+            return Ok(new { comanda.Id, comanda.Etapa }); // toque repetido: já estava pronto
+
+        var agora = DateTime.UtcNow;
+        comanda.PreparandoEm ??= agora;
+        // Entrega: pronto na bancada, esperando o motoboy (o caixa diz quem leva e o link nasce aí).
+        // Retirada/mesa: pronto para o cliente pegar.
+        comanda.Etapa = comanda.Modo == ModoPedido.Entrega ? EtapaPedido.AguardandoMotoboy : EtapaPedido.Pronto;
+        if (comanda.Etapa == EtapaPedido.Pronto)
+            comanda.SaiuEm ??= agora;
+        await Context.SaveChangesAsync();
+        return Ok(new { comanda.Id, comanda.Etapa });
     }
 
     [HttpPut("{comandaId:int}/etapa")]
@@ -114,14 +172,25 @@ public class EntregasController : TenantControllerBase
         var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
         if (comanda is null)
             return NotFound(new { mensagem = "Pedido não encontrado." });
-        if (comanda.Origem != OrigemComanda.Site)
+        if (comanda.Modo is null)
             return BadRequest(new { mensagem = "Só os pedidos feitos pelo site têm etapas para o cliente acompanhar." });
 
         var etapa = request.Etapa.Value;
         var agora = DateTime.UtcNow;
         var ehEntrega = comanda.Modo == ModoPedido.Entrega;
 
-        if (etapa == EtapaPedido.Pronto && ehEntrega)
+        if (etapa == EtapaPedido.AguardandoMotoboy)
+        {
+            if (!ehEntrega)
+                return BadRequest(new { mensagem = "Só pedido para entregar espera o motoboy." });
+            // Pronto na bancada: ainda não saiu, então o link do motoboy não vale.
+            comanda.CodigoEntregador = null;
+            comanda.Entregador = null;
+            comanda.EntregadorId = null;
+            comanda.SaiuEm = null;
+            comanda.EntregueEm = null;
+        }
+        else if (etapa == EtapaPedido.Pronto && ehEntrega)
         {
             Entregador? cadastrado = null;
             if (request.EntregadorId is { } entregadorId)

@@ -64,7 +64,7 @@ export default function NovosClientesPage() {
       setAcessos(await ra.json());
       setErro(null);
     } catch (e) {
-      setErro(textoDoErro(e, "O servidor não respondeu.") + " No plano grátis ele pode levar cerca de 1 minuto para acordar.");
+      setErro(textoDoErro(e, "O servidor não respondeu."));
     } finally {
       setBuscando(false);
     }
