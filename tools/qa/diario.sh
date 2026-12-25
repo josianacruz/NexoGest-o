@@ -102,6 +102,11 @@ LISTA
     else
       registrar REPROVADO alta "Cada ramo só mostra o que é dele (navegador, com e sem modo suporte)" "$( (grep '^FALHA' "$TMP/telas.txt" || tail -5 "$TMP/telas.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
     fi
+    if timeout 600 node "$REPO/tools/qa/pedido-pelo-site.mjs" > "$TMP/pedido-site.txt" 2>&1 && ! grep -q '^FALHA' "$TMP/pedido-site.txt"; then
+      registrar APROVADO alta "Pedido pelo site no navegador: 6 jeitos de receber e pagar, voltar e mudar, setinha de voltar" "$(grep -c '^OK' "$TMP/pedido-site.txt") verificações OK"
+    else
+      registrar REPROVADO alta "Pedido pelo site no navegador: 6 jeitos de receber e pagar, voltar e mudar, setinha de voltar" "$( (grep '^FALHA' "$TMP/pedido-site.txt" || tail -5 "$TMP/pedido-site.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
+    fi
     pkill -f "next start -p 3000" >/dev/null 2>&1 || true
   else
     registrar APROVADO baixa "Telas por ramo no navegador" "não rodou aqui (sem navegador); roda no GitHub a cada pedido e todo dia"

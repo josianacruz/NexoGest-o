@@ -6,22 +6,67 @@ import { API_URL } from "./api";
 
 export const CHAVE_TOKEN = "nexo_token";
 export const CHAVE_REFRESH_TOKEN = "nexo_refresh_token";
+export const CHAVE_SAIU = "nexo_saiu_mantendo_login";
+
+function ler(chave: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(chave) ?? sessionStorage.getItem(chave);
+  } catch {
+    return null;
+  }
+}
 
 export function obterToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(CHAVE_TOKEN);
+  return ler(CHAVE_TOKEN);
 }
 
 export function obterRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(CHAVE_REFRESH_TOKEN);
+  return ler(CHAVE_REFRESH_TOKEN);
 }
 
 // Chamado só no login: o access token dura pouco (ver Jwt:ExpiresInMinutes), o refresh token é o que
 // mantém a sessão viva por semanas sem pedir email/senha de novo (ver configurarRenovacaoDeSessao).
-export function salvarSessao(token: string, refreshToken: string): void {
-  localStorage.setItem(CHAVE_TOKEN, token);
-  localStorage.setItem(CHAVE_REFRESH_TOKEN, refreshToken);
+// "Manter conectado" marcado: a sessão fica neste aparelho (localStorage) e fechar/abrir não pede
+// a senha. Desmarcado: fica só enquanto o sistema está aberto (sessionStorage). A senha em si
+// nunca é guardada pelo sistema — e nem todo celular oferece guardar a senha (no iPhone, por
+// exemplo, esse aviso pode simplesmente não aparecer), por isso nada aqui promete esse aviso.
+export function salvarSessao(token: string, refreshToken: string, manterConectado = true): void {
+  const onde = manterConectado ? localStorage : sessionStorage;
+  const outro = manterConectado ? sessionStorage : localStorage;
+  outro.removeItem(CHAVE_TOKEN);
+  outro.removeItem(CHAVE_REFRESH_TOKEN);
+  onde.setItem(CHAVE_TOKEN, token);
+  onde.setItem(CHAVE_REFRESH_TOKEN, refreshToken);
+  localStorage.removeItem(CHAVE_SAIU);
+  sessionStorage.removeItem(CHAVE_SAIU);
+}
+
+// Sair NÃO apaga o login salvo neste aparelho: só marca que a pessoa saiu, e a tela de login
+// oferece "Entrar de novo" sem digitar a senha (a sessão salva se renova sozinha). A senha em si
+// nunca é guardada — quem fica salvo é o refresh token, no mesmo lugar onde já estava
+// (aparelho se "Manter conectado" estava marcado; só nesta aba, se estava desmarcado).
+// Para apagar de verdade (trocar de conta), a tela de login usa encerrarSessao().
+export function sairMantendoLogin(): void {
+  try {
+    const onde = localStorage.getItem(CHAVE_REFRESH_TOKEN) ? localStorage : sessionStorage;
+    onde.setItem(CHAVE_SAIU, "1");
+  } catch {
+    /* sem armazenamento: sair só volta pra tela de login */
+  }
+}
+
+export function saiuMantendoLogin(): boolean {
+  return ler(CHAVE_SAIU) === "1" && obterRefreshToken() !== null;
+}
+
+export function voltarSemSenha(): void {
+  try {
+    localStorage.removeItem(CHAVE_SAIU);
+    sessionStorage.removeItem(CHAVE_SAIU);
+  } catch {
+    /* ignora */
+  }
 }
 
 // Encerramento explícito ("Sair"): revoga o refresh token no servidor (melhor esforço — se a rede
@@ -39,6 +84,10 @@ export function encerrarSessao(): void {
   }
   localStorage.removeItem(CHAVE_TOKEN);
   localStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  localStorage.removeItem(CHAVE_SAIU);
+  sessionStorage.removeItem(CHAVE_TOKEN);
+  sessionStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  sessionStorage.removeItem(CHAVE_SAIU);
 }
 
 function decodificarEmailDoToken(token: string): string | null {

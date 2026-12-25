@@ -41,6 +41,9 @@ public class ContasController : TenantControllerBase
                 c.Id,
                 c.Nome,
                 c.AgendamentoId,
+                // Cliente e WhatsApp, para mandar o link do Pix da conta no WhatsApp dela (só a loja vê esta lista).
+                ClienteId = c.Agendamento != null ? (int?)c.Agendamento.ClienteId : c.ClienteId,
+                Telefone = c.Agendamento != null ? c.Agendamento.Cliente.Telefone : c.Cliente != null ? c.Cliente.Telefone : null,
                 Hora = c.Agendamento != null ? c.Agendamento.DataHora : c.DataAbertura,
                 ServicoNome = c.Agendamento != null ? c.Agendamento.ServicoNome : null,
                 // Serviço já recebido pela Agenda ("Concluir"): a conta aberta cobra só as comidas e bebidas.
@@ -57,6 +60,8 @@ public class ContasController : TenantControllerBase
                 c.Id,
                 c.Nome,
                 c.AgendamentoId,
+                c.ClienteId,
+                c.Telefone,
                 c.Hora,
                 c.ServicoNome,
                 c.ValorServico,

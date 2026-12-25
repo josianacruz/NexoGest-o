@@ -8,7 +8,8 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.PedidoOnline;
 
-public record MudarEtapaRequest(EtapaPedido? Etapa, string? Entregador = null);
+public record MudarEtapaRequest(EtapaPedido? Etapa, string? Entregador = null, int? EntregadorId = null);
+public record EntregadorRequest(string? Nome, string? Telefone);
 
 // Etapas do pedido pelo site e entregas com motoboy.
 // - A loja muda a etapa (Recebido, Preparando, Pronto/Saiu para entrega, Entregue) e o cliente vê na página do pedido.
@@ -32,7 +33,7 @@ public class EntregasController : TenantControllerBase
 
         var inicioDoDia = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3).Date.AddHours(3), DateTimeKind.Utc); // 00:00 de Brasília
         var lidas = await Context.Comandas.AsNoTracking()
-            .Where(c => c.Origem == OrigemComanda.Site && c.Modo == ModoPedido.Entrega
+            .Where(c => c.Modo == ModoPedido.Entrega
                         && ((c.Status == StatusComanda.Aberta && c.Etapa != EtapaPedido.Entregue)
                             || (c.Etapa == EtapaPedido.Pronto && c.SaiuEm >= inicioDoDia.AddDays(-1))
                             || (c.Etapa == EtapaPedido.Entregue && c.EntregueEm >= inicioDoDia)))
@@ -42,12 +43,17 @@ public class EntregasController : TenantControllerBase
                 c.Id,
                 c.Numero,
                 c.NomeCliente,
+                c.Celular,
                 c.Endereco,
+                c.Observacao,
                 c.Etapa,
                 c.Status,
                 c.Entregador,
                 c.CodigoEntregador,
+                c.EntregadorId,
+                TelefoneEntregador = c.EntregadorCadastrado != null ? c.EntregadorCadastrado.Telefone : null,
                 c.DataAbertura,
+                c.PreparandoEm,
                 c.SaiuEm,
                 c.EntregueEm,
                 c.PagarPorPix,
@@ -62,12 +68,17 @@ public class EntregasController : TenantControllerBase
             c.Id,
             c.Numero,
             c.NomeCliente,
+            c.Celular,
             c.Endereco,
+            c.Observacao,
             c.Etapa,
             fechada = c.Status == StatusComanda.Fechada,
             c.Entregador,
             c.CodigoEntregador,
+            c.EntregadorId,
+            c.TelefoneEntregador,
             c.DataAbertura,
+            c.PreparandoEm,
             c.SaiuEm,
             c.EntregueEm,
             c.PagarPorPix,
@@ -90,10 +101,63 @@ public class EntregasController : TenantControllerBase
         return Ok(new
         {
             naCozinha = pedidos.Where(p => p.Etapa is EtapaPedido.Recebido or EtapaPedido.Preparando),
+            prontosEsperando = pedidos.Where(p => p.Etapa == EtapaPedido.AguardandoMotoboy),
             aCaminho = pedidos.Where(p => p.Etapa == EtapaPedido.Pronto),
             entregues = pedidos.Where(p => p.Etapa == EtapaPedido.Entregue).OrderByDescending(p => p.EntregueEm),
             motoboys,
+            entregadores = await ListarCadastradosAsync(),
         });
+    }
+
+    // ---------- tela da cozinha: só pedidos, itens, observação e o botão Pronto ----------
+    // Sem preço, sem nome/telefone do cliente, sem endereço e sem caixa. É a única parte
+    // que o papel Cozinha consegue chamar (liberaCozinha); dona/caixa também podem abrir.
+    [HttpGet("cozinha")]
+    public async Task<IActionResult> Cozinha(int empresaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas, liberaCozinha: true) is null)
+            return Forbid();
+
+        var pedidos = await Context.Comandas.AsNoTracking()
+            .Where(c => c.Status == StatusComanda.Aberta && c.Modo != null
+                        && (c.Etapa == EtapaPedido.Recebido || c.Etapa == EtapaPedido.Preparando))
+            .OrderBy(c => c.DataAbertura)
+            .Select(c => new
+            {
+                c.Id,
+                c.Numero,
+                c.DataAbertura,
+                c.Modo,
+                c.Mesa,
+                c.Observacao,
+                Itens = c.Itens.Select(i => new { i.Produto.Nome, i.Quantidade }),
+            })
+            .Take(100)
+            .ToListAsync();
+        return Ok(pedidos);
+    }
+
+    [HttpPut("cozinha/{comandaId:int}/pronto")]
+    public async Task<IActionResult> CozinhaPronto(int empresaId, int comandaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas, liberaCozinha: true) is null)
+            return Forbid();
+
+        var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
+        if (comanda is null || comanda.Status != StatusComanda.Aberta || comanda.Modo is null)
+            return NotFound(new { mensagem = "Pedido não encontrado." });
+        if (comanda.Etapa is not (EtapaPedido.Recebido or EtapaPedido.Preparando))
+            return Ok(new { comanda.Id, comanda.Etapa }); // toque repetido: já estava pronto
+
+        var agora = DateTime.UtcNow;
+        comanda.PreparandoEm ??= agora;
+        // Entrega: pronto na bancada, esperando o motoboy (o caixa diz quem leva e o link nasce aí).
+        // Retirada/mesa: pronto para o cliente pegar.
+        comanda.Etapa = comanda.Modo == ModoPedido.Entrega ? EtapaPedido.AguardandoMotoboy : EtapaPedido.Pronto;
+        if (comanda.Etapa == EtapaPedido.Pronto)
+            comanda.SaiuEm ??= agora;
+        await Context.SaveChangesAsync();
+        return Ok(new { comanda.Id, comanda.Etapa });
     }
 
     [HttpPut("{comandaId:int}/etapa")]
@@ -108,16 +172,35 @@ public class EntregasController : TenantControllerBase
         var comanda = await Context.Comandas.FirstOrDefaultAsync(c => c.Id == comandaId);
         if (comanda is null)
             return NotFound(new { mensagem = "Pedido não encontrado." });
-        if (comanda.Origem != OrigemComanda.Site)
+        if (comanda.Modo is null)
             return BadRequest(new { mensagem = "Só os pedidos feitos pelo site têm etapas para o cliente acompanhar." });
 
         var etapa = request.Etapa.Value;
         var agora = DateTime.UtcNow;
         var ehEntrega = comanda.Modo == ModoPedido.Entrega;
 
-        if (etapa == EtapaPedido.Pronto && ehEntrega)
+        if (etapa == EtapaPedido.AguardandoMotoboy)
         {
-            var nome = Limpar(request.Entregador);
+            if (!ehEntrega)
+                return BadRequest(new { mensagem = "Só pedido para entregar espera o motoboy." });
+            // Pronto na bancada: ainda não saiu, então o link do motoboy não vale.
+            comanda.CodigoEntregador = null;
+            comanda.Entregador = null;
+            comanda.EntregadorId = null;
+            comanda.SaiuEm = null;
+            comanda.EntregueEm = null;
+        }
+        else if (etapa == EtapaPedido.Pronto && ehEntrega)
+        {
+            Entregador? cadastrado = null;
+            if (request.EntregadorId is { } entregadorId)
+            {
+                // O filtro por empresa garante que só acha entregador desta loja.
+                cadastrado = await Context.Entregadores.FirstOrDefaultAsync(e => e.Id == entregadorId && e.Ativo);
+                if (cadastrado is null)
+                    return BadRequest(new { mensagem = "Esse entregador não está mais cadastrado. Escolha outro." });
+            }
+            var nome = cadastrado?.Nome ?? Limpar(request.Entregador);
             if (nome is null)
                 return BadRequest(new { mensagem = "Diga quem vai levar o pedido." });
             if (nome.Length > MaximoNomeEntregador)
@@ -130,6 +213,7 @@ public class EntregasController : TenantControllerBase
                 comanda.SaiuEm = agora;
             }
             comanda.Entregador = nome;
+            comanda.EntregadorId = cadastrado?.Id;
             comanda.EntregueEm = null;
         }
         else if (etapa == EtapaPedido.Pronto)
@@ -147,6 +231,7 @@ public class EntregasController : TenantControllerBase
             // Voltou para a cozinha: o link do motoboy deixa de valer.
             comanda.CodigoEntregador = null;
             comanda.Entregador = null;
+            comanda.EntregadorId = null;
             comanda.SaiuEm = null;
             comanda.EntregueEm = null;
         }
@@ -158,7 +243,105 @@ public class EntregasController : TenantControllerBase
         comanda.Etapa = etapa;
         await Context.SaveChangesAsync();
 
-        return Ok(new { comanda.Id, comanda.Etapa, comanda.Entregador, comanda.CodigoEntregador, comanda.SaiuEm, comanda.EntregueEm });
+        var telefone = comanda.EntregadorId is { } idCadastrado
+            ? await Context.Entregadores.Where(e => e.Id == idCadastrado).Select(e => e.Telefone).FirstOrDefaultAsync()
+            : null;
+        return Ok(new { comanda.Id, comanda.Etapa, comanda.Entregador, comanda.EntregadorId, telefoneEntregador = telefone, comanda.CodigoEntregador, comanda.SaiuEm, comanda.EntregueEm });
+    }
+
+    // ---------- cadastro de entregadores (nome e WhatsApp), só desta loja ----------
+
+    private async Task<List<EntregadorResposta>> ListarCadastradosAsync() =>
+        await Context.Entregadores.AsNoTracking()
+            .Where(e => e.Ativo)
+            .OrderBy(e => e.Nome)
+            .Select(e => new EntregadorResposta(e.Id, e.Nome, e.Telefone))
+            .Take(100)
+            .ToListAsync();
+
+    public record EntregadorResposta(int Id, string Nome, string Telefone);
+
+    [HttpGet("entregadores")]
+    public async Task<IActionResult> ListarEntregadores(int empresaId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas) is null)
+            return Forbid();
+        return Ok(await ListarCadastradosAsync());
+    }
+
+    [HttpPost("entregadores")]
+    public async Task<IActionResult> CriarEntregador(int empresaId, EntregadorRequest request)
+    {
+        var autorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas);
+        if (autorizada is null)
+            return Forbid();
+        if (Validar(request, out var nome, out var telefone) is { } erro)
+            return BadRequest(new { mensagem = erro });
+        if (await Context.Entregadores.CountAsync(e => e.Ativo) >= 100)
+            return BadRequest(new { mensagem = "Você já tem 100 entregadores. Remova algum para cadastrar outro." });
+
+        // Mesmo WhatsApp já cadastrado: atualiza o nome em vez de duplicar.
+        var existente = await Context.Entregadores.FirstOrDefaultAsync(e => e.Telefone == telefone);
+        if (existente is not null)
+        {
+            existente.Nome = nome;
+            existente.Ativo = true;
+            await Context.SaveChangesAsync();
+            return Ok(new EntregadorResposta(existente.Id, existente.Nome, existente.Telefone));
+        }
+        var novo = new Entregador { EmpresaId = autorizada.Value, Nome = nome, Telefone = telefone };
+        Context.Entregadores.Add(novo);
+        await Context.SaveChangesAsync();
+        return Ok(new EntregadorResposta(novo.Id, novo.Nome, novo.Telefone));
+    }
+
+    [HttpPut("entregadores/{entregadorId:int}")]
+    public async Task<IActionResult> EditarEntregador(int empresaId, int entregadorId, EntregadorRequest request)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas) is null)
+            return Forbid();
+        var entregador = await Context.Entregadores.FirstOrDefaultAsync(e => e.Id == entregadorId && e.Ativo);
+        if (entregador is null)
+            return NotFound(new { mensagem = "Entregador não encontrado." });
+        if (Validar(request, out var nome, out var telefone) is { } erro)
+            return BadRequest(new { mensagem = erro });
+        if (await Context.Entregadores.AnyAsync(e => e.Id != entregadorId && e.Ativo && e.Telefone == telefone))
+            return BadRequest(new { mensagem = "Já tem outro entregador com esse WhatsApp." });
+        entregador.Nome = nome;
+        entregador.Telefone = telefone;
+        await Context.SaveChangesAsync();
+        return Ok(new EntregadorResposta(entregador.Id, entregador.Nome, entregador.Telefone));
+    }
+
+    [HttpDelete("entregadores/{entregadorId:int}")]
+    public async Task<IActionResult> RemoverEntregador(int empresaId, int entregadorId)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas) is null)
+            return Forbid();
+        var entregador = await Context.Entregadores.FirstOrDefaultAsync(e => e.Id == entregadorId && e.Ativo);
+        if (entregador is null)
+            return NotFound(new { mensagem = "Entregador não encontrado." });
+        entregador.Ativo = false;
+        await Context.SaveChangesAsync();
+        return Ok(new { removido = true });
+    }
+
+    private static string? Validar(EntregadorRequest request, out string nome, out string telefone)
+    {
+        nome = Limpar(request.Nome) ?? "";
+        telefone = "";
+        if (nome.Length == 0)
+            return "Diga o nome do entregador.";
+        if (nome.Length > MaximoNomeEntregador)
+            return $"Use até {MaximoNomeEntregador} letras no nome.";
+        if (Campos.NomeDeItem(nome, "o nome", MaximoNomeEntregador) is { } erroNome)
+            return erroNome;
+        if (string.IsNullOrWhiteSpace(request.Telefone))
+            return "Coloque o WhatsApp do entregador, com DDD.";
+        if (Campos.TelefoneOpcional(request.Telefone) is { } erroTelefone)
+            return erroTelefone;
+        telefone = WhatsAppUtil.Normalizar(request.Telefone)!;
+        return null;
     }
 
     private static string? Limpar(string? texto)

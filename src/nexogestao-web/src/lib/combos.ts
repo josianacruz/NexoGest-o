@@ -5,6 +5,8 @@ export interface ItemDoCombo {
   produtoId: number;
   nome?: string;
   quantidade: number;
+  // Dose em ml no copão (ex.: 60 ml de whisky). Sem ml, é por unidade.
+  ml?: number;
 }
 
 export interface ProdutoComCombo {
@@ -20,9 +22,10 @@ export interface ProdutoComCombo {
 /** "Saquinho + 2 Jesus + Folha": o que vai dentro do combo, para a venda e para a arte. */
 export function resumoDoCombo(itens: ItemDoCombo[] | null | undefined, nomes?: Map<number, string>): string {
   return (itens ?? [])
-    .filter((i) => i.quantidade > 0)
+    .filter((i) => i.quantidade > 0 || (i.ml ?? 0) > 0)
     .map((i) => {
       const nome = i.nome ?? nomes?.get(i.produtoId) ?? "";
+      if ((i.ml ?? 0) > 0) return `${i.ml}ml ${nome}`;
       return i.quantidade > 1 ? `${i.quantidade} ${nome}` : nome;
     })
     .filter(Boolean)
@@ -66,7 +69,9 @@ export function combosDisponiveis(itens: { quantidade: number; estoque: number }
 export function erroDoCombo(itens: ItemDoCombo[]): string | null {
   const validos = itens.filter((i) => i.produtoId > 0);
   if (validos.length === 0) return "Escolha pelo menos um produto para o combo.";
-  if (validos.some((i) => !Number.isInteger(i.quantidade) || i.quantidade < 1 || i.quantidade > 999))
+  if (validos.some((i) => (i.ml ?? 0) < 0 || (i.ml ?? 0) > 5000))
+    return "A dose de cada produto do copão vai de 1 a 5000 ml.";
+  if (validos.some((i) => !(i.ml ?? 0) && (!Number.isInteger(i.quantidade) || i.quantidade < 1 || i.quantidade > 999)))
     return "A quantidade de cada produto do combo vai de 1 a 999.";
   if (new Set(validos.map((i) => i.produtoId)).size !== validos.length)
     return "O mesmo produto apareceu duas vezes no combo. Junte numa linha só e mude a quantidade.";
@@ -89,8 +94,12 @@ export interface FaixaPreco {
 const reais = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
 
 /** Custo do combo: soma do custo de cada item vezes a quantidade (saquinho + Jesus + folha). */
-export function custoDoCombo(itens: ItemDoCombo[], custos: Map<number, number>): number {
-  return Math.round(itens.reduce((s, i) => s + (custos.get(i.produtoId) ?? 0) * i.quantidade, 0) * 100) / 100;
+export function custoDoCombo(itens: ItemDoCombo[], custos: Map<number, number>, conteudosMl?: Map<number, number>): number {
+  return Math.round(itens.reduce((s, i) => {
+    const custo = custos.get(i.produtoId) ?? 0;
+    const conteudo = conteudosMl?.get(i.produtoId) ?? 0;
+    return s + ((i.ml ?? 0) > 0 && conteudo > 0 ? (custo / conteudo) * (i.ml ?? 0) : custo * i.quantidade);
+  }, 0) * 100) / 100;
 }
 
 /** Quanto cobra por N unidades: pacote maior primeiro, o resto pelo preço de 1. Mesma conta da API. */

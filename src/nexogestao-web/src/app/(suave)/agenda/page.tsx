@@ -12,7 +12,11 @@ import { abrirWhatsApp, mensagemAgendamentoConfirmacao } from "../../../lib/what
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
+import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
+import { telefoneDoCadastro } from "../../../lib/telefone";
+import { mascaraTelefone } from "../../../lib/campos";
 
 interface Cliente {
   id: number;
@@ -217,6 +221,12 @@ export default function AgendaPage() {
   const [carregando, setCarregando] = useState(true);
 
   const [clienteSelecionado, setClienteSelecionado] = useState("");
+  // "+ Nova cliente" dentro do agendamento: cadastra só nome e celular e já agenda, sem sair da tela.
+  const [novaCliente, setNovaCliente] = useState(false);
+  const [nomeNova, setNomeNova] = useState("");
+  const [telefoneNova, setTelefoneNova] = useState("");
+  const tipoNegocio = useEmpresaOpcional()?.empresa?.tipoNegocio ?? null;
+  const palavraNova = tipoNegocio === "Beleza" || tipoNegocio === "Saude" ? "Nova cliente" : "Novo cliente";
   const [servicoSelecionado, setServicoSelecionado] = useState("");
   const [dataForm, setDataForm] = useState(hojeChave());
   const [horaForm, setHoraForm] = useState("09:00");
@@ -370,6 +380,9 @@ export default function AgendaPage() {
 
   function limparFormulario() {
     setClienteSelecionado("");
+    setNovaCliente(false);
+    setNomeNova("");
+    setTelefoneNova("");
     setServicoSelecionado("");
     setHoraForm("09:00");
     setDuracaoForm("30");
@@ -382,8 +395,17 @@ export default function AgendaPage() {
     if (salvando || !empresaId) return;
     setErro(null);
 
-    if (!clienteSelecionado) {
-      setErro("Selecione o cliente.");
+    if (novaCliente) {
+      if (nomeNova.trim().length < 2) {
+        setErro("Escreva o nome de quem vai ser atendido.");
+        return;
+      }
+      if (telefoneNova.trim() && !telefoneDoCadastro(telefoneNova)) {
+        setErro("Confira o celular: com DDD, só números (ex.: 16 99999-8888). Ou deixe em branco.");
+        return;
+      }
+    } else if (!clienteSelecionado) {
+      setErro("Escolha quem vai ser atendido, ou toque em + " + palavraNova + ".");
       return;
     }
     if (!servicoSelecionado) {
@@ -398,11 +420,29 @@ export default function AgendaPage() {
 
     setSalvando(true);
     try {
+      let idCliente = Number(clienteSelecionado);
+      if (novaCliente) {
+        const rc = await fetch(`${API_URL}/api/empresas/${empresaId}/clientes`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ nome: nomeNova.trim(), telefone: telefoneNova.trim() || null, email: null }),
+        });
+        if (!rc.ok) {
+          setErro(await mensagemDeErro(rc, "Não consegui cadastrar. Confira o nome e o celular."));
+          return;
+        }
+        const criada: Cliente = await rc.json();
+        idCliente = criada.id;
+        // Já entra na lista e fica escolhida: se der conflito de horário, o "Agendar mesmo assim" não cadastra de novo.
+        setClientes((atual) => [...atual, { id: criada.id, nome: criada.nome ?? nomeNova.trim(), telefone: criada.telefone ?? null }].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")));
+        setClienteSelecionado(String(criada.id));
+        setNovaCliente(false);
+      }
       const res = await fetch(`${API_URL}/api/empresas/${empresaId}/agendamentos`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          clienteId: Number(clienteSelecionado),
+          clienteId: idCliente,
           servicoId: servico?.id ?? null,
           servicoNome: servico?.nome ?? "",
           data: dataForm,
@@ -770,6 +810,18 @@ export default function AgendaPage() {
               </div>
             </div>
             {formaPagamentoConclusao === "PIX" && <PixNaHora valor={Number(valorRecebidoConclusao || "0")} referencia={`ATEND${a.id}`} />}
+            {formaPagamentoConclusao === "PIX" && (
+              <PixPeloWhatsApp
+                valor={Number(valorRecebidoConclusao || "0")}
+                referencia={`ATEND${a.id}`}
+                assunto="atendimento"
+                para={{ id: a.clienteId, nome: a.clienteNome, telefone: a.clienteTelefone ?? null }}
+                aoSalvarTelefone={(clienteId, telefone) => {
+                  setAgendamentos((atual) => atual.map((x) => (x.clienteId === clienteId ? { ...x, clienteTelefone: telefone } : x)));
+                  setClientes((atual) => atual.map((x) => (x.id === clienteId ? { ...x, telefone } : x)));
+                }}
+              />
+            )}
             {Number(valorRecebidoConclusao || "0") < a.valor && (
               <p className="text-xs text-amber-600 dark:text-amber-500">
                 Restante de R$ {(a.valor - Number(valorRecebidoConclusao || "0")).toFixed(2)} vira cobrança pendente.
@@ -914,19 +966,30 @@ export default function AgendaPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <div className="flex flex-col gap-1">
-              <label className={labelStyle}>Cliente</label>
-              <select
-                value={clienteSelecionado}
-                onChange={(e) => setClienteSelecionado(e.target.value)}
-                className={inputStyle}
-              >
-                <option value="">Selecione</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="agenda-cliente" className={labelStyle}>Cliente</label>
+              {novaCliente ? (
+                <div className="grid gap-2">
+                  <input id="agenda-cliente" value={nomeNova} onChange={(e) => setNomeNova(e.target.value)} placeholder="Nome" maxLength={120} autoFocus className={inputStyle} />
+                  <input value={telefoneNova} onChange={(e) => setTelefoneNova(mascaraTelefone(e.target.value))} placeholder="Celular com DDD (pode deixar em branco)" type="tel" inputMode="tel" maxLength={20} aria-label="Celular com DDD" className={inputStyle} />
+                  <button type="button" onClick={() => setNovaCliente(false)} className={`${botaoTexto} self-start`}>
+                    Escolher alguém que já está cadastrado
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <select id="agenda-cliente" value={clienteSelecionado} onChange={(e) => setClienteSelecionado(e.target.value)} className={inputStyle}>
+                    <option value="">Selecione</option>
+                    {clientes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={() => { setNovaCliente(true); setClienteSelecionado(""); }} className={`${botaoSecundario} self-start`}>
+                    + {palavraNova}
+                  </button>
+                </>
+              )}
             </div>
 
             <div className="flex flex-col gap-1">

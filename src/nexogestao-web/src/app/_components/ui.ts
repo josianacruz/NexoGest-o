@@ -8,7 +8,8 @@ export const labelStyle = "text-xs font-semibold text-slate-600 dark:text-slate-
 
 export const botaoBase = "h-11 px-5 inline-flex items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 
-export const botaoPrimario = `${botaoBase} bg-violet-200 text-violet-950 hover:bg-violet-300 dark:bg-violet-300/25 dark:text-violet-50 dark:hover:bg-violet-300/35`;
+// Cor cheia e forte: lilás clarinho parecia botão desativado no balcão.
+export const botaoPrimario = `${botaoBase} bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:text-white dark:hover:bg-violet-400`;
 
 export const botaoSecundario = `${botaoBase} bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600`;
 

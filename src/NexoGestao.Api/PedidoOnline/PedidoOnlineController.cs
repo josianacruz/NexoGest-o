@@ -13,7 +13,8 @@ public record ConfigPedidoOnlineRequest(
     bool AceitaNoLocal,
     bool AceitaRetirar,
     bool AceitaEntrega,
-    string? Aviso);
+    string? Aviso,
+    string? CorCardapio = null);
 
 // A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
 [ApiController]
@@ -58,6 +59,10 @@ public class PedidoOnlineController : TenantControllerBase
         config.AceitaEntrega = request.AceitaEntrega;
         var aviso = (request.Aviso ?? "").Trim();
         config.Aviso = aviso.Length == 0 ? null : aviso.Length > 200 ? aviso[..200] : aviso;
+        var cor = (request.CorCardapio ?? "").Trim();
+        config.CorCardapio = cor.Length == 0 ? null
+            : System.Text.RegularExpressions.Regex.IsMatch(cor, "^#[0-9a-fA-F]{6}$") ? cor.ToLowerInvariant()
+            : config.CorCardapio; // cor inválida não apaga a que já estava
         await Context.SaveChangesAsync();
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
     }
@@ -69,6 +74,7 @@ public class PedidoOnlineController : TenantControllerBase
         c.AceitaRetirar,
         c.AceitaEntrega,
         c.Aviso,
+        c.CorCardapio,
         TemPix = temPix,
     };
 }

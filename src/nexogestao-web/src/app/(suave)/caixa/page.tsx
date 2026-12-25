@@ -1,5 +1,6 @@
 "use client";
 
+import AvisoCaixaDeOutroDia from "../../_suave/caixa/AvisoCaixaDeOutroDia";
 import { useState } from "react";
 import Link from "next/link";
 import { useEmpresa } from "../../_suave/EmpresaContext";
@@ -79,6 +80,7 @@ export default function CaixaPage() {
         </section>
       ) : (
         <div className="grid gap-3">
+          <AvisoCaixaDeOutroDia naTelaDoCaixa aoFechar={() => setFechando(true)} />
           <section className={`${SUAVE.cartao} p-4`}>
             <p className={`text-sm ${SUAVE.textoSuave}`}>
               Aberto {tempoAberto(caixa.abertoEm)}
@@ -101,10 +103,10 @@ export default function CaixaPage() {
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               <button data-ajuda="caixa-entrada" type="button" onClick={() => setMovimento("suprimento")} className={SUAVE.botaoSucesso}>
-                + Entrada
+                + Pus dinheiro no caixa
               </button>
               <button data-ajuda="caixa-retirada" type="button" onClick={() => setMovimento("sangria")} className={SUAVE.botaoSecundario}>
-                − Retirada
+                − Tirei dinheiro do caixa
               </button>
               <button data-ajuda="caixa-fechar" type="button" onClick={() => setFechando(true)} className={`${SUAVE.botaoPrimario} col-span-2 sm:col-span-1`}>
                 Fechar caixa
@@ -184,7 +186,7 @@ function MovimentoFolha({ tipo, naGaveta, aoFechar }: { tipo: "sangria" | "supri
   }
 
   return (
-    <Folha titulo={retirada ? "Retirar dinheiro" : "Pôr dinheiro"} subtitulo={retirada ? `Na gaveta agora: ${brl(naGaveta)}` : "Dinheiro que entra sem ser venda"} aoFechar={aoFechar}>
+    <Folha titulo={retirada ? "Tirei dinheiro do caixa" : "Pus dinheiro no caixa"} subtitulo={retirada ? `Para pagar algo ou levar ao banco. Na gaveta agora: ${brl(naGaveta)}` : "Dinheiro que entra sem ser venda, como mais troco. Venda se registra em Vender."} aoFechar={aoFechar}>
       <form onSubmit={salvar} className="grid gap-4">
         <CampoDinheiro id="valor-movimento" rotulo="Valor" valor={valor} aoMudar={setValor} autoFocus />
         <div>
@@ -206,7 +208,7 @@ function MovimentoFolha({ tipo, naGaveta, aoFechar }: { tipo: "sangria" | "supri
           </p>
         )}
         <button type="submit" disabled={ocupado} className={retirada ? SUAVE.botaoPrimario : SUAVE.botaoSucesso}>
-          {ocupado ? "Salvando…" : retirada ? "Registrar retirada" : "Registrar entrada"}
+          {ocupado ? "Salvando…" : retirada ? "Salvar o que tirei" : "Salvar o que pus"}
         </button>
       </form>
     </Folha>

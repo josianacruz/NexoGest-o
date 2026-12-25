@@ -22,10 +22,11 @@ interface Config {
   aceitaRetirar: boolean;
   aceitaEntrega: boolean;
   aviso: string | null;
+  corCardapio: string | null;
   temPix: boolean;
 }
 
-const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", temPix: false };
+const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", corCardapio: null, temPix: false };
 
 // Pedidos pelo site (lanchonete, restaurante, bar): a dona liga e escolhe como o cliente recebe.
 // O Pix usa a chave Pix da loja (a mesma das outras telas de pagamento), que dá para mudar aqui ou em Configurações.
@@ -67,7 +68,7 @@ export default function PedidosOnlinePage() {
         if (r.status === 403) return setErro(`${MODULO_INDISPONIVEL_MSG} Só a dona da loja mexe aqui.`);
         if (r.ok) {
           const d = (await r.json()) as Config;
-          setC({ ...d, aviso: d.aviso ?? "" });
+          setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
         }
       } finally {
         setCarregando(false);
@@ -123,7 +124,7 @@ export default function PedidosOnlinePage() {
       });
       const d = await r.json().catch(() => null);
       if (!r.ok) return setErro(d?.mensagem ?? "Não foi possível salvar.");
-      setC({ ...d, aviso: d.aviso ?? "" });
+      setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
       setOk(d.ativo ? "Salvo. Os clientes já podem pedir pelo link." : "Salvo. O pedido pelo site está desligado.");
     } finally {
       setSalvando(false);
@@ -185,6 +186,9 @@ export default function PedidosOnlinePage() {
                   <input type="checkbox" checked={c.aceitaEntrega} onChange={marcar("aceitaEntrega")} /> Entrega
                 </label>
               </div>
+              <p className="text-xs text-black/60 dark:text-white/60">
+                A cor do cardápio fica na aba <Link href="/marketing/cardapio" className="font-semibold underline">Cardápio</Link>, junto dos pratos.
+              </p>
               <div className="flex flex-col gap-1">
                 <label className={labelStyle}>Aviso no topo do cardápio (opcional)</label>
                 <input value={c.aviso ?? ""} onChange={escrever("aviso")} maxLength={200} placeholder="Ex.: Entrega só no Centro, taxa combinada no WhatsApp" className={inputStyle} />

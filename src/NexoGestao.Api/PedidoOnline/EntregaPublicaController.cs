@@ -93,6 +93,6 @@ public class EntregaPublicaController : ControllerBase
         IQueryable<Comanda> q = Context.Comandas.IgnoreQueryFilters();
         if (!rastrear) q = q.AsNoTracking();
         if (comItens) q = q.Include(c => c.Itens).ThenInclude(i => i.Produto);
-        return await q.FirstOrDefaultAsync(c => c.CodigoEntregador == codigo && c.Origem == OrigemComanda.Site && c.Modo == ModoPedido.Entrega);
+        return await q.FirstOrDefaultAsync(c => c.CodigoEntregador == codigo && c.Modo == ModoPedido.Entrega);
     }
 }

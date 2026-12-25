@@ -28,7 +28,10 @@ public enum EtapaPedido
     Recebido,
     Preparando,
     Pronto,
-    Entregue
+    Entregue,
+    // Pronto na bancada, esperando o motoboy (só entrega). Valor novo no fim para não
+    // mudar o número das etapas já gravadas no banco.
+    AguardandoMotoboy
 }
 
 public class Comanda
@@ -61,6 +64,8 @@ public class Comanda
     public DateTime? SaiuEm { get; set; }
     public DateTime? EntregueEm { get; set; }
     public string? Entregador { get; set; }
+    public int? EntregadorId { get; set; } // quando a loja escolheu um entregador cadastrado (Entregadores)
+    public Entregador? EntregadorCadastrado { get; set; }
     public string? CodigoEntregador { get; set; }
 
     public ICollection<ItemComanda> Itens { get; set; } = new List<ItemComanda>();

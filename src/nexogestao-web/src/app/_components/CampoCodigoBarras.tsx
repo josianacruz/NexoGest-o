@@ -7,7 +7,9 @@ import { normalizarCodigo } from "../../lib/codigoBarras";
 
 // Campo único para o código de barras: aceita leitor USB/Bluetooth (que "digita" o código e aperta Enter),
 // digitação à mão + Enter, e o botão 📷 que abre a câmera do celular.
-export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void };
+// Com `sugestoes`, a cada letra ou número digitado aparece a lista do que combina, para tocar e escolher.
+export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void; limparAviso: () => void };
+export type SugestaoDoCampo = { id: number; titulo: string; detalhe?: string };
 
 const CampoCodigoBarras = forwardRef<
   CampoCodigoBarrasRef,
@@ -19,9 +21,18 @@ const CampoCodigoBarras = forwardRef<
     autoFocus?: boolean;
     placeholder?: string;
     tituloDaCamera?: string;
+    /** Lista do que combina com o texto digitado (filtra a lista já carregada, sem chamar a API a cada tecla). */
+    sugestoes?: (texto: string) => SugestaoDoCampo[];
+    /** Quando a pessoa toca numa sugestão. */
+    aoEscolher?: (id: number) => AvisoDaLeitura | void | Promise<AvisoDaLeitura | void>;
   }
->(function CampoCodigoBarras({ aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera }, ref) {
+>(function CampoCodigoBarras(
+  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher },
+  ref,
+) {
   const [texto, setTexto] = useState("");
+  const [listaAberta, setListaAberta] = useState(false);
+  const [destaque, setDestaque] = useState(-1);
   const [aviso, setAviso] = useState<AvisoDaLeitura>(null);
   const [camera, setCamera] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -30,7 +41,19 @@ const CampoCodigoBarras = forwardRef<
     focar: () => input.current?.focus(),
     abrirCamera: () => setCamera(true),
     fecharCamera: () => setCamera(false),
+    limparAviso: () => setAviso(null),
   }));
+
+  const lista = sugestoes && aoEscolher && texto.trim() ? sugestoes(texto) : [];
+  const mostrarLista = listaAberta && !!sugestoes && !!aoEscolher && texto.trim().length > 0;
+
+  async function escolher(item: SugestaoDoCampo) {
+    setTexto("");
+    setDestaque(-1);
+    setListaAberta(false);
+    setAviso((await aoEscolher?.(item.id)) || null);
+    input.current?.focus();
+  }
 
   async function enviar() {
     const digitado = texto.trim();
@@ -39,6 +62,7 @@ const CampoCodigoBarras = forwardRef<
       return;
     }
     setTexto("");
+    setDestaque(-1);
     setAviso((await aoLer(normalizarCodigo(digitado), digitado)) || null);
     // pronto para o próximo bipe do leitor USB
     input.current?.focus();
@@ -47,17 +71,35 @@ const CampoCodigoBarras = forwardRef<
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
         <input
           ref={input}
           value={texto}
           onChange={(e) => {
             setTexto(e.target.value);
+            setListaAberta(true);
+            setDestaque(-1);
             if (aviso) setAviso(null);
           }}
+          onFocus={() => setListaAberta(true)}
+          // Espera um pouco para o toque na sugestão chegar antes de fechar a lista.
+          onBlur={() => setTimeout(() => setListaAberta(false), 200)}
           onKeyDown={(e) => {
+            if (mostrarLista && lista.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              const passo = e.key === "ArrowDown" ? 1 : -1;
+              setDestaque((d) => (d + passo + lista.length) % lista.length);
+              return;
+            }
+            if (e.key === "Escape") {
+              setListaAberta(false);
+              return;
+            }
             if (e.key === "Enter") {
               e.preventDefault();
-              void enviar();
+              // Enter com uma sugestão marcada pelas setas escolhe ela; senão vale o que foi digitado (leitor USB).
+              const marcado = mostrarLista && destaque >= 0 ? lista[destaque] : undefined;
+              void (marcado ? escolher(marcado) : enviar());
             }
           }}
           autoFocus={autoFocus}
@@ -67,16 +109,46 @@ const CampoCodigoBarras = forwardRef<
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Código de barras"
+          aria-autocomplete={sugestoes ? "list" : undefined}
+          aria-expanded={sugestoes ? mostrarLista && lista.length > 0 : undefined}
           placeholder={placeholder}
-          className={`${inputStyle} min-w-0 flex-1 font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+          className={`${inputStyle} w-full font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
         />
+        {mostrarLista && (
+          <div
+            role="listbox"
+            aria-label="Produtos que combinam"
+            className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-600 dark:bg-slate-900"
+          >
+            {lista.length === 0 ? (
+              <p className="px-3 py-2.5 text-sm text-slate-500 dark:text-slate-400">Nenhum produto com “{texto.trim()}”.</p>
+            ) : (
+              lista.map((item, i) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={i === destaque}
+                  // Não deixa o campo perder o foco antes do toque contar.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void escolher(item)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-800 hover:bg-violet-100 dark:text-slate-100 dark:hover:bg-violet-400/20 ${i === destaque ? "bg-violet-100 dark:bg-violet-400/20" : ""}`}
+                >
+                  <span className="min-w-0 truncate">{item.titulo}</span>
+                  {item.detalhe && <span className="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400">{item.detalhe}</span>}
+                </button>
+              ))
+            )}
+          </div>
+        )}
+        </div>
         <button
           type="button"
           onClick={() => setCamera(true)}
-          aria-label="Ler com a câmera"
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-200 text-xl text-violet-950 hover:bg-violet-300 sm:h-11 sm:w-11 dark:bg-violet-300/25 dark:text-violet-50"
+          aria-label="Ler código de barras com a câmera"
+          className="flex h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-violet-600 px-4 text-base font-bold text-white shadow-sm hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400"
         >
-          📷
+          <span aria-hidden="true" className="text-xl leading-none">📷</span> Bipar
         </button>
       </div>
       {aviso && (

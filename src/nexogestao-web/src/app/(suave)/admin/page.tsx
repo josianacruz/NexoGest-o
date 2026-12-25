@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { combinaComBusca } from "../../../lib/buscaDeLoja";
 import { API_URL, apiFetch, textoDoErro } from "../../../lib/api";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import { useEmpresa } from "../../_suave/EmpresaContext";
@@ -16,7 +17,7 @@ interface EmpresaAdmin {
   tipoNegocio: string | null;
   nicho: string;
   dataCriacao: string;
-  perfil: "Salao" | "Loja" | "Alimentacao" | "ServicosGerais" | "Completo" | "Personalizado";
+  perfil: "Salao" | "Loja" | "Deposito" | "Alimentacao" | "ServicosGerais" | "Completo" | "Personalizado";
   modulos: string[];
   donos: string[];
   telefones?: string[];
@@ -48,13 +49,14 @@ interface UsoDoServidor {
 
 const mb = (bytes: number) => (bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 
-type PerfilAplicavel = "Salao" | "Loja" | "Alimentacao" | "ServicosGerais" | "Completo";
+type PerfilAplicavel = "Salao" | "Loja" | "Deposito" | "Alimentacao" | "ServicosGerais" | "Completo";
 
 // Perfis de acesso (mesma regra do servidor): o que cada tipo de cliente enxerga.
 const PERFIS: Record<PerfilAplicavel, { nome: string; descricao: string; modulos: string[] }> = {
   Salao: { nome: "Beleza", descricao: "Agenda e agendamento público, clientes, serviços e tabela, cobranças, promoções e Stories, relatórios.", modulos: ["Clientes", "Agenda", "Servicos", "Cobrancas", "Marketing", "Financeiro"] },
   Alimentacao: { nome: "Alimentação", descricao: "Comandas, cardápio, estoque, vendas e caixa, clientes, cobranças, marketing, relatórios. Sem agenda.", modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Financeiro"] },
   Loja: { nome: "Varejo", descricao: "Estoque, vendas e caixa, clientes, cobranças, interesses, marketing, relatórios.", modulos: ["Clientes", "Produtos", "Vendas", "Cobrancas", "Marketing", "Interesses", "Financeiro"] },
+  Deposito: { nome: "Depósito", descricao: "Loja inteira (estoque, vendas e caixa, interesses) mais comandas e entregas com motoboy.", modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Marketing", "Interesses", "Financeiro"] },
   ServicosGerais: { nome: "Serviços gerais", descricao: "Agenda, clientes, serviços, vendas, cobranças, marketing, relatórios.", modulos: ["Clientes", "Agenda", "Servicos", "Vendas", "Cobrancas", "Marketing", "Financeiro"] },
   Completo: { nome: "Completo", descricao: "Todos os módulos (menos Afiliados e Chamar de volta, que são ligados à parte).", modulos: ["Clientes", "Produtos", "Vendas", "Comandas", "Cobrancas", "Agenda", "Servicos", "Marketing", "Financeiro", "Interesses"] },
 };
@@ -74,7 +76,7 @@ const ROTULO: Record<string, string> = {
   ChamarDeVolta: "Chamar de volta",
 };
 
-const NOME_PERFIL: Record<string, string> = { Salao: "Beleza", Loja: "Varejo", Alimentacao: "Alimentação", ServicosGerais: "Serviços gerais", Completo: "Completo", Personalizado: "Personalizado" };
+const NOME_PERFIL: Record<string, string> = { Salao: "Beleza", Loja: "Varejo", Deposito: "Depósito", Alimentacao: "Alimentação", ServicosGerais: "Serviços gerais", Completo: "Completo", Personalizado: "Personalizado" };
 
 // Console da administradora máster: todas as empresas, o perfil de cada uma e atalho para entrar no ambiente dela.
 export default function AdminPage() {
@@ -85,6 +87,7 @@ export default function AdminPage() {
   const [aplicando, setAplicando] = useState<{ empresa: EmpresaAdmin; perfil: PerfilAplicavel } | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [uso, setUso] = useState<UsoDoServidor | null>(null);
+  const [busca, setBusca] = useState("");
 
   const token = () => localStorage.getItem("nexo_token") ?? "";
 
@@ -167,6 +170,7 @@ export default function AdminPage() {
     );
   }
 
+  const filtradas = lista.filter((e) => combinaComBusca(busca, [separarNomeEslogan(e.nome).nome, ...e.donos, ...(e.telefones ?? [])]));
   const desligaria = aplicando ? aplicando.empresa.modulos.filter((m) => m !== "Afiliados" && m !== "ChamarDeVolta" && !PERFIS[aplicando.perfil].modulos.includes(m)) : [];
   const ligaria = aplicando ? PERFIS[aplicando.perfil].modulos.filter((m) => !aplicando.empresa.modulos.includes(m)) : [];
 
@@ -200,8 +204,16 @@ export default function AdminPage() {
 
       {uso && <PainelDeUso uso={uso} />}
 
+      <div>
+        <label htmlFor="busca-loja" className={SUAVE.rotulo}>
+          Procurar loja
+        </label>
+        <input id="busca-loja" type="search" className={SUAVE.campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar loja (/ mostra todas)" autoComplete="off" />
+        {busca.trim() && <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>{filtradas.length === 0 ? "Nenhuma loja com esse nome." : `${filtradas.length} de ${lista.length} lojas`}</p>}
+      </div>
+
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {lista.map((e) => (
+        {filtradas.map((e) => (
           <li key={e.id} className={`${SUAVE.cartao} flex min-w-0 flex-col gap-3 p-4`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">

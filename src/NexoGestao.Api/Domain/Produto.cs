@@ -19,6 +19,9 @@ public class Produto
     public const int MaxCodigoBarras = 32;
     public string? CodigoBarras { get; set; }
 
+    // NCM: código fiscal de 8 números, exigido no cupom/nota. Opcional até a loja ligar a nota.
+    public string? Ncm { get; set; }
+
     // Link público da Story (Interesses): token opaco, nunca o Id. Nulo até a
     // primeira geração; LinkStoryAtivo permite desativar sem perder o token.
     public string? LinkStoryToken { get; set; }
@@ -39,4 +42,9 @@ public class Produto
 
     // Detalhes que dependem do nicho (adicionais e tamanhos, cores e grade, duração), em JSON validado pela API.
     public string? AtributosJson { get; set; }
+
+    // Copão/dose (depósito): garrafa com conteúdo em ml (ex.: whisky 1000). 0 = produto comum.
+    // Estoque = garrafas fechadas; EstoqueMl = ml que sobrou na garrafa aberta. Custo por ml = Custo/ConteudoMl.
+    public int ConteudoMl { get; set; }
+    public decimal EstoqueMl { get; set; }
 }

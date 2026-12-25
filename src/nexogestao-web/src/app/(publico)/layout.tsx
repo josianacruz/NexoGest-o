@@ -4,6 +4,7 @@ import { API_URL } from "../../lib/api";
 import { CHIC, familiaCorpo, fonteCorpo, fonteTitulo } from "../../lib/chic";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import TravaModoClaro from "./TravaModoClaro";
+import BotaoFechar from "./_BotaoFechar";
 
 // Páginas públicas dos clientes da loja (agendar, tabela de preços): visual "minimalista chic" fixo,
 // feito para o celular. Largura da tela (sem zoom forçado: quem quiser ampliar continua podendo).
@@ -31,6 +32,7 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_CLARO }} />
       <TravaModoClaro />
       <AvisoDeConexao estilo="chic" />
+      <BotaoFechar />
       {children}
     </div>
   );

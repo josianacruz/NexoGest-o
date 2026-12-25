@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { etapaJaPassou, fraseParaOCliente, haQuantoTempo, linkDoMotoboy, mensagemParaOMotoboy, nomeDaEtapa, pagamentoParaOMotoboy, proximaEtapa, quantoLevou } from "../src/lib/entregas.ts";
+import { entregaAtrasada, etapaJaPassou, etapasDoModo, fraseParaOCliente, haQuantoTempo, horaCurta, linkDoMotoboy, mensagemParaOMotoboy, nomeDaEtapa, pagamentoParaOMotoboy, proximaEtapa, quantoLevou, seloDePagamento } from "../src/lib/entregas.ts";
 
 test("nome da etapa muda com o jeito de receber", () => {
   assert.equal(nomeDaEtapa("Pronto", "Entrega"), "Saiu para entrega");
@@ -50,4 +50,36 @@ test("pagamento para o motoboy diz se cobra ou não", () => {
   assert.match(pagamentoParaOMotoboy({ pagarPorPix: true, clienteAvisouPix: true, jaPago: false, total: 10 }), /Não precisa cobrar/);
   assert.match(pagamentoParaOMotoboy({ pagarPorPix: true, clienteAvisouPix: false, jaPago: false, total: 10 }), /ainda não avisou/);
   assert.match(pagamentoParaOMotoboy({ pagarPorPix: false, clienteAvisouPix: false, jaPago: true, total: 10 }), /Já pago/);
+});
+
+test("telefone do entregador aparece formatado para a loja", async () => {
+  const { mostrarTelefone } = await import("../src/lib/entregas.ts");
+  assert.equal(mostrarTelefone("5516993090151"), "(16) 99309-0151");
+  assert.equal(mostrarTelefone("551633334444"), "(16) 3333-4444");
+  assert.equal(mostrarTelefone(null), "");
+});
+
+test("pronto esperando motoboy só na entrega", () => {
+  assert.equal(nomeDaEtapa("AguardandoMotoboy", "Entrega"), "Pronto, esperando motoboy");
+  assert.match(fraseParaOCliente("AguardandoMotoboy", "Entrega"), /esperando o motoboy/);
+  assert.equal(proximaEtapa("Preparando", "Entrega"), "AguardandoMotoboy");
+  assert.equal(proximaEtapa("AguardandoMotoboy", "Entrega"), "Pronto");
+  assert.equal(proximaEtapa("Preparando", "Retirar"), "Pronto");
+  assert.ok(!etapasDoModo("Retirar").includes("AguardandoMotoboy"));
+});
+
+test("atraso a caminho passa de 35 min", () => {
+  const agora = new Date("2026-12-24T15:00:00Z");
+  assert.equal(entregaAtrasada("2026-12-24T14:30:00Z", agora), false);
+  assert.equal(entregaAtrasada("2026-12-24T14:20:00Z", agora), true);
+  assert.equal(entregaAtrasada(null, agora), false);
+  assert.match(horaCurta("2026-12-24T14:32:00"), /14:32/);
+});
+
+test("selo de pagamento diz pago ou cobrar quanto", () => {
+  assert.deepEqual(seloDePagamento({ fechada: true, total: 35 }), { texto: "PAGO", tipo: "pago" });
+  assert.equal(seloDePagamento({ total: 35 }).texto, "COBRAR R$ 35,00");
+  assert.equal(seloDePagamento({ total: 35, trocoPara: 50 }).texto, "COBRAR R$ 35,00 (troco p/ R$ 50,00)");
+  assert.match(seloDePagamento({ pagarPorPix: true, total: 35 }).texto, /COBRAR R\$ 35,00 no Pix/);
+  assert.match(seloDePagamento({ pagarPorPix: true, clienteAvisouPix: true, total: 35 }).texto, /confira/);
 });

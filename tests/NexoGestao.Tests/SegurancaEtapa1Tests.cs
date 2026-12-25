@@ -26,7 +26,7 @@ public class SegurancaEtapa1Tests
         "AuthController.Registrar", "AuthController.Login", "AuthController.Refresh", "AuthController.Logout",
         "AuthController.EsqueciSenha", "AuthController.NovaSenha", "AuthController.VerificarEntrada",
         "AgendamentoPublicoController.*", "VagaPublicaController.*", "AvaliacaoPublicoController.*", "LembretePublicoController.*",
-        "InteressePublicoController.*", "CardapioPublicoController.*", "PedidoOnlinePublicoController.*", "EntregaPublicaController.*", "StoriesPublicosController.*",
+        "InteressePublicoController.*", "CardapioPublicoController.*", "PedidoOnlinePublicoController.*", "EntregaPublicaController.*", "StoriesPublicosController.*", "PagarPublicoController.*",
         "VisitaDoCadastroController.*",
     };
 

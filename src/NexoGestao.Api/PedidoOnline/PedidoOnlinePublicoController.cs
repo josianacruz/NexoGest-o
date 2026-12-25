@@ -19,7 +19,8 @@ public record PedidoOnlineRequest(
     string? Endereco,
     string? Observacao,
     bool PagarPorPix,
-    List<ItemPedidoOnline>? Itens);
+    List<ItemPedidoOnline>? Itens,
+    string? TrocarCodigo = null); // o cliente voltou da tela do pedido e está mudando o que já mandou
 
 // Pedido pelo site da lanchonete, restaurante ou bar: o cliente abre o cardápio pelo link (ou QR Code na mesa),
 // escolhe, manda o pedido e, se a loja cadastrou a chave Pix, paga pelo QR Code com o valor certo.
@@ -33,6 +34,8 @@ public class PedidoOnlinePublicoController : ControllerBase
     public const int MaximoPorItem = 20;
     public const int MaximoDeLinhas = 30;
     private static readonly TimeSpan JanelaDeRepeticao = TimeSpan.FromMinutes(2);
+    // Até quando o cliente ainda muda o pedido pelo site (voltou, trocou o lanche ou a forma de pagar).
+    public static readonly TimeSpan JanelaParaMudar = TimeSpan.FromMinutes(15);
 
     private readonly AppDbContext Context;
 
@@ -86,6 +89,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         {
             loja = new { empresa.Nome, empresa.WhatsApp },
             config.Aviso,
+            corCardapio = config.CorCardapio,
             modos = new { noLocal = config.AceitaNoLocal, retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
             temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
             itens,
@@ -165,22 +169,65 @@ public class PedidoOnlinePublicoController : ControllerBase
             }
         }
 
-        // Toque duplo, internet que oscila ou "enviar" de novo: o mesmo pedido em menos de 2 minutos volta o que já existe.
-        var desde = DateTime.UtcNow - JanelaDeRepeticao;
-        var recentes = await Context.Comandas
-            .Where(c => c.Origem == OrigemComanda.Site && c.Status == StatusComanda.Aberta && c.DataAbertura >= desde
-                        && c.NomeCliente == nome && c.Celular == celular && c.Modo == modo)
-            .Select(c => new { c.Numero, c.CodigoPublico, Itens = c.Itens.Select(i => new { i.ProdutoId, i.Quantidade }).ToList() })
-            .ToListAsync();
-        var igual = recentes.FirstOrDefault(r => r.Itens.Count == linhas.Count && linhas.All(l => r.Itens.Any(i => i.ProdutoId == l.ProdutoId && i.Quantidade == l.Quantidade)));
         // Mesma conta da comanda ao fechar: preço por quantidade, se a loja usa.
         var total = linhas.Sum(l =>
         {
             var p = produtos.First(x => x.Id == l.ProdutoId);
             return PrecoPorQuantidade.Total(p.Preco, PrecoPorQuantidade.Ler(p.FaixasPrecoJson), l.Quantidade);
         });
+        var observacao = Cortar(request.Observacao, 200);
+
+        // O cliente voltou da tela do pedido e mudou alguma coisa (o lanche, comer aqui ou retirar, Pix agora ou pagar
+        // na hora): muda o MESMO pedido, sem criar outro na tela de Comandas. Só dá enquanto a loja não começou.
+        if (CodigoValido(request.TrocarCodigo))
+        {
+            var antigo = await Context.Comandas.Include(c => c.Itens)
+                .FirstOrDefaultAsync(c => c.CodigoPublico == request.TrocarCodigo && c.Origem == OrigemComanda.Site && c.EmpresaId == empresaId);
+            if (antigo is not null && antigo.Status == StatusComanda.Aberta)
+            {
+                if (!PodeMudar(antigo, DateTime.UtcNow))
+                    return Conflict(new
+                    {
+                        mensagem = $"A loja já começou o seu pedido nº {antigo.Numero}, então ele não muda mais por aqui. Fale com a loja ou faça um pedido novo.",
+                        numero = antigo.Numero,
+                        codigo = antigo.CodigoPublico,
+                    });
+                antigo.NomeCliente = nome;
+                antigo.Celular = celular;
+                antigo.Modo = modo;
+                antigo.Mesa = mesa;
+                antigo.Endereco = endereco;
+                antigo.Observacao = observacao;
+                antigo.PagarPorPix = request.PagarPorPix;
+                Context.ItensComanda.RemoveRange(antigo.Itens);
+                foreach (var l in linhas)
+                    Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
+                await Context.SaveChangesAsync();
+                return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total, repetido = false, mudado = true });
+            }
+            // Pedido já fechado ou cancelado pela loja: segue como pedido novo.
+        }
+
+        // Toque duplo, internet que oscila ou "enviar" de novo: o mesmo pedido em menos de 2 minutos volta o que já existe,
+        // com as escolhas que o cliente mandou agora (se trocou Pix agora por pagar na hora, o QR não aparece mais).
+        var desde = DateTime.UtcNow - JanelaDeRepeticao;
+        var recentes = await Context.Comandas.Include(c => c.Itens)
+            .Where(c => c.Origem == OrigemComanda.Site && c.Status == StatusComanda.Aberta && c.DataAbertura >= desde
+                        && c.NomeCliente == nome && c.Celular == celular && c.Modo == modo)
+            .ToListAsync();
+        var igual = recentes.FirstOrDefault(r => r.Itens.Count == linhas.Count && linhas.All(l => r.Itens.Any(i => i.ProdutoId == l.ProdutoId && i.Quantidade == l.Quantidade)));
         if (igual is not null)
+        {
+            if (PodeMudar(igual, DateTime.UtcNow))
+            {
+                igual.Mesa = mesa;
+                igual.Endereco = endereco;
+                igual.Observacao = observacao;
+                igual.PagarPorPix = request.PagarPorPix;
+                await Context.SaveChangesAsync();
+            }
             return Ok(new { numero = igual.Numero, codigo = igual.CodigoPublico, total, repetido = true });
+        }
 
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
         var comanda = new Comanda
@@ -194,7 +241,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             Modo = modo,
             Mesa = mesa,
             Endereco = endereco,
-            Observacao = Cortar(request.Observacao, 200),
+            Observacao = observacao,
             PagarPorPix = request.PagarPorPix,
         };
         foreach (var l in linhas)
@@ -218,6 +265,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         var pixDaLoja = await PixDaLoja.ObterAsync(Context, comanda.EmpresaId);
         var itens = comanda.Itens.Select(i => new
         {
+            i.ProdutoId, // para o "Mudar o pedido" montar o carrinho de novo em outro aparelho
             i.Produto.Nome,
             i.Quantidade,
             i.Produto.Preco,
@@ -238,6 +286,8 @@ public class PedidoOnlinePublicoController : ControllerBase
         return Ok(new
         {
             loja = new { empresa.Nome, empresa.WhatsApp },
+            empresaId = comanda.EmpresaId, // para o "← Mudar o pedido" voltar ao cardápio certo
+            podeMudar = PodeMudar(comanda, DateTime.UtcNow),
             comanda.Numero,
             status = aberta ? "Recebido" : "Concluido",
             // Comanda fechada sem a loja marcar as etapas conta como entregue/concluída.
@@ -279,6 +329,12 @@ public class PedidoOnlinePublicoController : ControllerBase
             .Include(c => c.Itens).ThenInclude(i => i.Produto)
             .FirstOrDefaultAsync(c => c.CodigoPublico == codigo && c.Origem == OrigemComanda.Site);
     }
+
+    // O cliente ainda muda o pedido pelo site: aberto, a loja não começou a preparar, ele não avisou que pagou o Pix e
+    // faz pouco tempo que mandou. Depois disso, quem muda é a loja.
+    public static bool PodeMudar(Comanda c, DateTime agoraUtc) =>
+        c.Origem == OrigemComanda.Site && c.Status == StatusComanda.Aberta && c.Etapa == EtapaPedido.Recebido
+        && !c.ClienteAvisouPix && c.VendaId is null && c.DataAbertura >= agoraUtc - JanelaParaMudar;
 
     // Para o cliente, só o primeiro nome de quem leva o pedido.
     public static string? PrimeiroNome(string? nome) =>

@@ -1,0 +1,38 @@
+# Mantém a API do Render acordada: o plano grátis desliga o servidor depois de ~15 minutos sem visita e leva
+# de 40 s a 1 min para ligar de novo. Este robô visita /health a cada 5 minutos (o GitHub às vezes atrasa um
+# agendamento alguns minutos, por isso 5 e não 14).
+# Este robô é a RESERVA: o GitHub chega a atrasar agendamentos por horas. Quem mantém acordada no dia a dia é a
+# própria API (src/NexoGestao.Api/Shared/ManterAcordado.cs), que se visita a cada 10 minutos.
+#  - /health NÃO toca o banco: o Neon continua dormindo quando ninguém usa e não gasta as horas grátis.
+#  - Render grátis dá 750 h/mês por conta; com um só serviço, cabe ligado 24 h todos os dias.
+#  - Custo zero: o repositório é público, então os minutos do GitHub Actions são grátis.
+#  - Nunca falha de propósito: se o Render cair, só deixa um aviso no log, para não encher o e-mail de alertas.
+name: Manter a API acordada
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: manter-acordado
+  cancel-in-progress: false
+
+jobs:
+  cutucar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Visitar /health
+        run: |
+          for tentativa in 1 2 3; do
+            inicio=$(date +%s)
+            if curl -fsS --max-time 90 -o /dev/null https://nexogestao.onrender.com/health; then
+              echo "API respondeu em $(( $(date +%s) - inicio )) s (tentativa $tentativa)."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::warning::A API não respondeu ao /health depois de 3 tentativas."

@@ -213,7 +213,7 @@ function Divulgar() {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
       <Link href="/marketing" className="text-sm font-semibold text-violet-800 hover:underline dark:text-violet-200">
-        ← Marketing
+        ← Divulgação
       </Link>
       <h1 className="mb-3 mt-2 text-2xl font-bold tracking-tight">Divulgar</h1>
       <div className="mb-5 flex gap-2" role="tablist" aria-label="O que divulgar">

@@ -4,14 +4,23 @@
 // Só quando o refresh também falha (token revogado ou expirado de verdade, ex.: semanas sem abrir o
 // app) é que a sessão é encerrada e a pessoa volta pro login.
 import { API_URL, acordarEmSegundoPlano, garantirServidorAcordado, marcarServidorAcordado, precisaServidorAcordado } from "./api";
-import { CHAVE_TOKEN, CHAVE_REFRESH_TOKEN, obterRefreshToken } from "./auth";
+import { CHAVE_TOKEN, CHAVE_REFRESH_TOKEN, obterRefreshToken, salvarSessao } from "./auth";
 
-let renovacaoEmAndamento: Promise<string | null> | null = null;
+type ResultadoDaRenovacao = { token: string } | "expirada" | "temporaria";
+
+let renovacaoEmAndamento: Promise<ResultadoDaRenovacao> | null = null;
 let jaRedirecionou = false;
 
-async function renovarToken(): Promise<string | null> {
+// Só 400/401/403 dizem que a sessão acabou de verdade. Rede oscilando, servidor acordando
+// (502/503/504) ou limite de tentativas (429) são passageiros: a sessão salva fica no aparelho
+// e a próxima abertura tenta renovar de novo, sem pedir a senha outra vez.
+export function renovacaoExpirouDeVerdade(status: number): boolean {
+  return status === 400 || status === 401 || status === 403;
+}
+
+async function renovarToken(): Promise<ResultadoDaRenovacao> {
   const refreshToken = obterRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) return "expirada";
 
   try {
     const res = await fetch(`${API_URL}/api/auth/refresh`, {
@@ -19,14 +28,16 @@ async function renovarToken(): Promise<string | null> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return renovacaoExpirouDeVerdade(res.status) ? "expirada" : "temporaria";
 
     const dados = await res.json();
-    localStorage.setItem(CHAVE_TOKEN, dados.token);
-    localStorage.setItem(CHAVE_REFRESH_TOKEN, dados.refreshToken);
-    return dados.token as string;
+    if (!dados?.token || !dados?.refreshToken) return "temporaria";
+    // Renova no mesmo lugar onde a sessão estava: quem desmarcou "Manter conectado" não passa a
+    // ficar salvo no aparelho só porque a sessão se renovou.
+    salvarSessao(dados.token, dados.refreshToken, localStorage.getItem(CHAVE_REFRESH_TOKEN) !== null);
+    return { token: dados.token as string };
   } catch {
-    return null;
+    return "temporaria";
   }
 }
 
@@ -48,6 +59,8 @@ function comNovaAutorizacao(init: RequestInit | undefined, token: string): Reque
 function sessaoExpirou(): void {
   localStorage.removeItem(CHAVE_TOKEN);
   localStorage.removeItem(CHAVE_REFRESH_TOKEN);
+  sessionStorage.removeItem(CHAVE_TOKEN);
+  sessionStorage.removeItem(CHAVE_REFRESH_TOKEN);
   if (jaRedirecionou || typeof window === "undefined") return;
   jaRedirecionou = true;
   if (!window.location.pathname.startsWith("/login")) {
@@ -97,12 +110,15 @@ export function configurarRenovacaoDeSessao(): void {
         renovacaoEmAndamento = null;
       });
     }
-    const novoToken = await renovacaoEmAndamento;
+    const renovacao = await renovacaoEmAndamento;
 
-    if (!novoToken) {
+    if (renovacao === "expirada") {
       sessaoExpirou();
       return resposta;
     }
+    // Falha passageira (servidor acordando, rede): mantém a sessão salva neste aparelho.
+    if (renovacao === "temporaria") return resposta;
+    const novoToken = renovacao.token;
 
     if (copiaParaRetentativa) {
       copiaParaRetentativa.headers.set("Authorization", `Bearer ${novoToken}`);

@@ -4,7 +4,7 @@
 // O cartão começa pelo que a pessoa FAZ ("Vendo produtos"), não pelo nome do ramo: quem revende produtos de beleza
 // escolhia "Beleza" e caía na agenda de salão. Por isso "Vendo produtos" vem primeiro e os exemplos citam revenda.
 export interface TipoDeNegocio {
-  perfil: "Salao" | "Loja" | "Alimentacao" | "ServicosGerais"; // nome do perfil na API
+  perfil: "Salao" | "Loja" | "Deposito" | "Alimentacao" | "ServicosGerais"; // nome do perfil na API
   tipoNegocio: number; // valor do enum TipoNegocio do servidor (Comercio 0, Alimentacao 1, Beleza 2, Servicos 4)
   nomeServidor: string; // como o servidor devolve o TipoNegocio (ex.: "Comercio")
   acao: string; // a pergunta respondida no cartão: o que a pessoa faz
@@ -15,7 +15,8 @@ export interface TipoDeNegocio {
 }
 
 export const TIPOS_DE_NEGOCIO: TipoDeNegocio[] = [
-  { perfil: "Loja", tipoNegocio: 0, nomeServidor: "Comercio", acao: "Vendo produtos", nome: "Loja e revenda", exemplos: "Loja, revenda, depósito de bebidas, roupas, semijoias, cosméticos", icone: "🛍️", mostra: "Vendas, produtos, estoque, caixa, clientes, cobranças, marketing e relatórios" },
+  { perfil: "Loja", tipoNegocio: 0, nomeServidor: "Comercio", acao: "Vendo produtos", nome: "Loja e revenda", exemplos: "Loja, revenda, roupas, semijoias, cosméticos", icone: "🛍️", mostra: "Vendas, produtos, estoque, caixa, clientes, cobranças, marketing e relatórios" },
+  { perfil: "Deposito", tipoNegocio: 0, nomeServidor: "Comercio", acao: "Vendo bebida e entrego", nome: "Depósito e bar", exemplos: "Depósito de bebidas, adega, disk cerveja, bar com entrega", icone: "🍺", mostra: "Vendas bipando no celular, estoque, caixa, comandas e entregas com motoboy, clientes, cobranças e relatórios" },
   { perfil: "Salao", tipoNegocio: 2, nomeServidor: "Beleza", acao: "Atendo com horário marcado", nome: "Salão e beleza", exemplos: "Salão, barbearia, manicure, estética, sobrancelha", icone: "💇", mostra: "Agenda, link para a cliente marcar, serviços, clientes, cobranças, marketing e relatórios" },
   { perfil: "Alimentacao", tipoNegocio: 1, nomeServidor: "Alimentacao", acao: "Vendo comida e bebida", nome: "Lanchonete, bar e restaurante", exemplos: "Lanchonete, bar, restaurante, marmitaria, pizzaria", icone: "🍔", mostra: "Vendas, comandas, produtos e cardápio, caixa, marketing e relatórios" },
   { perfil: "ServicosGerais", tipoNegocio: 4, nomeServidor: "Servicos", acao: "Presto serviços", nome: "Serviços gerais", exemplos: "Autônomos, técnicos, consertos, aulas, diaristas", icone: "🛠️", mostra: "Agenda, serviços, vendas, clientes, cobranças, marketing e relatórios" },

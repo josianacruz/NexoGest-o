@@ -15,18 +15,22 @@ import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
-import { nomeDaEtapa, type Etapa } from "../../../lib/entregas";
+import { entregaAtrasada, haQuantoTempo, horaCurta, mostrarTelefone, nomeDaEtapa, seloDePagamento, type Etapa } from "../../../lib/entregas";
+import { criarLinkWhatsApp } from "../../../lib/whatsapp";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 import Link from "next/link";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
 import CadastroRapidoPorCodigo from "../../_components/CadastroRapidoPorCodigo";
 import type { AvisoDaLeitura } from "../../_components/LeitorDeCodigo";
 import { acharPorCodigo, buscarPorCodigoOuNome, type ResultadoDaBusca } from "../../../lib/codigoBarras";
-import { rotuloParaVenda, type ItemDoCombo } from "../../../lib/combos";
+import { combina, linhasDeProduto } from "../../../lib/buscaRapida";
+import type { ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
 import PixNaHora from "../../_suave/pix/PixNaHora";
+import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import CampoDesconto from "../../_components/CampoDesconto";
 import { calcularDescontoNoTotal, type TipoDesconto } from "../../../lib/desconto";
+import DividirConta, { esquecerDivisao } from "../../_suave/comandas/DividirConta";
 
 interface Produto {
   id: number;
@@ -71,7 +75,12 @@ interface Comanda {
   pagarPorPix?: boolean;
   clienteAvisouPix?: boolean;
   etapa?: Etapa | null;
+  preparandoEm?: string | null;
+  saiuEm?: string | null;
+  entregueEm?: string | null;
   entregador?: string | null;
+  entregadorId?: number | null;
+  telefoneEntregador?: string | null;
   codigoEntregador?: string | null;
 }
 
@@ -82,6 +91,32 @@ function resumoDoSite(c: Comanda): string {
   if (c.etapa && c.etapa !== "Recebido") partes.push(nomeDaEtapa(c.etapa, c.modo));
   if (c.pagarPorPix) partes.push(c.clienteAvisouPix ? "Pix: cliente diz que pagou" : "Pix pendente");
   return partes.join(" · ");
+}
+
+type FiltroComanda = "Todas" | "Entregas" | "Retirada" | "Mesa" | "PixPendente";
+const FILTROS: { chave: FiltroComanda; rotulo: string }[] = [
+  { chave: "Todas", rotulo: "Todas" },
+  { chave: "Entregas", rotulo: "🛵 Entregas" },
+  { chave: "Retirada", rotulo: "Retirada" },
+  { chave: "Mesa", rotulo: "Mesa" },
+  { chave: "PixPendente", rotulo: "Pix pendente" },
+];
+function passaNoFiltro(c: Comanda, f: FiltroComanda): boolean {
+  if (f === "Entregas") return c.modo === "Entrega";
+  if (f === "Retirada") return c.modo === "Retirar";
+  if (f === "Mesa") return c.modo === "NoLocal" || !!c.mesa;
+  if (f === "PixPendente") return !!c.pagarPorPix && !c.clienteAvisouPix;
+  return true;
+}
+// Cor da borda do cartão pela situação: amarelo preparando, azul a caminho, vermelho atrasado,
+// roxo entregue e ainda aberto, verde pronto esperando motoboy.
+function corDaSituacao(c: Comanda): string {
+  if (c.modo === "Entrega" && c.etapa === "Pronto" && entregaAtrasada(c.saiuEm)) return "!border-red-500 ring-1 ring-red-500";
+  if (c.etapa === "Entregue") return "!border-violet-500 ring-1 ring-violet-400";
+  if (c.etapa === "AguardandoMotoboy") return "!border-emerald-500 ring-1 ring-emerald-400";
+  if (c.modo === "Entrega" && c.etapa === "Pronto") return "!border-sky-500 ring-1 ring-sky-400";
+  if (c.etapa === "Preparando") return "!border-amber-400 ring-1 ring-amber-300";
+  return "";
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -103,6 +138,8 @@ export default function ComandasPage() {
   const salvandoRef = useRef(false);
   const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<FiltroComanda>("Todas");
+  const [avisoEntrega, setAvisoEntrega] = useState<string | null>(null);
   const [nomeNovaComanda, setNomeNovaComanda] = useState("");
   const [selecionadas, setSelecionadas] = useState<number[]>([]);
 
@@ -265,7 +302,7 @@ export default function ComandasPage() {
         : buscarPorCodigoOuNome(produtos, digitado);
     if (busca.tipo === "varios") {
       const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
-      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Escolha na lista abaixo.`, tipo: "erro" };
+      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Toque no produto na lista.`, tipo: "erro" };
     }
     if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
     if (busca.tipo === "codigoNovo") {
@@ -274,10 +311,24 @@ export default function ComandasPage() {
       return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
     }
     const produto = busca.produto;
+    // Pela câmera, entra direto na comanda (dá para bipar vários seguidos).
+    // Digitando, só fica escolhido: confere a quantidade e toca em + Adicionar, igual à Nova venda.
+    if (digitado !== undefined) {
+      setProdutoSelecionado(String(produto.id));
+      return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
+    }
     const ok = await lancarNaComanda(produto.id, 1);
     return ok
       ? { texto: `✓ ${produto.nome} na comanda`, tipo: "ok" }
       : { texto: `Não consegui pôr ${produto.nome} na comanda. Tente de novo.`, tipo: "erro" };
+  }
+
+  // Toque numa sugestão da lista: só escolhe, quem lança na comanda é o + Adicionar (com a quantidade).
+  function escolherSugestao(produtoId: number): AvisoDaLeitura {
+    const produto = produtos.find((p) => p.id === produtoId);
+    if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
+    setProdutoSelecionado(String(produto.id));
+    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
   }
 
   async function lancarNaComanda(produtoId: number, qtd: number): Promise<boolean> {
@@ -444,6 +495,7 @@ export default function ComandasPage() {
       if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Cobranças até receber." });
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalComanda || undefined, forma: formaPagamento });
 
+      esquecerDivisao(empresaId, comandaAbertaId);
       fecharDrawer();
       await carregarTudo();
     } finally {
@@ -470,6 +522,7 @@ export default function ComandasPage() {
         return;
       }
 
+      esquecerDivisao(empresaId, comandaAbertaId);
       fecharDrawer();
       await carregarTudo();
     } finally {
@@ -512,11 +565,7 @@ export default function ComandasPage() {
     }
   }
 
-  const comandasFiltradas = comandas.filter((c) => {
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return true;
-    return String(c.numero).includes(termo) || (c.nomeCliente ?? "").toLowerCase().includes(termo);
-  });
+  const comandasFiltradas = comandas.filter((c) => passaNoFiltro(c, filtro) && combina(busca, [String(c.numero), c.nomeCliente, c.endereco]));
 
   return (
     <>
@@ -556,9 +605,32 @@ export default function ComandasPage() {
           <SearchInput
             value={busca}
             onChange={setBusca}
-            placeholder="Buscar por nome ou número da comanda..."
+            placeholder="Buscar comanda (/ mostra todas)"
             className="mb-4 max-w-xs"
           />
+        )}
+
+        {comandas.length > 0 && (
+          <div data-ajuda="comanda-filtro" className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar comandas">
+            {FILTROS.map((f) => {
+              const qtd = comandas.filter((c) => passaNoFiltro(c, f.chave)).length;
+              return (
+                <button
+                  key={f.chave}
+                  type="button"
+                  onClick={() => setFiltro(f.chave)}
+                  aria-pressed={filtro === f.chave}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    filtro === f.chave
+                      ? "bg-indigo-600 text-white"
+                      : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-600"
+                  }`}
+                >
+                  {f.rotulo} ({qtd})
+                </button>
+              );
+            })}
+          </div>
         )}
 
         {erro && !comandaAbertaId && <p className="text-sm text-red-600 mb-4">{erro}</p>}
@@ -597,7 +669,7 @@ export default function ComandasPage() {
                 <div
                   key={c.id}
                   onClick={() => abrirDrawer(c)}
-                  className={`${cardStyle} relative flex flex-col gap-1 p-4 pl-9 text-left cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all ${
+                  className={`${cardStyle} relative flex flex-col gap-1 p-4 pl-9 text-left cursor-pointer hover:shadow-md transition-all ${corDaSituacao(c)} ${
                     selecionada ? "border-indigo-500 ring-1 ring-indigo-500" : ""
                   }`}
                 >
@@ -617,8 +689,19 @@ export default function ComandasPage() {
                     <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🌐 Pelo site{resumoDoSite(c) ? ` · ${resumoDoSite(c)}` : ""}</span>
                   )}
                   <span className="text-xs text-black/60 dark:text-white/60">
-                    {qtdItens} {qtdItens === 1 ? "item" : "itens"}
+                    {qtdItens} {qtdItens === 1 ? "item" : "itens"} · pedido às {horaCurta(c.dataAbertura)} ({haQuantoTempo(c.dataAbertura)})
                   </span>
+                  {c.modo === "Entrega" && c.endereco && <span className="text-xs text-black/60 dark:text-white/60">📍 {c.endereco}</span>}
+                  {c.modo === "Entrega" && c.etapa === "Pronto" && (
+                    <span className={`text-xs font-semibold ${entregaAtrasada(c.saiuEm) ? "text-red-600" : "text-sky-700 dark:text-sky-400"}`}>
+                      🛵 {c.entregador ?? "motoboy"} · saiu {haQuantoTempo(c.saiuEm)}
+                      {entregaAtrasada(c.saiuEm) ? " · ⚠️ atrasado" : ""}
+                    </span>
+                  )}
+                  {c.etapa === "Entregue" && <span className="text-xs font-semibold text-violet-700 dark:text-violet-400">Entregue, falta fechar</span>}
+                  {c.origem === "Site" && (
+                    <span className="text-xs font-bold">{seloDePagamento({ pagarPorPix: c.pagarPorPix, clienteAvisouPix: c.clienteAvisouPix, total }).texto}</span>
+                  )}
                   <span className="font-semibold mt-1">R$ {total.toFixed(2)}</span>
                 </div>
               );
@@ -641,14 +724,31 @@ export default function ComandasPage() {
                 <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>
                 {resumoDoSite(comandaAberta) && <p>{resumoDoSite(comandaAberta)}</p>}
                 {comandaAberta.endereco && <p>Entregar em: {comandaAberta.endereco}</p>}
-                {comandaAberta.celular && <p>WhatsApp: {comandaAberta.celular}</p>}
+                <p className="font-bold">{seloDePagamento({ pagarPorPix: comandaAberta.pagarPorPix, clienteAvisouPix: comandaAberta.clienteAvisouPix, total: subtotalAberta }).texto}</p>
+                {comandaAberta.celular && (
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span>Cliente: {mostrarTelefone(comandaAberta.celular)}</span>
+                    <a href={`tel:${comandaAberta.celular.replace(/\D/g, "")}`} className={botaoTexto}>Ligar</a>
+                    {criarLinkWhatsApp(comandaAberta.celular) && (
+                      <a href={criarLinkWhatsApp(comandaAberta.celular)!} target="_blank" rel="noopener noreferrer" className={botaoTexto}>
+                        WhatsApp do cliente
+                      </a>
+                    )}
+                  </p>
+                )}
+                {avisoEntrega && <p className="font-medium text-violet-700 dark:text-violet-400">{avisoEntrega}</p>}
                 {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
                 {comandaAberta.pagarPorPix && (
                   <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
                 )}
                 {empresaId && (
                   <div className="pt-2">
-                    <EtapasDoPedido empresaId={empresaId} pedido={comandaAberta} aoMudar={carregarTudo} />
+                    <EtapasDoPedido
+                      empresaId={empresaId}
+                      pedido={comandaAberta}
+                      aoMudar={carregarTudo}
+                      aoEntregar={() => setAvisoEntrega("Entregue e pagamento recebido: escolha a forma abaixo e toque em Fechar comanda.")}
+                    />
                   </div>
                 )}
               </div>
@@ -699,39 +799,39 @@ export default function ComandasPage() {
             )}
 
             <div data-ajuda="comanda-codigo" className="flex flex-col gap-1">
-              <label className={labelStyle}>Código de barras ou nome</label>
-              <CampoCodigoBarras ref={campoCodigo} aoLer={lerCodigo} cameraContinua tituloDaCamera="Passe os produtos da comanda" />
-            </div>
-
-            <div className="flex gap-2 items-end">
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Ou escolha pelo nome</label>
-                <select
-                  value={produtoSelecionado}
-                  onChange={(e) => setProdutoSelecionado(e.target.value)}
-                  className={`${inputStyle} w-full`}
-                >
-                  <option value="">Selecione um produto</option>
-                  {produtos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {rotuloParaVenda(p)}
-                    </option>
-                  ))}
-                </select>
+              <label className={labelStyle}>Produto</label>
+              <CampoCodigoBarras
+                ref={campoCodigo}
+                aoLer={lerCodigo}
+                cameraContinua
+                placeholder="Procure pelo nome ou código (/ mostra todos)"
+                tituloDaCamera="Passe os produtos da comanda"
+                sugestoes={(t) => linhasDeProduto(produtos, t)}
+                aoEscolher={escolherSugestao}
+              />
+              {produtoSelecionado && (
+                <p className="mt-1 text-sm font-medium">
+                  Escolhido: {produtos.find((p) => p.id === Number(produtoSelecionado))?.nome}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-3 items-end">
+                <div className="flex flex-col gap-1">
+                  <label className={labelStyle}>Qtd.</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={quantidade}
+                    onChange={(e) => setQuantidade(e.target.value)}
+                    className={`${inputStyle} w-20`}
+                  />
+                </div>
+                <button onClick={adicionarItem} disabled={salvando || !produtoSelecionado} className={botaoSecundario}>
+                  + Adicionar
+                </button>
+                {!produtoSelecionado && (
+                  <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>
+                )}
               </div>
-              <div className="flex flex-col gap-1 w-16">
-                <label className={labelStyle}>Qtd.</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={quantidade}
-                  onChange={(e) => setQuantidade(e.target.value)}
-                  className={inputStyle}
-                />
-              </div>
-              <button onClick={adicionarItem} disabled={salvando || !produtoSelecionado} className={botaoSecundario}>
-                + Add
-              </button>
             </div>
 
             {comandaAberta.itens.length > 0 && (
@@ -753,6 +853,18 @@ export default function ComandasPage() {
               </span>
             </div>
 
+            {empresaId && comandaAberta.itens.length > 0 && (
+              <DividirConta
+                key={comandaAberta.id}
+                empresaId={empresaId}
+                comandaId={comandaAberta.id}
+                titulo={`Comanda #${comandaAberta.numero}${comandaAberta.nomeCliente ? ` · ${comandaAberta.nomeCliente}` : ""}`}
+                itens={comandaAberta.itens.map((i) => ({ id: i.id, nome: i.nome, quantidade: i.quantidade, subtotal: subtotalDoItem(i) }))}
+                desconto={descontoDaComanda.desconto}
+                total={totalAberta}
+              />
+            )}
+
             <div className="border-t border-black/10 dark:border-white/10 pt-4 flex flex-col gap-3">
               <div className="flex flex-wrap gap-2 items-end">
                 <div className="flex flex-col gap-1">
@@ -771,6 +883,14 @@ export default function ComandasPage() {
                 </div>
 
                 {formaPagamento === "PIX" && <PixNaHora valor={totalAberta} referencia={`COMANDA${comandaAberta.numero}`} />}
+                {formaPagamento === "PIX" && (
+                  <PixPeloWhatsApp
+                    valor={totalAberta}
+                    referencia={`COMANDA${comandaAberta.numero}`}
+                    assunto="conta"
+                    para={{ nome: comandaAberta.nomeCliente ?? null, telefone: comandaAberta.celular ?? null }}
+                  />
+                )}
 
                 {formaPagamento === "Crédito" && (
                   <div className="flex flex-col gap-1">

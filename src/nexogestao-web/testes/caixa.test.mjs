@@ -54,3 +54,23 @@ test("tempo aberto em palavras", () => {
   assert.equal(tempoAberto("2026-12-21T16:00:00Z", agora), "há 2 h");
   assert.equal(tempoAberto("2026-12-19T16:00:00Z", agora), "há 2 dias");
 });
+
+test("caixa esquecido aberto: avisa quando é de outro dia (horário de Brasília)", async () => {
+  const { abertoDeOutroDia, quandoAbriu } = await import("../src/lib/caixa.ts");
+  const agora = new Date("2026-12-24T13:00:00Z"); // 10h em Brasília
+  assert.equal(abertoDeOutroDia("2026-12-24T11:00:00Z", agora), false, "abriu hoje às 8h");
+  assert.equal(abertoDeOutroDia("2026-12-24T02:30:00Z", agora), true, "23h30 de ontem em Brasília, mesmo sendo dia 24 em UTC");
+  assert.equal(abertoDeOutroDia("2026-12-22T12:00:00Z", agora), true);
+  assert.equal(abertoDeOutroDia("lixo", agora), false);
+  assert.equal(quandoAbriu("2026-12-23T12:00:00Z", agora), "ontem");
+  assert.equal(quandoAbriu("2026-12-21T12:00:00Z", agora), "no dia 21/12");
+});
+
+test("caixa com palavras do dia a dia: sem Entrada, Retirada nem sangria na tela", async () => {
+  const fs = await import("node:fs");
+  for (const arquivo of ["../src/app/(suave)/caixa/page.tsx", "../src/app/_suave/caixa/ResumoDoCaixa.tsx"]) {
+    const codigo = fs.readFileSync(new URL(arquivo, import.meta.url), "utf8");
+    const textos = [...codigo.matchAll(/>\s*([^<>{}]+?)\s*</g)].map((m) => m[1]).join(" ") + [...codigo.matchAll(/rotulo="([^"]+)"/g)].map((m) => m[1]).join(" ");
+    assert.doesNotMatch(textos, /\bEntrada\b|\bRetirada\b|sangria/i, arquivo);
+  }
+});

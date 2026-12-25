@@ -36,6 +36,57 @@ export function mascaraTelefone(texto: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+// CEP enquanto digita: "14010000" -> "14010-000".
+export function mascaraCEP(texto: string): string {
+  const d = soDigitos(texto).slice(0, 8);
+  return d.length <= 5 ? d : `${d.slice(0, 5)}-${d.slice(5)}`;
+}
+
+export interface PartesDoCep { rua: string; bairro: string; cidadeUf: string; cep: string; }
+
+// Separa a resposta do ViaCEP em rua, bairro, cidade/UF e CEP, para preencher campos separados.
+// Devolve null se o CEP não existe.
+export function partesDoCep(dados: unknown): PartesDoCep | null {
+  if (!dados || typeof dados !== "object") return null;
+  const d = dados as Record<string, unknown>;
+  if (d.erro) return null;
+  const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const rua = texto(d.logradouro);
+  const bairro = texto(d.bairro);
+  const cidade = texto(d.localidade);
+  const uf = texto(d.uf);
+  const cep = mascaraCEP(texto(d.cep));
+  if (!cidade && !rua) return null;
+  return { rua, bairro, cidadeUf: cidade && uf ? `${cidade}/${uf}` : cidade || uf, cep };
+}
+
+// Monta o endereço a partir da resposta do ViaCEP (rua, bairro, cidade/UF e CEP).
+export function montarEnderecoDoCep(dados: unknown): string | null {
+  const p = partesDoCep(dados);
+  if (!p) return null;
+  return [p.rua, p.bairro, p.cidadeUf, p.cep ? `CEP ${p.cep}` : ""].filter(Boolean).join(", ");
+}
+
+// Busca o endereço pelo CEP no ViaCEP (grátis, sem chave). Null = não achou ou sem internet:
+// quem chamou deixa a pessoa escrever o endereço à mão, sem travar.
+export async function buscarPartesDoCep(cep: string): Promise<PartesDoCep | null> {
+  const d = soDigitos(cep);
+  if (d.length !== 8) return null;
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${d}/json/`);
+    if (!r.ok) return null;
+    return partesDoCep(await r.json());
+  } catch {
+    return null;
+  }
+}
+
+export async function buscarEnderecoPorCep(cep: string): Promise<string | null> {
+  const p = await buscarPartesDoCep(cep);
+  if (!p) return null;
+  return [p.rua, p.bairro, p.cidadeUf, p.cep ? `CEP ${p.cep}` : ""].filter(Boolean).join(", ");
+}
+
 export function telefoneComDDD(texto: string): boolean {
   let d = soDigitos(texto);
   if (d.length === 12 || d.length === 13) d = d.startsWith("55") ? d.slice(2) : "";

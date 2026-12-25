@@ -32,16 +32,17 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/vendas": [
     { alvo: "venda-nova", titulo: "Nova venda", texto: "Abre o formulário para registrar uma venda." },
-    { alvo: "venda-codigo", titulo: "Código de barras", texto: "Toque no 📷, bipe com o leitor ou escreva o nome e dê Enter. Código novo abre o cadastro." },
-    { alvo: "venda-produto", titulo: "Produto", texto: "Produto sem código? Escolha pelo nome aqui." },
+    { alvo: "venda-codigo", titulo: "Produto", texto: "Procure pelo nome ou código, confira a quantidade e toque em + Adicionar. 📷 já põe no carrinho; código novo cadastra." },
     { alvo: "venda-pagamento", titulo: "Forma de pagamento", texto: "Dinheiro, Pix, cartão ou fiado. No fiado, o valor fica em Cobranças até você receber." },
     { alvo: "venda-finalizar", titulo: "Finalizar venda", texto: "Confira o total e toque aqui para salvar a venda." },
     { alvo: "venda-historico", titulo: "Histórico", texto: "Todas as vendas já feitas ficam aqui embaixo." },
   ],
   "/comandas": [
     { alvo: "comanda-abrir", titulo: "Abrir comanda", texto: "Abre uma comanda nova para uma mesa ou cliente. O nome é opcional." },
-    { alvo: "comanda-codigo", titulo: "Código de barras", texto: "Com a comanda aberta, toque no 📷, bipe ou escreva o nome do produto para lançar." },
-    { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Quando o cliente for pagar, escolha a forma de pagamento e toque aqui." },
+    { alvo: "comanda-codigo", titulo: "Produto", texto: "Bipe com a câmera ou procure pelo nome ou código (/ mostra todos). Toque no produto, confira a quantidade e + Adicionar." },
+    { alvo: "comanda-dividir", titulo: "Dividir a conta", texto: "Divide o total por pessoas ou deixa cada um puxar os itens que pediu. Mostra quanto cada um paga." },
+    { alvo: "comanda-filtro", titulo: "Filtrar comandas", texto: "Veja só entregas, retirada, mesa ou Pix pendente. Vermelho é atraso; roxo, entregue faltando fechar." },
+    { alvo: "comanda-fechar", titulo: "Fechar comanda", texto: "Ao pagar, escolha a forma de pagamento e toque aqui. Entregou, fechou: não deixe entregue aberta." },
   ],
   "/produtos": [
     { alvo: "produto-ler-codigo", titulo: "Ler código", texto: "Leia o código com a câmera: produto novo abre o cadastro, o que já existe abre para editar." },
@@ -49,8 +50,8 @@ export const AJUDA_DAS_TELAS: Record<string, DicaDeAjuda[]> = {
   ],
   "/caixa": [
     { alvo: "caixa-abrir", titulo: "Abrir caixa", texto: "Comece o dia aqui: toque e diga quanto tem de troco na gaveta." },
-    { alvo: "caixa-entrada", titulo: "Entrada", texto: "Para dinheiro que entra sem ser venda, como mais troco." },
-    { alvo: "caixa-retirada", titulo: "Retirada", texto: "Para dinheiro que sai da gaveta, como pagar um fornecedor ou levar ao banco." },
+    { alvo: "caixa-entrada", titulo: "Pus dinheiro no caixa", texto: "Para dinheiro que entra sem ser venda, como mais troco." },
+    { alvo: "caixa-retirada", titulo: "Tirei dinheiro do caixa", texto: "Para dinheiro que sai da gaveta, como pagar um fornecedor ou levar ao banco." },
     { alvo: "caixa-fechar", titulo: "Fechar caixa", texto: "No fim do dia, toque aqui e conte o dinheiro da gaveta." },
     { alvo: "caixa-historico", titulo: "Histórico", texto: "Os caixas já fechados ficam guardados aqui." },
     { alvo: "caixa-regra", titulo: "Só vender com o caixa aberto", texto: "Ligado, as telas onde você recebe pedem para abrir o caixa antes." },

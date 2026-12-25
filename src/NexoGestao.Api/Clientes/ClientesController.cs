@@ -10,6 +10,7 @@ namespace NexoGestao.Api.Clientes;
 public record CriarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null, string? Documento = null);
 // Documento null = formulário antigo, que não manda o campo: o CPF guardado fica como está. "" apaga.
 public record AtualizarClienteRequest(string Nome, string? Telefone, string? Email, string? Aniversario = null, string? Documento = null);
+public record TelefoneDoClienteRequest(string? Telefone);
 
 // Aniversário digitado como "dd/mm" (ou vazio). Aceita 29/02.
 public static class Aniversario
@@ -267,6 +268,29 @@ public class ClientesController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         return Ok(new { cliente.Id, cliente.Nome });
+    }
+
+    // Só o WhatsApp do cliente, direto da tela de pagamento (venda, comanda, conta, agenda): quando falta o número para
+    // mandar o link do Pix, a dona digita ali e já fica no cadastro, sem abrir a tela de Clientes nem mexer no resto.
+    // Qualquer pessoa da loja pode (quem atende no caixa é quem manda o Pix). O filtro da empresa limita à loja atual.
+    [HttpPut("{clienteId:int}/telefone")]
+    public async Task<IActionResult> AtualizarTelefone(int empresaId, int clienteId, TelefoneDoClienteRequest request)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId);
+        if (empresaAutorizada is null)
+            return Forbid();
+        if (string.IsNullOrWhiteSpace(request.Telefone))
+            return BadRequest(new { mensagem = "Digite o WhatsApp com DDD.", campo = "telefone" });
+        if (Campos.TelefoneOpcional(request.Telefone) is { } erroTelefone)
+            return BadRequest(new { mensagem = erroTelefone, campo = "telefone" });
+
+        var cliente = await Context.Clientes.FirstOrDefaultAsync(c => c.Id == clienteId && c.EmpresaId == empresaAutorizada.Value && c.Ativo);
+        if (cliente is null)
+            return NotFound(new { mensagem = "Cliente não encontrado." });
+
+        cliente.Telefone = request.Telefone.Trim();
+        await Context.SaveChangesAsync();
+        return Ok(new { cliente.Id, cliente.Nome, cliente.Telefone });
     }
 
     // Outro cliente ativo da mesma loja com o mesmo CPF/CNPJ (o filtro da empresa já limita à loja atual).
