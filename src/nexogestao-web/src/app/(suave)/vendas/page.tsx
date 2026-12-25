@@ -640,6 +640,10 @@ function VendasConteudo() {
       const avisoNegativo = data?.estoqueNegativo?.length > 0
         ? ` Atenção: estoque ficou negativo para ${data.estoqueNegativo.join(", ")}.`
         : "";
+      // Insumo da ficha (ou produto) no estoque mínimo: avisa na hora para repor.
+      const avisoBaixo = data?.estoqueBaixo?.length > 0
+        ? ` Estoque baixo: ${data.estoqueBaixo.join(", ")}.`
+        : "";
 
       // Confirmação para o caixa: só depois que o servidor gravou. Venda no fiado sem entrada ainda não é pagamento.
       const totalVenda = Number(data?.total ?? 0);
@@ -671,7 +675,7 @@ function VendasConteudo() {
         setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
       }
       const totalFinal = totalVenda > 0 ? totalVenda : totalCarrinho;
-      setMensagemSucesso({ texto: `Venda finalizada — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${avisoNegativo}`, entrega: false });
+      setMensagemSucesso({ texto: `Venda finalizada — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${avisoNegativo}${avisoBaixo}`, entrega: false });
       await carregarTudo();
       recarregarCaixa();
       return data?.id ? { id: Number(data.id), total: totalFinal } : null; // vinda de Interesse: a API não devolve o total

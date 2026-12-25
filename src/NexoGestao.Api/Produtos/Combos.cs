@@ -104,23 +104,16 @@ public static class Combos
         p.EstoqueMl = resta - p.Estoque * p.ConteudoMl;
     }
 
-    // Aplica a baixa/devolução em ml no banco (dentro da transação da venda/comanda).
+    // Aplica a baixa/devolução em ml/g no banco (dentro da transação da venda/comanda).
+    // Trava a linha da garrafa (FOR UPDATE) antes de ler, como a baixa por unidade: duas vendas juntas não leem o mesmo ml.
     public static async Task AplicarBaixasMlAsync(AppDbContext context, List<(int ProdutoId, int Ml)> baixas, bool devolver = false)
     {
         foreach (var (produtoId, ml) in baixas)
         {
-            var produto = await context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
+            var produto = await Kardex.TravarAsync(context, produtoId);
             if (produto is null || produto.ConteudoMl <= 0) continue;
             if (devolver) DevolverMl(produto, ml); else BaixarMl(produto, ml);
-            if (context.Database.IsRelational())
-                await context.Database.ExecuteSqlInterpolatedAsync(
-                    $"UPDATE \"Produtos\" SET \"Estoque\" = {produto.Estoque}, \"EstoqueMl\" = {produto.EstoqueMl} WHERE \"Id\" = {produtoId}");
-            else
-            {
-                var rastreado = await context.Produtos.FirstAsync(p => p.Id == produtoId);
-                rastreado.Estoque = produto.Estoque;
-                rastreado.EstoqueMl = produto.EstoqueMl;
-            }
+            await Kardex.GravarEstoqueAsync(context, produto);
         }
     }
 
@@ -159,7 +152,7 @@ public static class Combos
         if (pedidos.Count > MaxItens)
             return ($"O combo pode ter no máximo {MaxItens} produtos diferentes.", new(), 0);
         if (pedidos.Any(p => p.Ml < 0 || p.Ml > 5000))
-            return ("A dose de cada produto do copão vai de 1 a 5000 ml.", new(), 0);
+            return ("A dose de cada insumo em ml ou g vai de 1 a 5000.", new(), 0);
         if (pedidos.Any(p => p.Ml == 0 && (p.Quantidade < 1 || p.Quantidade > MaxQuantidade)))
             return ($"A quantidade de cada produto do combo vai de 1 a {MaxQuantidade}.", new(), 0);
         if (pedidos.Select(p => p.ProdutoId).Distinct().Count() != pedidos.Count)
@@ -178,7 +171,7 @@ public static class Combos
             return ($"\"{outroCombo.Nome}\" já é um combo. Monte o combo só com produtos comuns.", new(), 0);
 
         if (pedidos.FirstOrDefault(p => p.Ml > 0 && produtos.First(x => x.Id == p.ProdutoId).ConteudoMl <= 0) is { } semConteudo)
-            return ($"\"{produtos.First(x => x.Id == semConteudo.ProdutoId).Nome}\" ainda não tem o conteúdo da garrafa em ml. Cadastre o conteúdo (ex.: 1000 ml) nele antes de usar no copão.", new(), 0);
+            return ($"\"{produtos.First(x => x.Id == semConteudo.ProdutoId).Nome}\" ainda não tem o conteúdo da embalagem (em ml ou g). Cadastre o conteúdo (ex.: 1000 ml, ou 5000 g no saco de gelo) nele antes de usar na ficha.", new(), 0);
 
         var custo = pedidos.Sum(p =>
         {

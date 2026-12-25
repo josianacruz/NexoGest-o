@@ -47,7 +47,8 @@ interface Produto {
   faixasPreco?: FaixaPreco[] | null;
   mostrarItensCombo?: boolean;
   frase?: string | null; // frase curta embaixo do nome no Story e no link
-  conteudoMl?: number; // garrafa do copão: conteúdo em ml (ex.: 1000)
+  conteudoMl?: number; // garrafa do copão: conteúdo em ml (ex.: 1000); no gelo a granel, em g (saco de 5 kg = 5000)
+  unidadeMedida?: "un" | "ml" | "g"; // como o estoque é contado
   estoqueMl?: number; // ml que sobrou na garrafa aberta
   lucro?: number; // preço menos custo da ficha (copão/combo)
   atributos?: {
@@ -65,7 +66,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", conteudoMl: "" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", conteudoMl: "", unidadeMedida: "ml" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
@@ -199,6 +200,27 @@ export default function ProdutosPage() {
     setModalAberto("novo");
   }
 
+  // Variação de um copão/combo (Copão com gelo de coco, Dose dupla): abre um produto novo com a mesma ficha,
+  // para trocar só o nome, o preço e o item que muda. O original não é tocado.
+  function criarVariacao(p: Produto) {
+    setErro(null);
+    setProdutoEditando(null);
+    setForm({ ...formVazio, nome: `${p.nome} (variação)`, categoria: p.categoria ?? "", preco: String(p.preco), estoque: "0", estoqueMinimo: "0" });
+    setAtrib(atributosVazios());
+    const comboDaVariacao: ComboForm = {
+      ligado: true,
+      mostrarItens: p.mostrarItensCombo !== false,
+      itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ml: i.ml ?? 0 })),
+    };
+    setCombo(comboDaVariacao);
+    setTipoProduto(tipoDoCadastro(comboDaVariacao, ""));
+    setFaixas([]);
+    setCategoriaSugerida("");
+    setFotoMidiaId(null);
+    setRecuperado(false);
+    setModalAberto("novo");
+  }
+
   function descartarRascunho() {
     apagarRascunho(chaveRascunho);
     apagarRascunho("produto-copao-aguardando-itens");
@@ -231,6 +253,7 @@ export default function ProdutosPage() {
       frase: p.frase ?? "",
       ncm: p.ncm ?? "",
       conteudoMl: p.conteudoMl ? String(p.conteudoMl) : "",
+      unidadeMedida: p.unidadeMedida === "g" ? "g" : "ml",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
@@ -347,7 +370,9 @@ export default function ProdutosPage() {
     }
 
     if (tipoProduto === "garrafa" && !(Number(form.conteudoMl) > 0)) {
-      setErro("Informe o conteúdo da garrafa em ml (ex.: 1000 para whisky de 1 litro). É isso que permite vender em dose.");
+      setErro(form.unidadeMedida === "g"
+        ? "Informe o conteúdo do saco em gramas (ex.: 5000 para gelo de 5 kg). É isso que permite baixar por grama."
+        : "Informe o conteúdo da garrafa em ml (ex.: 1000 para whisky de 1 litro). É isso que permite vender em dose.");
       return;
     }
     const itensDoCombo = combo.itens.filter((i) => i.produtoId > 0);
@@ -411,6 +436,8 @@ export default function ProdutosPage() {
           // NCM do cupom/nota: texto vazio apaga; rascunho antigo sem o campo não manda nada.
           ncm: ehDeposito || form.ncm === undefined ? undefined : form.ncm.replace(/\D/g, ""),
           conteudoMl: form.conteudoMl === undefined ? undefined : Math.trunc(Number(form.conteudoMl)) || 0,
+          // Garrafa (ml) ou gelo a granel (g); nos outros tipos a API decide pela falta de conteúdo (unidade).
+          unidadeMedida: tipoProduto === "garrafa" ? (form.unidadeMedida === "g" ? "g" : "ml") : undefined,
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
           atributos: ehDeposito || nichoDoForm === "Outros" ? undefined : atributosParaApi(atrib),
         }),
@@ -608,7 +635,10 @@ export default function ProdutosPage() {
                         {p.nome}
                       </div>
                       {p.ehCombo && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDoCombo(p.itensCombo)}{p.lucro !== undefined && ` · lucro R$ ${p.lucro.toFixed(2).replace(".", ",")}`}</div>}
-                      {(p.conteudoMl ?? 0) > 0 && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">Garrafa de {p.conteudoMl}ml{(p.estoqueMl ?? 0) > 0 && ` · aberta com ${Math.round(p.estoqueMl ?? 0)}ml`}</div>}
+                      {(p.conteudoMl ?? 0) > 0 && (() => {
+                        const u = p.unidadeMedida === "g" ? "g" : "ml";
+                        return <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{u === "g" ? "Saco" : "Garrafa"} de {p.conteudoMl}{u}{(p.estoqueMl ?? 0) > 0 && ` · aberto com ${Math.round(p.estoqueMl ?? 0)}${u}`}</div>;
+                      })()}
                       {p.codigoBarras && <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">{p.codigoBarras}</div>}
                       {!ehDeposito && resumoDosAtributos(nicho, p.atributos).length > 0 && (
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{resumoDosAtributos(nicho, p.atributos).join(" · ")}</div>
@@ -641,6 +671,11 @@ export default function ProdutosPage() {
                       <button onClick={() => abrirEdicao(p)} className={botaoTexto}>
                         Editar
                       </button>
+                      {p.ehCombo && (
+                        <button onClick={() => criarVariacao(p)} className={`${botaoTexto} mt-1 block whitespace-nowrap`}>
+                          Criar variação
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -682,7 +717,7 @@ export default function ProdutosPage() {
                   {([
                     ["comum", "Produto comum", "lata, fardo, cigarro"],
                     ["copao", "🥃 Copão / dose", "whisky + energético + gelo"],
-                    ["garrafa", "🍾 Garrafa p/ dose", "whisky fechado p/ dosar"],
+                    ["garrafa", "🍾 Garrafa / gelo p/ dose", "whisky em ml, gelo em g"],
                   ] as [TipoProduto, string, string][]).map(([valor, rotulo, ajuda]) => (
                     <button
                       key={valor}
@@ -925,6 +960,9 @@ export default function ProdutosPage() {
                     original={produtoEditando?.estoque ?? 0}
                   />
                 )}
+                {modalAberto === "editar" && produtoEditando && empresaId && (
+                  <HistoricoDoEstoque empresaId={empresaId} produtoId={produtoEditando.id} token={getToken() ?? ""} />
+                )}
               </div>
             )}
             {!ehDeposito && (
@@ -978,7 +1016,23 @@ export default function ProdutosPage() {
             )}
             {tipoProduto === "garrafa" && (
               <div className="flex flex-col gap-1">
-                <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (obrigatório p/ dose)</label>
+                <span className={labelStyle}>Como baixa na ficha</span>
+                <div className="flex gap-2 pb-1">
+                  {([["ml", "Em ml (garrafa, energético 2 L)"], ["g", "Em gramas (gelo a granel)"]] as ["ml" | "g", string][]).map(([u, rotulo]) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, unidadeMedida: u }))}
+                      aria-pressed={(form.unidadeMedida ?? "ml") === u}
+                      className={(form.unidadeMedida ?? "ml") === u ? SUAVE.chipAtivo : SUAVE.chip}
+                    >
+                      {rotulo}
+                    </button>
+                  ))}
+                </div>
+                <label className={labelStyle} htmlFor="produto-conteudo-ml">
+                  {form.unidadeMedida === "g" ? "Conteúdo do saco em gramas (obrigatório)" : "Conteúdo da garrafa em ml (obrigatório p/ dose)"}
+                </label>
                 <input
                   id="produto-conteudo-ml"
                   type="number"
@@ -986,10 +1040,14 @@ export default function ProdutosPage() {
                   inputMode="numeric"
                   value={form.conteudoMl ?? ""}
                   onChange={(e) => setForm({ ...form, conteudoMl: e.target.value })}
-                  placeholder="Ex.: 1000 para whisky de 1 litro"
+                  placeholder={form.unidadeMedida === "g" ? "Ex.: 5000 para saco de 5 kg" : "Ex.: 1000 para whisky de 1 litro"}
                   className={inputStyle}
                 />
-                <span className="text-xs text-black/60 dark:text-white/55">Ex.: whisky de 1 litro = 1000. Com isso o copão baixa só a dose (ex.: 60 ml) e o sistema sabe o custo por ml.</span>
+                <span className="text-xs text-black/60 dark:text-white/55">
+                  {form.unidadeMedida === "g"
+                    ? "Ex.: saco de gelo de 5 kg = 5000. O estoque continua em sacos fechados, e o copão baixa só os gramas (ex.: 300 g)."
+                    : "Ex.: whisky de 1 litro = 1000. Com isso o copão baixa só a dose (ex.: 60 ml) e o sistema sabe o custo por ml."}
+                </span>
               </div>
             )}
             {tipoProduto === "copao" && (
@@ -997,7 +1055,7 @@ export default function ProdutosPage() {
                 <span className="text-sm font-bold">O que vai dentro do copão</span>
                 <>
                     <p className="text-xs text-slate-600 dark:text-slate-300">
-                      Linha 1 é a garrafa: escolha e ponha a dose em ml (ex.: 60). Nas outras, escolha energético, gelo e copo e deixe a quantidade 1. Linha que não usar, tire no ×.
+                      Linha 1 é a garrafa: escolha e ponha a dose em ml (ex.: 100). Nas outras, escolha energético, gelo e copo e deixe a quantidade 1. Gelo a granel ou energético de garrafa: ponha os gramas ou ml no último campo (ex.: 300 g, 250 ml). Linha que não usar, tire no ×.
                     </p>
                     {combo.itens.map((item, idx) => (
                       <div key={idx} className="flex flex-col gap-1">
@@ -1022,7 +1080,7 @@ export default function ProdutosPage() {
                                 </option>
                               ) : (
                                 <option key={o.id} value={o.id}>
-                                  {o.nome} (estoque {o.estoque}{(o.conteudoMl ?? 0) > 0 ? ` · garrafa ${o.conteudoMl}ml` : ""})
+                                  {o.nome} (estoque {o.estoque}{(o.conteudoMl ?? 0) > 0 ? (o.unidadeMedida === "g" ? ` · saco ${o.conteudoMl}g` : ` · garrafa ${o.conteudoMl}ml`) : ""})
                                 </option>
                               )
                             )}
@@ -1042,9 +1100,9 @@ export default function ProdutosPage() {
                           type="number"
                           min="0"
                           inputMode="numeric"
-                          aria-label={`Dose em ml do produto ${idx + 1}`}
-                          title="Dose em ml (copão). Deixe 0 para unidade."
-                          placeholder="ml"
+                          aria-label={`Dose em ml ou g do produto ${idx + 1}`}
+                          title="Dose em ml ou g (copão). Deixe vazio para unidade."
+                          placeholder={produtos.find((o) => o.id === item.produtoId)?.unidadeMedida === "g" ? "g" : "ml"}
                           value={item.ml || ""}
                           onChange={(e) =>
                             setCombo((c) => ({ ...c, itens: c.itens.map((it, j) => (j === idx ? { ...it, ml: Math.trunc(Number(e.target.value)) || 0 } : it)) }))
@@ -1264,5 +1322,52 @@ function AjusteDeEstoque({ atual, original, aoMudar }: { atual: number; original
       )}
       {tipo === "saida" && n > atual && <p className="text-xs text-red-600">Não dá para tirar mais do que tem ({atual}).</p>}
     </div>
+  );
+}
+
+// Histórico do estoque (kardex) do produto: cada venda, cancelamento e ajuste, com o saldo depois. Só lê.
+type LinhaDoHistorico = { id: number; data: string; tipo: string; quantidade: number; unidade: string; saldoDepois: number; produtoVendido?: string | null; usuario?: string | null; motivo?: string | null };
+const NOME_DO_TIPO: Record<string, string> = { venda: "Venda", estorno: "Cancelamento", compra: "Compra", conferencia: "Conferência", ajuste: "Ajuste" };
+
+function HistoricoDoEstoque({ empresaId, produtoId, token }: { empresaId: number; produtoId: number; token: string }) {
+  const [linhas, setLinhas] = useState<LinhaDoHistorico[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function carregar() {
+    if (linhas || !token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/produtos/${produtoId}/kardex`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) {
+        setErro("Não foi possível abrir o histórico agora.");
+        return;
+      }
+      const data = await res.json();
+      setLinhas([...(data?.linhas ?? [])].reverse());
+    } catch {
+      setErro("Não foi possível abrir o histórico agora.");
+    }
+  }
+
+  const numero = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR");
+  return (
+    <details className="rounded-2xl border border-slate-200 p-3 text-sm dark:border-slate-700" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && carregar()}>
+      <summary className="cursor-pointer font-semibold">📋 Histórico do estoque (últimos 30 dias)</summary>
+      <div className="mt-2 flex flex-col gap-1">
+        {erro && <p className="text-rose-700 dark:text-rose-300">{erro}</p>}
+        {!erro && linhas === null && <p className="text-slate-600 dark:text-slate-300">Carregando...</p>}
+        {linhas?.length === 0 && <p className="text-slate-600 dark:text-slate-300">Nada entrou nem saiu nesse período.</p>}
+        {linhas?.map((l) => (
+          <div key={l.id} className="flex flex-wrap items-baseline gap-x-2 border-b border-black/5 py-1 last:border-0 dark:border-white/5">
+            <span className="text-xs text-slate-500 dark:text-slate-400">{new Date(l.data).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+            <span className="font-semibold">{NOME_DO_TIPO[l.tipo] ?? l.tipo}{l.produtoVendido ? ` (${l.produtoVendido})` : ""}</span>
+            <span className={l.quantidade < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}>
+              {l.quantidade > 0 ? "+" : ""}{numero(l.quantidade)} {l.unidade}
+            </span>
+            <span className="text-slate-600 dark:text-slate-300">· fica {numero(l.saldoDepois)} {l.unidade}</span>
+            {(l.motivo || l.usuario) && <span className="w-full text-xs text-slate-500 dark:text-slate-400">{[l.motivo, l.usuario].filter(Boolean).join(" · ")}</span>}
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

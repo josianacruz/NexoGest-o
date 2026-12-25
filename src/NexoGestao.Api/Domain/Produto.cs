@@ -1,4 +1,4 @@
-﻿namespace NexoGestao.Api.Domain;
+namespace NexoGestao.Api.Domain;
 
 public class Produto
 {
@@ -47,4 +47,8 @@ public class Produto
     // Estoque = garrafas fechadas; EstoqueMl = ml que sobrou na garrafa aberta. Custo por ml = Custo/ConteudoMl.
     public int ConteudoMl { get; set; }
     public decimal EstoqueMl { get; set; }
+
+    // Unidade de controle: "un" (unidade), "ml" (garrafa) ou "g" (saco de gelo a granel, por ex.).
+    // Em ml e g, ConteudoMl é o conteúdo da embalagem nessa unidade (saco de 5 kg = 5000) e EstoqueMl o que sobrou na aberta.
+    public string UnidadeMedida { get; set; } = UnidadesMedida.Unidade;
 }

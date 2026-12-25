@@ -18,6 +18,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Produto> Produtos => Set<Produto>();
     public DbSet<ItemCombo> ItensCombo => Set<ItemCombo>();
+    public DbSet<MovimentacaoEstoque> MovimentacoesEstoque => Set<MovimentacaoEstoque>();
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
     public DbSet<Comanda> Comandas => Set<Comanda>();
@@ -143,6 +144,18 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ItemCombo>().HasOne(i => i.Combo).WithMany(p => p.ItensCombo).HasForeignKey(i => i.ComboId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<ItemCombo>().HasOne(i => i.Produto).WithMany().HasForeignKey(i => i.ProdutoId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<ItemCombo>().HasIndex(i => new { i.ComboId, i.ProdutoId }).IsUnique();
+        builder.Entity<Produto>().Property(p => p.UnidadeMedida).HasMaxLength(2).HasDefaultValue(UnidadesMedida.Unidade);
+        // Kardex: cada loja só vê o seu (mesmo porteiro das outras tabelas).
+        builder.Entity<MovimentacaoEstoque>().HasQueryFilter(m => EmpresaAtualId != null && m.EmpresaId == EmpresaAtualId);
+        builder.Entity<MovimentacaoEstoque>().HasOne<Empresa>().WithMany().HasForeignKey(m => m.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<MovimentacaoEstoque>().HasOne(m => m.Produto).WithMany().HasForeignKey(m => m.ProdutoId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<MovimentacaoEstoque>().HasOne<Produto>().WithMany().HasForeignKey(m => m.ProdutoVendidoId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<MovimentacaoEstoque>().HasOne(m => m.Venda).WithMany().HasForeignKey(m => m.VendaId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<MovimentacaoEstoque>().HasIndex(m => new { m.EmpresaId, m.ProdutoId, m.Data });
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Tipo).HasMaxLength(20);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Unidade).HasMaxLength(2);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.UsuarioId).HasMaxLength(64);
+        builder.Entity<MovimentacaoEstoque>().Property(m => m.Motivo).HasMaxLength(MovimentacaoEstoque.MaxMotivo);
         builder.Entity<ProdutoAfiliado>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Nome).HasMaxLength(200);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Link).HasMaxLength(500);
