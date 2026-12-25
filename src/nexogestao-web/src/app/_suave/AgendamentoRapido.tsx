@@ -1,5 +1,4 @@
 "use client";
-import { mascaraTelefone } from "../../lib/campos";
 
 import { combina } from "../../lib/buscaRapida";
 import { mascaraTelefone } from "../../lib/campos";

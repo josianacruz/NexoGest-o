@@ -748,9 +748,8 @@ export default function ProdutosPage() {
                 }}
                 required
                 autoFocus
-                placeholder={tipoProduto === "copao" ? "Ex.: Copão de whisky" : tipoProduto === "garrafa" ? "Ex.: Whisky 1 litro" : ""}
+                placeholder={tipoProduto === "copao" ? "Ex.: Copão de whisky" : tipoProduto === "garrafa" ? "Ex.: Whisky 1 litro" : exemploNomeDoProduto(ramo, nicho)}
                 className={inputStyle}
-                placeholder={exemploNomeDoProduto(ramo, nicho)}
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -836,15 +835,18 @@ export default function ProdutosPage() {
                 value={form.categoria}
                 onChange={(e) => { setCategoriaSugerida(""); setForm({ ...form, categoria: e.target.value }); }}
                 className={inputStyle}
-                placeholder="Toque numa abaixo ou escreva outra"
+                placeholder={ehDeposito ? undefined : "Toque numa abaixo ou escreva outra"}
               />
-              <div className="flex flex-wrap gap-2 pt-1">
-                {[...new Set([...categoriasProntas(ramo, nicho), ...categorias])].slice(0, 8).map((c) => (
-                  <button key={c} type="button" onClick={() => setForm((f) => ({ ...f, categoria: c }))} aria-pressed={form.categoria === c} className={form.categoria === c ? SUAVE.chipAtivo : SUAVE.chip}>
-                    {c}
-                  </button>
-                ))}
-              </div>
+              {/* Depósito já sugere a categoria sozinho pelo nome: lá o cadastro fica limpo, sem os botões. */}
+              {!ehDeposito && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {[...new Set([...categoriasProntas(ramo, nicho), ...categorias])].slice(0, 8).map((c) => (
+                    <button key={c} type="button" onClick={() => { setCategoriaSugerida(""); setForm((f) => ({ ...f, categoria: c })); }} aria-pressed={form.categoria === c} className={form.categoria === c ? SUAVE.chipAtivo : SUAVE.chip}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {!ehDeposito && <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />}
             <div className="flex gap-3">

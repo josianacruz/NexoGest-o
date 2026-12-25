@@ -1,6 +1,5 @@
 "use client";
 import { proximoHorarioLivre } from "../../../lib/horarioTrabalho";
-import { mascaraTelefone } from "../../../lib/campos";
 
 import { reais } from "../../../lib/dinheiro";
 import { useEffect, useMemo, useState } from "react";
