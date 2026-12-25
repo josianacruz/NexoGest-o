@@ -37,3 +37,22 @@ export function validarSemana(semana: DiaTrabalho[]): string | null {
   if (!semana.some((d) => d.ativo)) return "Deixe pelo menos um dia aberto.";
   return null;
 }
+
+const minutos = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+// Próximo horário livre do dia (de meia em meia hora) que cabe a duração do serviço, sem bater em outro atendimento
+// e, se for hoje, depois de agora. ocupados = [início, fim] em minutos do dia. Sem vaga, devolve null.
+export function proximoHorarioLivre(janela: { inicio: string; fim: string }, duracao: number, ocupados: [number, number][], depoisDe: number | null = null): string | null {
+  const ini = minutos(janela.inicio);
+  const fim = minutos(janela.fim);
+  for (let t = ini; t + duracao <= fim; t += 30) {
+    if (depoisDe !== null && t <= depoisDe) continue;
+    if (ocupados.some(([a, b]) => t < b && t + duracao > a)) continue;
+    return hhmm(t);
+  }
+  return null;
+}

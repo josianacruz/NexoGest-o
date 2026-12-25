@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../lib/dinheiro";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario } from "./ui";
 import type { TipoDesconto } from "../../lib/desconto";
 
@@ -65,7 +66,7 @@ export default function CampoDesconto({
       <p id={`${id}-ajuda`} className={`text-xs ${erro ? "text-red-600" : "text-black/50 dark:text-white/50"}`}>
         {erro ??
           (desconto > 0
-            ? `Desconto: − R$ ${desconto.toFixed(2)}`
+            ? `Desconto: − ${reais(desconto)}`
             : tipo === "final"
               ? "Digite quanto vai cobrar. O sistema calcula o desconto sozinho."
               : "Ou toque em Valor final para digitar quanto vai cobrar.")}

@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -207,23 +208,24 @@ export default function CobrancasPage() {
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
       <main className="max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0">
-        <PageHeader titulo="Cobranças" />
+        <PageHeader titulo="Quem me deve" />
+        <p className="-mt-4 mb-5 text-sm text-black/60 dark:text-white/60">Tudo o que ficou para pagar depois (fiado). Quando a pessoa pagar, toque em Registrar pagamento.</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
           <div className={`${cardStyle} p-4`}>
             <div className={labelStyle}>A receber</div>
-            <div className="text-2xl font-bold mt-1">R$ {(resumo?.aReceber ?? 0).toFixed(2)}</div>
+            <div className="text-2xl font-bold mt-1">{reais((resumo?.aReceber ?? 0))}</div>
           </div>
           <div className={`${cardStyle} p-4`}>
             <div className={labelStyle}>Vence hoje</div>
             <div className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-500">
-              R$ {(resumo?.venceHoje ?? 0).toFixed(2)}
+              {reais((resumo?.venceHoje ?? 0))}
             </div>
           </div>
           <div data-ajuda="cobranca-vencidas" className={`${cardStyle} p-4`}>
             <div className={labelStyle}>Vencidas</div>
             <div className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">
-              R$ {(resumo?.vencidas ?? 0).toFixed(2)}
+              {reais((resumo?.vencidas ?? 0))}
             </div>
           </div>
         </div>
@@ -262,7 +264,7 @@ export default function CobrancasPage() {
               {contas.map((c) => (
                 <tr key={c.id} className="border-b border-black/5 dark:border-white/5 last:border-0">
                   <td className="py-2.5 px-4">{c.clienteNome}</td>
-                  <td className="py-2.5 px-4 font-medium">R$ {c.valorPendente.toFixed(2)}</td>
+                  <td className="py-2.5 px-4 font-medium">{reais(c.valorPendente)}</td>
                   <td className="py-2.5 px-4">{formatarDataBr(c.dataVencimento)}</td>
                   <td className="py-2.5 px-4">
                     {c.status === "PAGO" && (
@@ -318,7 +320,7 @@ export default function CobrancasPage() {
             </div>
             <div>
               <div className={labelStyle}>Valor da cobrança</div>
-              <div className="font-medium">R$ {contaPagamento.valorPendente.toFixed(2)}</div>
+              <div className="font-medium">{reais(contaPagamento.valorPendente)}</div>
             </div>
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Valor recebido</label>

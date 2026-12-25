@@ -21,7 +21,7 @@ export default function CardapioPage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-      <h1 data-ajuda="cardapio-comidas" className="text-2xl font-bold tracking-tight">Cardápio</h1>
+      <h1 data-ajuda="cardapio-comidas" className="text-2xl font-bold tracking-tight">Comidas e bebidas</h1>
       <p className={`mb-4 text-sm ${SUAVE.textoSuave}`}>As comidas e bebidas que você oferece no salão.</p>
       <CardapioDeComidas />
     </main>

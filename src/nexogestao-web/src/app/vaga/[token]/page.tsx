@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { inputStyle, labelStyle, botaoPrimario, cardStyle } from "../../_components/ui";
@@ -154,7 +155,7 @@ export default function VagaPage() {
               <option value="">Selecione...</option>
               {servicos.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.nome} ({s.duracaoMinutos} min) — R$ {s.preco.toFixed(2)}
+                  {s.nome} ({s.duracaoMinutos} min) — {reais(s.preco)}
                 </option>
               ))}
             </select>

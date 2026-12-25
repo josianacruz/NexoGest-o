@@ -75,7 +75,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       href: "/servicos",
       modulo: "Servicos",
       icone: "✂️",
-      titulo: "Serviços",
+      titulo: "Meus serviços e preços",
       texto: "Cadastre o que você faz, com preço e quanto tempo leva. A agenda usa esse tempo para achar os horários livres.",
       dica: tipo === "Beleza" ? "Marque 📷 Foto antes no serviço em que a cliente precisa mandar foto do cabelo antes de saber o preço." : "Desmarque o agendamento pelo link nos serviços que só você marca.",
     },
@@ -84,7 +84,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       href: "/tabela-de-servicos",
       modulo: "Servicos",
       icone: "📋",
-      titulo: "Tabela de serviços",
+      titulo: "Mandar preços no WhatsApp",
       texto: `É a sua tabela de preços pronta para mandar para ${clientes}, pelo WhatsApp, como imagem, PDF ou link.`,
       dica: "No Início, em Mandar para a cliente, você copia o link e a tabela com um toque.",
     },
@@ -93,7 +93,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       href: "/cardapio",
       modulo: "Servicos",
       icone: "🥤",
-      titulo: "Cardápio",
+      titulo: "Comidas e bebidas",
       texto: "Monte as comidas e bebidas que você oferece no salão, como café, água e lanchinhos.",
     },
     avaliacoes: {
@@ -149,7 +149,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       icone: "🧾",
       titulo: "Comandas",
       texto: "Abra uma comanda para cada mesa ou cliente com + Abrir comanda e vá pondo os pedidos. No fim, toque em Fechar comanda e escolha como foi pago.",
-      dica: "Se o cliente for pagar depois, feche no fiado: a conta vai para Cobranças.",
+      dica: "Se o cliente for pagar depois, feche no fiado: a conta vai para Quem me deve.",
     },
     vendas: {
       id: "vendas",
@@ -165,7 +165,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       href: "/interesses",
       modulo: "Interesses",
       icone: "💬",
-      titulo: "Interesses",
+      titulo: "Quem quer comprar",
       texto: "Quando alguém pede um produto pelo link que você divulgou, o pedido aparece aqui. Você reserva, marca como vendido ou como perdido.",
     },
     clientes: {
@@ -182,7 +182,7 @@ function todosOsPassos(tipo: Tipo): Record<string, PassoDoTour> {
       href: "/cobrancas",
       modulo: "Cobrancas",
       icone: "💰",
-      titulo: "Cobranças",
+      titulo: "Quem me deve",
       texto: "Tudo o que ficou para pagar depois (fiado) aparece aqui, com o dia de vencer. Quando receber, toque em Registrar pagamento.",
       dica: "As vencidas ficam em vermelho, e dá para cobrar pelo WhatsApp com a mensagem pronta.",
     },
@@ -252,7 +252,15 @@ export function passosDoTour(empresa: EmpresaDoTour, podeAbrir: (href: string) =
   const passos = ORDEM[tipo].map((id) => todos[id]).filter((p) => telaLigada(p, empresa, podeAbrir));
   // O último passo lembra por quais telas a pessoa passou.
   const vistas = telasDoTreino(passos).map((p) => ROTULO_NO_MENU[p.href]);
-  return passos.map((p) => (p.id === "fim" && vistas.length > 0 ? { ...p, dica: `Você conheceu: ${vistas.join(", ")}.` } : p));
+  // A dica cabe no celular (até 160 letras): com muitas telas, diz quantas foram e cita as primeiras.
+  const resumo = (v: string[]) => {
+    const todas = `Você conheceu: ${v.join(", ")}.`;
+    if (todas.length <= 160) return todas;
+    let n = v.length;
+    while (n > 1 && `Você conheceu ${v.length} telas: ${v.slice(0, n).join(", ")} e mais ${v.length - n}.`.length > 160) n--;
+    return `Você conheceu ${v.length} telas: ${v.slice(0, n).join(", ")} e mais ${v.length - n}.`;
+  };
+  return passos.map((p) => (p.id === "fim" && vistas.length > 0 ? { ...p, dica: resumo(vistas) } : p));
 }
 
 // Guardado por empresa, neste aparelho.
@@ -270,18 +278,18 @@ const ROTULO_NO_MENU: Record<string, string> = {
   "/agenda": "Agenda",
   "/avaliacoes": "Avaliações",
   "/clientes": "Clientes",
-  "/tabela-de-servicos": "Tabela de serviços",
-  "/cardapio": "Cardápio",
+  "/tabela-de-servicos": "Mandar preços no WhatsApp",
+  "/cardapio": "Comidas e bebidas",
   "/vendas": "Vendas",
   "/comandas": "Comandas",
   "/contas": "Contas",
   "/caixa": "Caixa",
   "/caixa/historico": "Caixa › Histórico",
-  "/cobrancas": "Cobranças",
-  "/interesses": "Interesses",
+  "/cobrancas": "Quem me deve",
+  "/interesses": "Quem quer comprar",
   "/produtos": "Produtos",
   "/marketing": "Divulgação",
-  "/servicos": "Serviços",
+  "/servicos": "Meus serviços e preços",
   "/relatorios": "Relatórios",
   "/configuracoes": "Configurações",
 };

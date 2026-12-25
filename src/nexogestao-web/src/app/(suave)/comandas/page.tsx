@@ -1,5 +1,8 @@
 "use client";
+import PorQueDesligado from "../../_components/PorQueDesligado";
+import { motivoDeFechar } from "../../../lib/motivoDesligado";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -574,7 +577,7 @@ export default function ComandasPage() {
       const data = await res.json().catch(() => null);
       const totalComanda = Number(data?.total ?? 0);
       const recebido = totalComanda - Number(data?.saldoDevedor ?? 0);
-      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Cobranças até receber." });
+      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Quem me deve até receber." });
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalComanda || undefined, forma: formaPagamento });
 
       esquecerDivisao(empresaId, comandaAbertaId);
@@ -733,6 +736,10 @@ export default function ComandasPage() {
           </div>
         )}
 
+        {comandasFiltradas.length > 0 && selecionadas.length === 0 && (
+          <p className="mb-2 text-xs text-black/60 dark:text-white/60">Toque na comanda para abrir. A caixinha no canto serve para marcar várias e apagar de uma vez.</p>
+        )}
+
         {comandasFiltradas.length === 0 ? (
           <div className={`${cardStyle} py-6 px-4 text-center text-black/60 dark:text-white/55 text-sm`}>
             {carregando
@@ -786,7 +793,22 @@ export default function ComandasPage() {
                   {c.origem === "Site" && (
                     <span className="text-xs font-bold">{seloDePagamento({ pagarPorPix: c.pagarPorPix, clienteAvisouPix: c.clienteAvisouPix, total }).texto}</span>
                   )}
-                  <span className="font-semibold mt-1">R$ {total.toFixed(2)}</span>
+                  <span className="font-semibold mt-1">{reais(total)}</span>
+                  {c.pagarPorPix && !c.clienteAvisouPix && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        abrirDrawer(c);
+                      }}
+                      className="mt-1 inline-flex min-h-9 items-center justify-center rounded-xl bg-amber-100 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-200 dark:bg-amber-400/20 dark:text-amber-50"
+                    >
+                      Pix pendente · Cobrar agora
+                    </button>
+                  )}
+                  <span aria-hidden="true" className="mt-1 inline-flex min-h-9 items-center justify-center rounded-xl bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/15 dark:text-indigo-100">
+                    Abrir
+                  </span>
                 </div>
               );
             })}
@@ -890,7 +912,7 @@ export default function ComandasPage() {
                           </div>
                         </td>
                         <td className="py-2 px-3 text-right font-medium">
-                          R$ {subtotalDoItem(item).toFixed(2)}
+                          {reais(subtotalDoItem(item))}
                         </td>
                         <td className="py-2 px-3 text-right">
                           <button
@@ -959,7 +981,7 @@ export default function ComandasPage() {
             <div className="flex items-center justify-between rounded-lg bg-indigo-600/10 px-4 py-3">
               <span className="text-sm font-medium text-black/70 dark:text-white/70">Total</span>
               <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-                R$ {totalAberta.toFixed(2)}
+                {reais(totalAberta)}
               </span>
             </div>
 
@@ -1100,7 +1122,7 @@ export default function ComandasPage() {
                     </div>
                     <div>
                       <div className={labelStyle}>Valor</div>
-                      <div>R$ {(totalAberta - valorPago).toFixed(2)}</div>
+                      <div>{reais((totalAberta - valorPago))}</div>
                     </div>
                     <div>
                       <div className={labelStyle}>Vencimento</div>
@@ -1120,13 +1142,13 @@ export default function ComandasPage() {
               )}
 
               {trocoCalculado !== null && (
-                <p className="text-sm font-medium text-green-600">Troco: R$ {trocoCalculado.toFixed(2)}</p>
+                <p className="text-sm font-medium text-green-600">Troco: {reais(trocoCalculado)}</p>
               )}
               {faltante > 0 && formaPagamento === "Dinheiro" && (
                 <p className="text-sm font-medium text-amber-600">
                   {clienteSelecionado
-                    ? `Fica devendo: R$ ${faltante.toFixed(2)}`
-                    : `Falta R$ ${faltante.toFixed(2)} — selecione um cliente pra registrar como fiado`}
+                    ? `Fica devendo: ${reais(faltante)}`
+                    : `Falta ${reais(faltante)} — selecione um cliente pra registrar como fiado`}
                 </p>
               )}
               {erro && <p className="text-sm text-red-600">{erro}</p>}
@@ -1149,6 +1171,11 @@ export default function ComandasPage() {
                   Cancelar comanda
                 </button>
               </div>
+              {!salvando && (
+                <PorQueDesligado
+                  motivo={motivoDeFechar({ semItens: comandaAberta.itens.length === 0, oQue: "comanda", precisaDeCliente, temCliente: !!clienteSelecionado, fiado: formaPagamento === "Fiado", temVencimento: !!dataVencimento, erroNoValor: descontoDaComanda.erro })}
+                />
+              )}
             </div>
           </div>
         </Drawer>

@@ -151,7 +151,7 @@ export default function ServicosPage() {
     <main className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Serviços</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Meus serviços e preços</h1>
           <p className={`text-sm ${SUAVE.textoSuave}`}>{carregando ? "Carregando…" : `${servicos.length} ${servicos.length === 1 ? "serviço" : "serviços"}`}</p>
         </div>
         <button data-ajuda="servico-novo" type="button" onClick={abrirNovo} className={SUAVE.botaoPrimario}>
@@ -182,7 +182,7 @@ export default function ServicosPage() {
               <button type="button" onClick={() => abrirEdicao(s)} className={`${SUAVE.botaoSecundario} flex-1 !py-2.5`}>
                 Editar
               </button>
-              <button type="button" onClick={() => setRemovendo(s)} className={`${SUAVE.botaoSecundario} !py-2.5`} aria-label={`Remover ${s.nome}`}>
+              <button type="button" onClick={() => setRemovendo(s)} className="min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold text-rose-700 underline-offset-2 hover:underline dark:text-rose-300" aria-label={`Remover ${s.nome}`}>
                 Remover
               </button>
             </div>

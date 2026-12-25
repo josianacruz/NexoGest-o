@@ -54,7 +54,7 @@ test("sem resposta com o celular online é o sistema acordando; offline é falta
   assert.match(textoSemResposta(), /internet/);
 });
 
-test("servidor dormindo: espera acordar, mostra 'acordando' e depois faz a chamada", async () => {
+test("servidor dormindo: espera acordar em silêncio e depois faz a chamada", async () => {
   const chamadas = [];
   let cutucadas = 0;
   globalThis.fetch = async (url, init) => {
@@ -68,8 +68,8 @@ test("servidor dormindo: espera acordar, mostra 'acordando' e depois faz a chama
   // a gravação só sai depois que o servidor respondeu, e uma vez só
   assert.deepEqual(chamadas.filter((c) => !c.endsWith("/health")), [`POST ${API_URL}/api/auth/login`]);
   assert.equal(chamadas.at(-1), `POST ${API_URL}/api/auth/login`);
-  assert.deepEqual(eventos[0], { ok: false, tipo: "acordando" });
-  assert.equal(eventos.at(-1).ok, true);
+  // Desde "sem mensagem de acordando": espera em silêncio, sem faixa de "acordando" nem de internet.
+  assert.ok(!eventos.some((e) => e.tipo === "acordando"));
   assert.ok(!eventos.some((e) => e.tipo === "sem-conexao"));
 });
 
@@ -84,7 +84,7 @@ test("servidor que falou há pouco não é cutucado de novo", async () => {
   assert.deepEqual(chamadas, [`${API_URL}/api/empresas/1/produtos`]);
 });
 
-test("gravação sem resposta com internet: não repete, avisa 'acordando' e não fala de internet", async () => {
+test("gravação sem resposta com internet: não repete e não fala de internet", async () => {
   marcarServidorAcordado();
   let gravacoes = 0;
   globalThis.fetch = async (url) => {
@@ -99,9 +99,9 @@ test("gravação sem resposta com internet: não repete, avisa 'acordando' e nã
     return true;
   });
   assert.equal(gravacoes, 1);
-  assert.deepEqual(eventos[0], { ok: false, tipo: "acordando" });
-  await esperar(50); // a cutucada em segundo plano responde e a faixa some sozinha
-  assert.equal(eventos.at(-1).ok, true);
+  // Reconecta em segundo plano, sem faixa de "acordando".
+  assert.ok(!eventos.some((e) => e.ok === false && e.tipo === "acordando"));
+  await esperar(50);
 });
 
 test("leitura sem resposta: espera o servidor acordar e tenta de novo sozinha", async () => {

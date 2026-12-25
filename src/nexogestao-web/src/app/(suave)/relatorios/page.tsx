@@ -1,5 +1,6 @@
 "use client";
 
+import { reais } from "../../../lib/dinheiro";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
@@ -77,7 +78,7 @@ const CORES_FORMA: Record<string, string> = {
 };
 
 function formatarMoeda(v: number) {
-  return `R$ ${v.toFixed(2)}`;
+  return `${reais(v)}`;
 }
 
 function formatarDataCurta(iso: string) {
