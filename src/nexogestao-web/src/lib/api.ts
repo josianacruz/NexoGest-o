@@ -40,7 +40,7 @@ export function mensagemDeRede(tipo: TipoFalhaDeRede): string {
     case "sem-conexao":
       return "Sem conexão com a internet. O que você digitou continua aqui; confira o sinal e tente de novo.";
     case "acordando":
-      return "O sistema está acordando. O que você digitou continua aqui; tente de novo em alguns segundos.";
+      return "Carregando... O que você digitou continua aqui; tente de novo em alguns segundos.";
     case "demora":
       return "O sistema está demorando para responder. O que você digitou continua aqui; toque de novo em alguns segundos.";
     default:
@@ -50,7 +50,7 @@ export function mensagemDeRede(tipo: TipoFalhaDeRede): string {
 
 /** Texto da faixa do topo (AvisoDeConexao). Enquanto o servidor acorda, só pede para aguardar. */
 export function textoDaFaixa(tipo: TipoFalhaDeRede): string {
-  return tipo === "acordando" ? "Acordando o sistema, só um instante..." : mensagemDeRede(tipo);
+  return tipo === "acordando" ? "Carregando..." : mensagemDeRede(tipo);
 }
 
 const estaOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -79,7 +79,7 @@ export const ajustesDeAcordar = {
   limiteMs: 75_000, // quanto tempo espera o servidor acordar antes de desistir
   tentativaMs: 25_000, // limite de cada "cutucada" no /health
   pausaMs: 2_000, // pausa entre cutucadas
-  faixaDepoisDeMs: 1_500, // se responder rápido, nem mostra a faixa
+  faixaDepoisDeMs: 4_000, // se responder rápido, nem mostra a faixa
 };
 
 let ultimoContato = 0;

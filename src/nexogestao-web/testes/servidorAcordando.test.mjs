@@ -36,7 +36,7 @@ const semResposta = () => Promise.reject(new TypeError("Failed to fetch"));
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("a faixa pede para aguardar e só o tipo offline fala de internet", () => {
-  assert.equal(textoDaFaixa("acordando"), "Acordando o sistema, só um instante...");
+  assert.equal(textoDaFaixa("acordando"), "Carregando...");
   assert.match(mensagemDeRede("sem-conexao"), /internet/);
   for (const tipo of ["acordando", "demora", "servidor-ocupado"]) {
     assert.doesNotMatch(mensagemDeRede(tipo), /internet|sinal|conexão/i, tipo);
