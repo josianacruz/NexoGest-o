@@ -5,8 +5,10 @@ export interface ItemDoCombo {
   produtoId: number;
   nome?: string;
   quantidade: number;
-  // Dose em ml no copão (ex.: 60 ml de whisky). Sem ml, é por unidade.
+  // Dose em ml no copão (ex.: 60 ml de whisky), ou em g no gelo a granel. Sem ml, é por unidade.
   ml?: number;
+  // Unidade da dose, conforme o insumo: "ml" (padrão) ou "g".
+  unidade?: string;
 }
 
 export interface ProdutoComCombo {
@@ -25,7 +27,7 @@ export function resumoDoCombo(itens: ItemDoCombo[] | null | undefined, nomes?: M
     .filter((i) => i.quantidade > 0 || (i.ml ?? 0) > 0)
     .map((i) => {
       const nome = i.nome ?? nomes?.get(i.produtoId) ?? "";
-      if ((i.ml ?? 0) > 0) return `${i.ml}ml ${nome}`;
+      if ((i.ml ?? 0) > 0) return `${i.ml}${i.unidade === "g" ? "g" : "ml"} ${nome}`;
       return i.quantidade > 1 ? `${i.quantidade} ${nome}` : nome;
     })
     .filter(Boolean)
@@ -70,7 +72,7 @@ export function erroDoCombo(itens: ItemDoCombo[]): string | null {
   const validos = itens.filter((i) => i.produtoId > 0);
   if (validos.length === 0) return "Escolha pelo menos um produto para o combo.";
   if (validos.some((i) => (i.ml ?? 0) < 0 || (i.ml ?? 0) > 5000))
-    return "A dose de cada produto do copão vai de 1 a 5000 ml.";
+    return "A dose de cada insumo em ml ou g vai de 1 a 5000.";
   if (validos.some((i) => !(i.ml ?? 0) && (!Number.isInteger(i.quantidade) || i.quantidade < 1 || i.quantidade > 999)))
     return "A quantidade de cada produto do combo vai de 1 a 999.";
   if (new Set(validos.map((i) => i.produtoId)).size !== validos.length)

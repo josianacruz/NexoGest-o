@@ -246,11 +246,18 @@ public class VendasController : TenantControllerBase
         foreach (var (produtoId, estoqueFinal) in estoqueFinalPorProduto)
             await EstoqueUtil.DefinirEstoqueAsync(Context, produtoId, estoqueFinal);
 
-        // Copão: baixa a dose em ml de cada garrafa da ficha.
+        // Copão: baixa a dose em ml (ou g) de cada insumo da ficha.
         var combosMl = await Combos.CarregarMlAsync(Context, produtoIds);
         await Combos.AplicarBaixasMlAsync(Context, Combos.BaixasMl(request.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl));
 
+        // Kardex: uma linha por insumo que saiu, ligada à venda (é por ela que o cancelamento devolve certinho).
+        var linhasKardex = Kardex.LinhasDaVenda(request.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos, combosMl);
+        await Kardex.RegistrarAsync(Context, empresaAutorizada.Value, TiposMovimentacao.Venda, -1, linhasKardex, venda, UsuarioId);
+        await Context.SaveChangesAsync();
+
         await transacao.CommitAsync();
+
+        var estoqueBaixo = await Kardex.EstoqueBaixoAsync(Context, linhasKardex.Select(l => l.ProdutoId));
 
         var idsNegativos = estoqueFinalPorProduto.Where(e => e.Value < 0).Select(e => e.Key).ToList();
         var estoqueNegativo = idsNegativos.Count == 0
@@ -265,6 +272,7 @@ public class VendasController : TenantControllerBase
             venda.SaldoDevedor,
             venda.Data,
             estoqueNegativo,
+            estoqueBaixo,
             ContaReceberId = contaReceber?.Id
         });
     }
@@ -401,7 +409,7 @@ public class VendasController : TenantControllerBase
         if (erro is not null)
             return BadRequest(new { mensagem = erro });
 
-        await DesfazerVenda.DesfazerAsync(Context, venda);
+        await DesfazerVenda.DesfazerAsync(Context, venda, UsuarioId);
 
         if (excluir)
         {
@@ -409,6 +417,8 @@ public class VendasController : TenantControllerBase
             foreach (var c in await Context.Comandas.Where(c => c.VendaId == vendaId).ToListAsync()) c.VendaId = null;
             foreach (var c in await Context.ContasAtendimento.Where(c => c.VendaId == vendaId).ToListAsync()) c.VendaId = null;
             foreach (var i in await Context.Interesses.Where(i => i.VendaId == vendaId).ToListAsync()) i.VendaId = null;
+            // O kardex fica (é o histórico do estoque), só perde o vínculo com a venda que sumiu.
+            foreach (var m in await Context.MovimentacoesEstoque.Where(m => m.VendaId == vendaId).ToListAsync()) m.VendaId = null;
             Context.ItensVenda.RemoveRange(await Context.ItensVenda.Where(i => i.VendaId == vendaId).ToListAsync());
             Context.Vendas.Remove(venda);
         }

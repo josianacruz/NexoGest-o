@@ -577,8 +577,10 @@ export default function ComandasPage() {
       const data = await res.json().catch(() => null);
       const totalComanda = Number(data?.total ?? 0);
       const recebido = totalComanda - Number(data?.saldoDevedor ?? 0);
-      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: "Fica em Quem me deve até receber." });
-      else avisarPagamento({ valor: recebido > 0 ? recebido : totalComanda || undefined, forma: formaPagamento });
+      // Insumo da ficha no estoque mínimo (ex.: whisky acabando): vai junto no aviso para repor.
+      const estoqueBaixo = Array.isArray(data?.estoqueBaixo) && data.estoqueBaixo.length > 0 ? `Estoque baixo: ${data.estoqueBaixo.join(", ")}.` : undefined;
+      if (formaPagamento === "Fiado" && recebido <= 0) avisarPagamento({ titulo: "Comanda no fiado registrada", valor: totalComanda, detalhe: ["Fica em Quem me deve até receber.", estoqueBaixo].filter(Boolean).join(" ") });
+      else avisarPagamento({ valor: recebido > 0 ? recebido : totalComanda || undefined, forma: formaPagamento, detalhe: estoqueBaixo });
 
       esquecerDivisao(empresaId, comandaAbertaId);
       fecharDrawer();

@@ -433,14 +433,14 @@ public class ComandasController : TenantControllerBase
             estoqueFinalPorProduto[produtoId] = estoqueAtual - quantidade;
         }
 
-        // Copão: confere se tem ml suficiente nas garrafas da ficha.
+        // Copão: confere se tem ml (ou g) suficiente nos insumos da ficha, com a linha travada.
         var combosMl = await Combos.CarregarMlAsync(Context, comanda.Itens.Select(i => i.ProdutoId));
         var baixasMl = Combos.BaixasMl(comanda.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combosMl);
         foreach (var (produtoId, ml) in baixasMl)
         {
-            var garrafa = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
+            var garrafa = await Kardex.TravarAsync(Context, produtoId);
             if (garrafa is not null && Combos.MlDisponivel(garrafa) < ml)
-                return BadRequest(new { mensagem = $"Estoque insuficiente de {garrafa.Nome} para a dose." });
+                return BadRequest(new { mensagem = $"Estoque insuficiente de {garrafa.Nome}: precisa de {ml} {Kardex.Unidade(garrafa)} e tem {Kardex.TextoSaldo(garrafa)}." });
         }
 
         if (request.FormaPagamento == "Dinheiro" && request.ValorRecebido is not null)
@@ -519,7 +519,14 @@ public class ComandasController : TenantControllerBase
 
         await Combos.AplicarBaixasMlAsync(Context, baixasMl);
 
+        // Kardex: uma linha por insumo que saiu, ligada à venda da comanda.
+        var linhasKardex = Kardex.LinhasDaVenda(comanda.Itens.Select(i => (i.ProdutoId, i.Quantidade)), combos, combosMl);
+        await Kardex.RegistrarAsync(Context, empresaAutorizada.Value, TiposMovimentacao.Venda, -1, linhasKardex, venda, UsuarioId);
+        await Context.SaveChangesAsync();
+
         await transacao.CommitAsync();
+
+        var estoqueBaixo = await Kardex.EstoqueBaixoAsync(Context, linhasKardex.Select(l => l.ProdutoId));
 
         return Ok(new
         {
@@ -528,6 +535,7 @@ public class ComandasController : TenantControllerBase
             venda.Troco,
             venda.SaldoDevedor,
             comanda.Status,
+            estoqueBaixo,
             ContaReceberId = contaReceber?.Id
         });
     }

@@ -79,7 +79,9 @@ public class PedidoOnlinePublicoController : ControllerBase
         // confere o estoque ao fechar). Preço por quantidade ("2 por R$ 25") vai junto. Nunca custo nem estoque.
         var lidos = await Context.Produtos.AsNoTracking()
             .Where(p => p.Ativo && !p.Excluido && (p.EhCombo
-                ? p.ItensCombo.Any() && p.ItensCombo.All(i => i.Produto.Estoque >= i.Quantidade)
+                ? p.ItensCombo.Any() && p.ItensCombo.All(i => i.Ml > 0
+                    ? i.Produto.Estoque * (decimal)i.Produto.ConteudoMl + i.Produto.EstoqueMl >= i.Ml
+                    : i.Produto.Estoque >= i.Quantidade)
                 : p.Estoque > 0))
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(200)
@@ -174,6 +176,15 @@ public class PedidoOnlinePublicoController : ControllerBase
                     return BadRequest(new { mensagem = pedido.Estoque <= 0 ? $"{pedido.Nome} acabou." : $"Só temos {pedido.Estoque} de {pedido.Nome}." });
                 return BadRequest(new { mensagem = $"Não temos {e?.Nome ?? "um dos itens"} para montar tudo o que você pediu. Tire um pouco e peça de novo." });
             }
+        }
+
+        // Copão: a dose em ml (ou g) da ficha também precisa ter, senão a comanda não fecha depois.
+        var combosMl = await Combos.CarregarMlAsync(Context, ids);
+        foreach (var (produtoId, ml) in Combos.BaixasMl(linhas.Select(l => (l.ProdutoId, l.Quantidade)), combosMl))
+        {
+            var garrafa = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
+            if (garrafa is null || Combos.MlDisponivel(garrafa) < ml)
+                return BadRequest(new { mensagem = $"Não temos {garrafa?.Nome ?? "um dos itens"} para montar tudo o que você pediu. Tire um pouco e peça de novo." });
         }
 
         // Mesma conta da comanda ao fechar: preço por quantidade, se a loja usa.
