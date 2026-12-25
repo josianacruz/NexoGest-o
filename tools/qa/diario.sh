@@ -123,6 +123,16 @@ LISTA
     else
       registrar REPROVADO alta "Pedido pelo site no navegador: 6 jeitos de receber e pagar, voltar e mudar, setinha de voltar" "$( (grep '^FALHA' "$TMP/pedido-site.txt" || tail -5 "$TMP/pedido-site.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
     fi
+    NO_REGISTRO=0; [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] && NO_REGISTRO=1
+    QA_PRINTS="$SAIDA/prints-modo-balcao" QA_PRINTS_NO_REGISTRO=$NO_REGISTRO timeout 300 node "$REPO/tools/qa/modo-balcao.mjs" > "$TMP/modo-balcao.txt" 2>&1
+    STATUS_BALCAO=$?
+    # Num pedido (PR), a saída inteira (com os prints) vai para o registro da execução, para quem revisa ver as telas.
+    [ "$NO_REGISTRO" = "1" ] && sed 's/^/[modo-balcao] /' "$TMP/modo-balcao.txt" >&2
+    if [ "$STATUS_BALCAO" -eq 0 ] && ! grep -q '^FALHA' "$TMP/modo-balcao.txt"; then
+      registrar APROVADO alta "Modo balcão no navegador: computador, tablet deitado e celular, leitor, 3*, Esc, F2" "$(grep -c '^OK' "$TMP/modo-balcao.txt") verificações OK"
+    else
+      registrar REPROVADO alta "Modo balcão no navegador: computador, tablet deitado e celular, leitor, 3*, Esc, F2" "$( (grep '^FALHA' "$TMP/modo-balcao.txt" || tail -5 "$TMP/modo-balcao.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
+    fi
     pkill -f "next start -p 3000" >/dev/null 2>&1 || true
   else
     registrar APROVADO baixa "Telas por ramo no navegador" "não rodou aqui (sem navegador); roda no GitHub a cada pedido e todo dia"
