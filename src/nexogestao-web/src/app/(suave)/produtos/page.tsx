@@ -959,7 +959,7 @@ export default function ProdutosPage() {
                     />
                   </div>
                   <div className="flex min-w-0 flex-col justify-end gap-1">
-                    <label htmlFor="preco-venda" className={labelStyle}>{tipoProduto === "copao" ? "Venda do copão (R$)" : tipoProduto === "garrafa" ? "Venda da garrafa (R$)" : "Preço de venda (R$)"}</label>
+                    <label htmlFor="preco-venda" className={labelStyle}>{ehDeposito && tipoProduto === "copao" ? "Venda do copão (R$)" : ehDeposito && tipoProduto === "garrafa" ? "Venda da garrafa (R$)" : "Preço de venda (R$)"}</label>
                     <input
                       id="preco-venda"
                       type="number" min={0} inputMode="decimal"
