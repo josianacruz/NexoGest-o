@@ -154,8 +154,6 @@ function VendasConteudo() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [vendas, setVendas] = useState<Venda[]>([]);
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
-  const [produtoSelecionado, setProdutoSelecionado] = useState("");
-  const [quantidade, setQuantidade] = useState("1");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [modoEntrega, setModoEntrega] = useState<"Retirada" | "Entrega">("Retirada");
   const [cepEntrega, setCepEntrega] = useState("");
@@ -353,57 +351,9 @@ function VendasConteudo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodoSemEstoque]);
 
-  function adicionarAoCarrinho() {
-    const produto = produtos.find((p) => p.id === Number(produtoSelecionado));
-    if (!produto) return;
-    // Limpa a escolha antes de somar: toque repetido não adiciona a mesma quantidade de novo.
-    setProdutoSelecionado("");
-    setQuantidade("1");
-    campoCodigo.current?.limparAviso();
-    setCarrinho((atual) => somarNoCarrinho(atual, produto, Math.max(1, Math.trunc(Number(quantidade)) || 1)));
-  }
-
-  // Leitura do código: produto conhecido entra no carrinho (ler de novo soma 1). Digitado também aceita o nome.
-  // Só código desconhecido (que parece código de barras) abre o cadastro rápido.
-  function lerCodigo(codigo: string, digitado?: string): AvisoDaLeitura {
-    const busca: ResultadoDaBusca<Produto> =
-      digitado === undefined
-        ? (() => {
-            const p = acharPorCodigo(produtos, codigo);
-            return p ? { tipo: "produto", produto: p, porNome: false } : { tipo: "codigoNovo", codigo };
-          })()
-        : buscarPorCodigoOuNome(produtos, digitado);
-    if (busca.tipo === "varios") {
-      const nomes = busca.produtos.slice(0, 3).map((p) => p.nome).join(", ");
-      return { texto: `Achei ${busca.produtos.length} produtos com "${digitado}": ${nomes}. Toque no produto na lista.`, tipo: "erro" };
-    }
-    if (busca.tipo === "nada") return { texto: `Não achei produto com "${digitado}". Confira o nome ou o código.`, tipo: "erro" };
-    if (busca.tipo === "codigoNovo") {
-      campoCodigo.current?.fecharCamera();
-      setCodigoNovo(busca.codigo);
-      return { texto: `Código ${busca.codigo} ainda não está cadastrado.`, tipo: "erro" };
-    }
-    const produto = busca.produto;
-    // Pela câmera, o produto já entra no carrinho (dá para bipar vários seguidos).
-    // Digitando, ele só fica escolhido: a pessoa confere a quantidade e toca em + Adicionar.
-    if (digitado === undefined) {
-      const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
-      setCarrinho((atual) => somarNoCarrinho(atual, produto));
-      return { texto: `✓ ${produto.nome} (${qtdAntes + 1} no carrinho)`, tipo: "ok" };
-    }
-    setProdutoSelecionado(String(produto.id));
-    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
-  }
-
-  // Toque numa sugestão da lista que aparece enquanto digita: só escolhe, quem adiciona é o botão.
-  function escolherSugestao(produtoId: number): AvisoDaLeitura {
-    const produto = produtos.find((p) => p.id === produtoId);
-    if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
-    setProdutoSelecionado(String(produto.id));
-    return { texto: `Escolhido: ${produto.nome}. Confira a quantidade e toque em + Adicionar.`, tipo: "ok" };
-  }
-
-  // ── Modo balcão ──────────────────────────────────────────────────────────────
+  // ── Pôr produto na venda ─────────────────────────────────────────────────────
+  // Nos dois jeitos (tela simples e balcão): Enter com código ou nome, leitura da câmera ou toque na sugestão
+  // já põem o produto na lista. "3*" na frente põe 3. Mais unidades depois: + e − na linha.
   function porNoCarrinhoDoBalcao(produto: Produto, quantidade: number): AvisoDaLeitura {
     const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
     setCarrinho((atual) => somarNoCarrinho(atual, produto, quantidade));
@@ -585,7 +535,7 @@ function VendasConteudo() {
         const comanda = await resEntrega.json().catch(() => null);
         setCarrinho([]); setCepEntrega(""); setEnderecoEntrega(""); setNumeroEntrega(""); setBairroEntrega(""); setCidadeEntrega(""); setTelefoneEntrega(""); setTaxaEntrega(""); setMotoboy("");
         setModoEntrega("Retirada");
-        setProdutoSelecionado(""); setQuantidade("1"); setFormaPagamento("PIX");
+        setFormaPagamento("PIX");
         if (!manterAberta) setMostrarNovaVenda(false);
         setMensagemSucesso({ texto: `Entrega lançada${comanda?.numero ? ` (comanda nº ${comanda.numero})` : ""} — Total: R$ ${totalCarrinho.toFixed(2).replace(".", ",")}. Acompanhe em Entregas.`, entrega: true });
         await carregarTudo();
@@ -662,8 +612,6 @@ function VendasConteudo() {
       else avisarPagamento({ valor: recebido > 0 ? recebido : totalVenda || undefined, forma: formaPagamento });
 
       setCarrinho([]);
-      setProdutoSelecionado("");
-      setQuantidade("1");
       setFormaPagamento("PIX");
       setTipoDesconto("R$");
       setModoEntrega("Retirada");
@@ -952,36 +900,19 @@ function VendasConteudo() {
               <div className="mt-1">
                 <CampoCodigoBarras
                   ref={campoCodigo}
-                  aoLer={lerCodigo}
+                  aoLer={lerNoBalcao}
                   cameraContinua
                   autoFocus
                   placeholder="Procure pelo nome ou código (/ mostra todos)"
                   tituloDaCamera="Passe os produtos da venda"
-                  sugestoes={(t) => linhasDeProduto(produtos, t)}
-                  aoEscolher={escolherSugestao}
+                  sugestoes={(t) => linhasDeProduto(produtos, textoSemQuantidade(t))}
+                  aoEscolher={escolherNoBalcao}
                 />
               </div>
-              {produtoSelecionado && (
-                <p className="mt-2 text-sm font-medium">
-                  Escolhido: {produtos.find((p) => p.id === Number(produtoSelecionado))?.nome}
-                </p>
-              )}
-              <div className="mt-3 flex flex-wrap gap-3 items-end">
-                <div className="flex flex-col gap-1">
-                  <label className={labelStyle}>Qtd.</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={quantidade}
-                    onChange={(e) => setQuantidade(e.target.value)}
-                    className={`${inputStyle} w-20`}
-                  />
-                </div>
-                <button type="button" onClick={adicionarAoCarrinho} disabled={!produtoSelecionado} className={produtoSelecionado ? botaoPrimario : botaoSecundario}>
-                  + Adicionar
-                </button>
-                {!produtoSelecionado && <p className="text-xs text-black/55 dark:text-white/50">Procure e toque no produto para poder adicionar. Digite / para ver todos.</p>}
-              </div>
+              {avisoBalcao && <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">{avisoBalcao}</p>}
+              <p className="mt-2 text-xs text-black/55 dark:text-white/50">
+                Toque no produto e ele já entra na venda. Para mais de um, use o + na lista ou digite 3* antes do código.
+              </p>
             </div>
           )}
     </>
