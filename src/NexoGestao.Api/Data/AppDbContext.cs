@@ -56,6 +56,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<MovimentoCaixa> MovimentosCaixa => Set<MovimentoCaixa>();
     public DbSet<TipoCasco> TiposCasco => Set<TipoCasco>();
     public DbSet<MovimentoCasco> MovimentosCasco => Set<MovimentoCasco>();
+    public DbSet<ContaPagar> ContasPagar => Set<ContaPagar>();
+    public DbSet<NotaFornecedorImportada> NotasFornecedorImportadas => Set<NotaFornecedorImportada>();
 
     // Toda venda e todo dinheiro recebido entram no caixa que estiver aberto, sem cada tela precisar lembrar disso
     // (venda, comanda, conta do salão, atendimento concluído, fiado recebido em Cobranças).
@@ -87,6 +89,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         base.OnModelCreating(builder);
 
         builder.Entity<Cliente>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        builder.Entity<Cliente>().Property(c => c.LimiteFiado).HasPrecision(18, 2);
         builder.Entity<Cliente>().Property(c => c.Documento).HasMaxLength(14);
         builder.Entity<Cliente>().HasIndex(c => new { c.EmpresaId, c.Documento });
         builder.Entity<Produto>().HasQueryFilter(p => EmpresaAtualId != null && p.EmpresaId == EmpresaAtualId);
@@ -168,6 +171,27 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<MovimentoCasco>().Property(m => m.ChaveEnvio).HasMaxLength(64);
         builder.Entity<MovimentoCasco>().HasIndex(m => new { m.EmpresaId, m.ClienteId, m.TipoCascoId });
         builder.Entity<MovimentoCasco>().HasIndex(m => new { m.EmpresaId, m.ChaveEnvio }).IsUnique().HasFilter("\"ChaveEnvio\" IS NOT NULL");
+        // Contas a pagar: cada loja só vê as suas.
+        builder.Entity<ContaPagar>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
+        builder.Entity<ContaPagar>().HasOne<Empresa>().WithMany().HasForeignKey(c => c.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ContaPagar>().Property(c => c.Descricao).HasMaxLength(ContaPagar.MaxDescricao);
+        builder.Entity<ContaPagar>().Property(c => c.Fornecedor).HasMaxLength(ContaPagar.MaxFornecedor);
+        builder.Entity<ContaPagar>().Property(c => c.Documento).HasMaxLength(ContaPagar.MaxDocumento);
+        builder.Entity<ContaPagar>().Property(c => c.Observacao).HasMaxLength(ContaPagar.MaxObservacao);
+        builder.Entity<ContaPagar>().Property(c => c.Categoria).HasMaxLength(20);
+        builder.Entity<ContaPagar>().Property(c => c.FormaPagamento).HasMaxLength(20);
+        builder.Entity<ContaPagar>().Property(c => c.UsuarioId).HasMaxLength(64);
+        builder.Entity<ContaPagar>().Property(c => c.Valor).HasPrecision(18, 2);
+        builder.Entity<ContaPagar>().HasIndex(c => new { c.EmpresaId, c.Vencimento });
+        // Notas de fornecedor que já entraram pelo XML: a mesma nota não entra duas vezes na mesma loja.
+        builder.Entity<NotaFornecedorImportada>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
+        builder.Entity<NotaFornecedorImportada>().HasOne<Empresa>().WithMany().HasForeignKey(n => n.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.Chave).HasMaxLength(44);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.Fornecedor).HasMaxLength(120);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.Numero).HasMaxLength(20);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.UsuarioId).HasMaxLength(64);
+        builder.Entity<NotaFornecedorImportada>().Property(n => n.ValorTotal).HasPrecision(18, 2);
+        builder.Entity<NotaFornecedorImportada>().HasIndex(n => new { n.EmpresaId, n.Chave }).IsUnique();
         builder.Entity<MovimentacaoEstoque>().HasQueryFilter(m => EmpresaAtualId != null && m.EmpresaId == EmpresaAtualId);
         builder.Entity<MovimentacaoEstoque>().HasOne<Empresa>().WithMany().HasForeignKey(m => m.EmpresaId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<MovimentacaoEstoque>().HasOne(m => m.Produto).WithMany().HasForeignKey(m => m.ProdutoId).OnDelete(DeleteBehavior.Cascade);

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexoGestao.Api.Caixas;
@@ -27,7 +27,9 @@ public record CriarVendaRequest(
     // Desconto no total da venda, em reais (a tela converte a porcentagem).
     decimal? Desconto = null,
     // Depósito ligado: a dona ou a gerente confirma que vende mesmo sem estoque ("Vender mesmo assim").
-    bool? AutorizarSemEstoque = null);
+    bool? AutorizarSemEstoque = null,
+    // Cliente com limite de fiado: a dona ou a gerente confirma que vende passando do limite.
+    bool? AutorizarAcimaDoLimite = null);
 
 [ApiController]
 [Route("api/empresas/{empresaId:int}/vendas")]
@@ -236,6 +238,11 @@ public class VendasController : TenantControllerBase
             var saldo = total - valorPago;
             venda.SaldoDevedor = saldo > 0 ? saldo : null;
         }
+
+        // Limite de fiado: sem limite cadastrado, nada muda (ver Vendas/LimiteDeFiado.cs).
+        if (request.FormaPagamento is "Fiado" or "Dinheiro" && venda.SaldoDevedor is > 0 && request.ClienteId is not null
+            && await LimiteDeFiado.ConferirAsync(Context, request.ClienteId.Value, venda.SaldoDevedor.Value, PapelAtual, request.AutorizarAcimaDoLimite == true) is { } acimaDoLimite)
+            return Conflict(acimaDoLimite);
 
         Context.Vendas.Add(venda);
 
