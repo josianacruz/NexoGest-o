@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { API_URL, apiFetch, textoDoErro } from "../../lib/api";
-import { salvarSessao } from "../../lib/auth";
+import { obterRefreshToken, obterToken, salvarSessao } from "../../lib/auth";
 import ThemeToggle from "../_components/ThemeToggle";
 import AvisoDeConexao from "../_components/AvisoDeConexao";
 import { SUAVE } from "../_suave/tokens";
@@ -49,6 +49,13 @@ export default function LoginPage() {
     // Administradora sem o app autenticador: vai direto para a tela de ligar o app.
     router.push(data.precisaLigarAutenticador ? "/seguranca?admin=1" : "/inicio");
   }
+
+  // Quem já entrou neste aparelho não digita a senha de novo: vai direto pro Início
+  // (a sessão se renova sozinha; se tiver expirado de verdade, volta pra cá).
+  useEffect(() => {
+    if (obterToken() || obterRefreshToken()) router.replace("/inicio");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Já preenche o e-mail de quem entrou antes neste aparelho.
   useEffect(() => {
@@ -163,7 +170,7 @@ export default function LoginPage() {
 
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
               <input type="checkbox" className="h-5 w-5 accent-violet-500" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />
-              Lembrar meu e-mail neste aparelho
+              Manter conectado neste aparelho
             </label>
 
             {/* O que acontece de verdade (AuthController.Login): aparelho novo ou cidade diferente recebe código por e-mail;

@@ -6,12 +6,21 @@
 import { API_URL, acordarEmSegundoPlano, garantirServidorAcordado, marcarServidorAcordado, precisaServidorAcordado } from "./api";
 import { CHAVE_TOKEN, CHAVE_REFRESH_TOKEN, obterRefreshToken } from "./auth";
 
-let renovacaoEmAndamento: Promise<string | null> | null = null;
+type ResultadoDaRenovacao = { token: string } | "expirada" | "temporaria";
+
+let renovacaoEmAndamento: Promise<ResultadoDaRenovacao> | null = null;
 let jaRedirecionou = false;
 
-async function renovarToken(): Promise<string | null> {
+// Só 400/401/403 dizem que a sessão acabou de verdade. Rede oscilando, servidor acordando
+// (502/503/504) ou limite de tentativas (429) são passageiros: a sessão salva fica no aparelho
+// e a próxima abertura tenta renovar de novo, sem pedir a senha outra vez.
+export function renovacaoExpirouDeVerdade(status: number): boolean {
+  return status === 400 || status === 401 || status === 403;
+}
+
+async function renovarToken(): Promise<ResultadoDaRenovacao> {
   const refreshToken = obterRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) return "expirada";
 
   try {
     const res = await fetch(`${API_URL}/api/auth/refresh`, {
@@ -19,14 +28,15 @@ async function renovarToken(): Promise<string | null> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return renovacaoExpirouDeVerdade(res.status) ? "expirada" : "temporaria";
 
     const dados = await res.json();
+    if (!dados?.token || !dados?.refreshToken) return "temporaria";
     localStorage.setItem(CHAVE_TOKEN, dados.token);
     localStorage.setItem(CHAVE_REFRESH_TOKEN, dados.refreshToken);
-    return dados.token as string;
+    return { token: dados.token as string };
   } catch {
-    return null;
+    return "temporaria";
   }
 }
 
@@ -97,12 +107,15 @@ export function configurarRenovacaoDeSessao(): void {
         renovacaoEmAndamento = null;
       });
     }
-    const novoToken = await renovacaoEmAndamento;
+    const renovacao = await renovacaoEmAndamento;
 
-    if (!novoToken) {
+    if (renovacao === "expirada") {
       sessaoExpirou();
       return resposta;
     }
+    // Falha passageira (servidor acordando, rede): mantém a sessão salva neste aparelho.
+    if (renovacao === "temporaria") return resposta;
+    const novoToken = renovacao.token;
 
     if (copiaParaRetentativa) {
       copiaParaRetentativa.headers.set("Authorization", `Bearer ${novoToken}`);
