@@ -153,7 +153,25 @@ async function contarTela(page, rotulo) {
 {
   const { ctx, page } = await abrirVenda({ width: 390, height: 844 }, { toque: true });
   await page.getByText("Nova venda").first().waitFor({ timeout: 20000 }).catch(() => {});
-  check("celular: abre a Nova venda de sempre, sem o balcão", !(await balcao(page).isVisible()) && (await page.getByRole("button", { name: "+ Adicionar" }).isVisible()), null);
+  const simples = page.getByText("Toque no produto e ele já entra na venda");
+  check("celular: abre a Nova venda de sempre, sem o balcão", !(await balcao(page).isVisible()) && (await simples.isVisible()), null);
+  check("celular: não tem mais o passo do + Adicionar", !(await page.getByRole("button", { name: "+ Adicionar" }).isVisible()), null);
+  // Na tela simples o produto também entra direto: código + Enter, e toque na sugestão.
+  await busca(page).fill("7894900011517");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  const lista = page.getByRole("button", { name: /Mais um Refrigerante Cola 2L/ });
+  check("celular (tela simples): código + Enter põe o item direto na lista", await lista.isVisible(), null);
+  await busca(page).fill("Água");
+  await page.waitForTimeout(300);
+  await page.getByRole("option", { name: /Água Mineral 500ml/ }).click().catch(() => {});
+  await page.waitForTimeout(400);
+  check("celular (tela simples): tocar na sugestão põe o item direto na lista", await page.getByRole("button", { name: /Mais um Água Mineral 500ml/ }).isVisible(), null);
+  await busca(page).fill("2*salgado de frango");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  const qtdSalgado = await page.locator("li", { hasText: "Salgado de Frango" }).first().innerText().catch(() => "");
+  check("celular (tela simples): 2* põe 2 de uma vez", /\b2\b/.test(qtdSalgado), qtdSalgado.slice(0, 120));
   await print(page, "6-celular-nova-venda-de-sempre");
   const botao = page.getByRole("button", { name: "Modo balcão" });
   check("celular: tem o botão para trocar para o balcão", await botao.isVisible(), null);
@@ -172,7 +190,7 @@ async function contarTela(page, rotulo) {
     check("celular: a escolha fica guardada no aparelho", lembrou, null);
     if (lembrou) {
       await page.getByRole("button", { name: "Tela simples" }).click();
-      check("celular: o botão volta para a Nova venda de sempre", await page.getByRole("button", { name: "+ Adicionar" }).isVisible(), null);
+      check("celular: o botão volta para a Nova venda de sempre", await simples.isVisible(), null);
     }
   }
   await ctx.close();
