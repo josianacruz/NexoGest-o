@@ -60,3 +60,38 @@ test("tela inicial do salão: agenda, novidade e a lista de clientes para agenda
 test("tela inicial do depósito de bebidas: Entregas, Nova venda e Cobranças; sem Comandas nem Interesses", () => {
   assert.deepEqual(ligados(blocosDoInicio(DEPOSITO.modulos, { podeAdministrar: true, tipoNegocio: DEPOSITO.tipoNegocio })), ["cobrancas", "entregas", "novaVenda"]);
 });
+
+import { categoriaSugeridaDoProduto, ehDepositoDeBebidas, nichoDoCadastroProduto, preparoDoCopao } from "../src/lib/cadastroProdutoDoRamo.ts";
+
+test("cadastro do depósito não herda ingredientes, tamanhos e adicionais da lanchonete", () => {
+  assert.equal(ehDepositoDeBebidas(DEPOSITO.tipoNegocio, DEPOSITO.modulos), true);
+  assert.equal(ehDepositoDeBebidas(LOJA.tipoNegocio, LOJA.modulos), false);
+  assert.equal(nichoDoCadastroProduto("Alimentos", true, false), "Outros");
+  assert.equal(nichoDoCadastroProduto("Alimentos", false, false), "Alimentos");
+});
+
+test("primeiro copão avisa garrafa, energético, gelo e copo que faltam", () => {
+  assert.deepEqual(preparoDoCopao([]).map((i) => [i.chave, i.presente]), [
+    ["garrafa", false], ["energetico", false], ["gelo", false], ["copo", false],
+  ]);
+  const pronto = preparoDoCopao([
+    { nome: "Whisky 1 litro", conteudoMl: 1000 },
+    { nome: "Energético 2 litros" },
+    { nome: "Gelo 5 kg" },
+    { nome: "Copo descartável" },
+  ]);
+  assert.equal(pronto.every((i) => i.presente), true);
+});
+
+test("categoria do depósito é sugerida pelo nome", () => {
+  assert.equal(categoriaSugeridaDoProduto("Whisky Red Label"), "Bebida");
+  assert.equal(categoriaSugeridaDoProduto("Cerveja lata"), "Bebida");
+  assert.equal(categoriaSugeridaDoProduto("Salgadinho de queijo"), "Comida");
+  assert.equal(categoriaSugeridaDoProduto("Amendoim japonês"), "Comida");
+  assert.equal(categoriaSugeridaDoProduto("Detergente neutro"), "Limpeza");
+  assert.equal(categoriaSugeridaDoProduto("Papel higiênico"), "Higiene");
+  assert.equal(categoriaSugeridaDoProduto("Arroz 5 kg"), "Mercearia");
+  assert.equal(categoriaSugeridaDoProduto("Cigarro maço"), "Tabacaria");
+  assert.equal(categoriaSugeridaDoProduto("Copo descartável"), "Descartáveis");
+  assert.equal(categoriaSugeridaDoProduto("Produto sem pista"), "");
+});
