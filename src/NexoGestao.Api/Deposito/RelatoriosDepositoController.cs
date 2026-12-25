@@ -60,7 +60,8 @@ public class RelatoriosDepositoController : TenantControllerBase
     public async Task<IActionResult> FichaKardex(int empresaId, [FromQuery] string? produto = null, [FromQuery] int? produtoId = null,
         [FromQuery] DateOnly? de = null, [FromQuery] DateOnly? ate = null)
     {
-        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Deposito) is null)
+        // A ficha também fica nos Relatórios do sistema: vale para loja com o Depósito ligado ou com Produtos.
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Deposito) is null && await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Produtos) is null)
             return Forbid();
         if (!DepositoController.PodeAutorizar(PapelAtual))
             return StatusCode(403, new { mensagem = "Só a dona ou a gerente vê os relatórios do depósito." });
