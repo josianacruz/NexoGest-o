@@ -87,9 +87,15 @@ export function porCategoria<T extends { categoria: string | null }>(itens: T[])
   return [...grupos.entries()];
 }
 
+// Pedido feito pelo QR Code colado na mesa: entra na conta da mesa e é pago no fim, em "Pedir a conta".
+export function pagaNoFimDaMesa(d: DadosDoCliente, mesaDoQr: string | null | undefined): boolean {
+  return d.modo === "NoLocal" && !!mesaDoQr?.trim();
+}
+
 // O que falta para mandar (mesmas regras do servidor), ou nulo se está tudo certo.
-// temPix: a loja recebe Pix pelo site, então a pessoa precisa escolher entre Pix agora e pagar na hora.
-export function oQueFalta(d: DadosDoCliente, unidades: number, temPix = false): string | null {
+// temPix: a loja recebe Pix pelo site, então a pessoa precisa escolher entre Pix agora e pagar na hora
+// (na mesa pelo QR Code não precisa: ela paga no fim).
+export function oQueFalta(d: DadosDoCliente, unidades: number, temPix = false, mesaDoQr: string | null = null): string | null {
   if (unidades === 0) return "Escolha pelo menos um item.";
   if (!d.nome.trim()) return "Diga o seu nome para a gente saber de quem é o pedido.";
   if (!d.modo) return "Escolha como quer receber.";
@@ -97,7 +103,7 @@ export function oQueFalta(d: DadosDoCliente, unidades: number, temPix = false): 
   if (d.modo === "Entrega" && !d.numero.trim()) return "Informe o número da casa.";
   if (d.modo === "Entrega" && !d.bairro.trim()) return "Informe o bairro da entrega.";
   if (d.modo === "Entrega" && !d.celular.trim()) return "Informe um celular para a entrega.";
-  if (temPix && d.pagarPorPix === null) return "Escolha como vai pagar.";
+  if (temPix && d.pagarPorPix === null && !pagaNoFimDaMesa(d, mesaDoQr)) return "Escolha como vai pagar.";
   return null;
 }
 
@@ -112,7 +118,8 @@ export function opcoesDePagamento(modo: Modo | null) {
 }
 
 // Frase da página do pedido sobre como a pessoa escolheu pagar.
-export function fraseDoPagamento(pagarPorPix: boolean, modo: Modo | null): string {
+export function fraseDoPagamento(pagarPorPix: boolean, modo: Modo | null, contaDaMesa = false): string {
+  if (contaDaMesa) return "Pagamento: no fim, pela conta da mesa (toque em Pedir a conta)";
   if (pagarPorPix) return "Pagamento: Pix agora";
   return `Pagamento: ${opcoesDePagamento(modo).naHora.rotulo.toLowerCase()} (cartão, dinheiro ou Pix na hora)`;
 }
@@ -192,19 +199,43 @@ export function temAlgoParaGuardar(qtd: Quantidades, d: DadosDoCliente): boolean
 }
 
 // Só manda o que ainda está na lista (um item que saiu do cardápio não vai junto).
-export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente, trocarCodigo?: string | null) {
+// mesaDoQr: a mesa que veio no QR Code (o pedido entra na conta da mesa). chave: a mesma em cada nova tentativa do
+// mesmo envio, para um toque duplo não somar duas vezes.
+export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente, trocarCodigo?: string | null, extra: { mesaDoQr?: string | null; chave?: string | null } = {}) {
+  const daMesa = pagaNoFimDaMesa(d, extra.mesaDoQr);
   return {
     nomeCliente: d.nome.trim(),
     celular: d.celular.trim() || null,
     modo: d.modo,
-    mesa: d.modo === "NoLocal" ? d.mesa.trim() || null : null,
+    mesa: d.modo === "NoLocal" ? (daMesa ? extra.mesaDoQr!.trim() : d.mesa.trim()) || null : null,
     endereco: d.modo === "Entrega" ? `${d.endereco.trim()}, ${d.numero.trim()} - ${d.bairro.trim()}${d.cidadeUf.trim() ? `, ${d.cidadeUf.trim()}` : ""}${d.cep.trim() ? ` - CEP ${d.cep.trim()}` : ""}` : null,
     observacao: d.observacao.trim() || null,
-    pagarPorPix: d.pagarPorPix === true,
+    pagarPorPix: d.pagarPorPix === true && !daMesa,
     itens: itens.filter((i) => (quantidades[i.id] ?? 0) > 0).map((i) => ({ produtoId: i.id, quantidade: quantidades[i.id] })),
     trocarCodigo: trocarCodigo ?? null,
+    chave: extra.chave ?? null,
+    mesaDoQrCode: daMesa,
   };
 }
+
+// Chave aleatória de um envio (só letras, números e "-").
+export function novaChave(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch {
+    /* navegador antigo */
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+// Cardápio aberto pelo QR Code da mesa (para "Pedir mais" e "Voltar ao cardápio" na mesma mesa).
+export const linkDoCardapioDaMesa = (empresaId: number, mesa: string | null | undefined, etapaDados = false) => {
+  const busca = new URLSearchParams();
+  if (mesa?.trim()) busca.set("mesa", mesa.trim());
+  if (etapaDados) busca.set("etapa", "dados");
+  const q = busca.toString();
+  return `/pedir/${empresaId}${q ? `?${q}` : ""}`;
+};
 
 // Endereço que a loja manda para os clientes (e que vira o QR Code da mesa).
 export const linkDoCardapio = (origem: string, empresaId: number) => `${origem}/pedir/${empresaId}`;

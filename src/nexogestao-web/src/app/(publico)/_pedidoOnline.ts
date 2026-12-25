@@ -29,7 +29,7 @@ export const buscarCardapioOnline = (empresaId: number) =>
   chamar<CardapioOnline>(`${base}/${empresaId}`, {}, "Não foi possível abrir o cardápio. Tente de novo.");
 
 export const enviarPedidoOnline = (empresaId: number, corpo: ReturnType<typeof corpoDoPedido>) =>
-  chamar<{ numero: number; codigo: string; total: number; repetido: boolean; mudado?: boolean }>(
+  chamar<{ numero: number; codigo: string; total: number; repetido: boolean; mudado?: boolean; juntou?: boolean }>(
     `${base}/${empresaId}/pedido`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) },
     "Não foi possível mandar o pedido. Tente de novo."
@@ -51,10 +51,23 @@ export interface PedidoAcompanhado {
   itens: { produtoId?: number; nome: string; quantidade: number; preco: number; subtotal: number }[];
   total: number;
   pix: { copiaECola: string; recebedor: string } | null;
+  // Mesa pelo QR Code (versão antiga da API não manda): a mesa tem uma conta só.
+  contaDaMesa?: boolean;
+  pedidosNaMesa?: number;
+  aguardandoAceite?: boolean; // a equipe ainda vai confirmar o primeiro pedido da mesa
+  garcomChamado?: boolean;
+  contaPedida?: boolean; // tocou em "Pedir a conta": aparece o Pix do total da mesa, se a loja tem
 }
 
 export const acompanharPedido = (codigo: string) =>
   chamar<PedidoAcompanhado>(`${base}/acompanhar/${encodeURIComponent(codigo)}`, { cache: "no-store" }, "Não foi possível abrir o pedido. Tente de novo.");
+
+export const chamarNaMesa = (codigo: string, tipo: "Garcom" | "Conta") =>
+  chamar<{ chamado: string }>(
+    `${base}/acompanhar/${encodeURIComponent(codigo)}/chamar`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo }) },
+    "Não foi possível chamar agora. Tente de novo ou chame o atendente."
+  );
 
 export const avisarQuePagou = (codigo: string) =>
   chamar<{ avisado: boolean }>(`${base}/acompanhar/${encodeURIComponent(codigo)}/paguei`, { method: "POST" }, "Não foi possível avisar a loja. Tente de novo.");

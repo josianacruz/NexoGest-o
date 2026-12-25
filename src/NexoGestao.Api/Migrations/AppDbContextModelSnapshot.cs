@@ -518,9 +518,15 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AguardandoAceite")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Celular")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("ChamadoAtendidoEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("ClienteAvisouPix")
                         .HasColumnType("boolean");
@@ -532,6 +538,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("CodigoPublico")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime?>("ContaPedidaEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("DataAbertura")
                         .HasColumnType("timestamp with time zone");
@@ -556,6 +565,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("Etapa")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("GarcomChamadoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Mesa")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
@@ -579,6 +591,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<bool>("PagarPorPix")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("PedidosNaMesa")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("PreparandoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -587,6 +602,10 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("UltimaChaveDoPedido")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<int?>("VendaId")
                         .HasColumnType("integer");
@@ -698,6 +717,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("Aviso")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("ConfirmarPrimeiroPedidoDaMesa")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("CorCardapio")
                         .HasMaxLength(7)

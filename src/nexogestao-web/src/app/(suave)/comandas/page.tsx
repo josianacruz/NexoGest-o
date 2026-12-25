@@ -82,7 +82,46 @@ interface Comanda {
   entregadorId?: number | null;
   telefoneEntregador?: string | null;
   codigoEntregador?: string | null;
+  // Mesa pelo QR Code (versão antiga da API não manda).
+  pedidosNaMesa?: number;
+  aguardandoAceite?: boolean; // primeiro pedido da mesa: a equipe confere e aceita
+  chamado?: "Garcom" | "Conta" | null; // a mesa chamou o garçom ou pediu a conta pelo celular
+  chamadoEm?: string | null;
 }
+
+// O que a mesa pede agora, em palavras para o cartão e a gaveta da comanda.
+function avisoDaMesa(c: Comanda): string | null {
+  if (c.chamado === "Conta") return `🔔 Mesa ${c.mesa ?? ""} pediu a conta`;
+  if (c.chamado === "Garcom") return `🔔 Mesa ${c.mesa ?? ""} chamou o garçom`;
+  if (c.aguardandoAceite) return `⏳ Pedido novo da mesa ${c.mesa ?? ""}: confira e aceite`;
+  return null;
+}
+
+// Um "plim" curto quando uma mesa chama ou chega pedido novo para aceitar (o navegador só toca depois de um toque na tela).
+function tocarAviso() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [880, 1320].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const vol = ctx.createGain();
+      osc.frequency.value = freq;
+      vol.gain.setValueAtTime(0.25, ctx.currentTime + i * 0.18);
+      vol.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.35);
+      osc.connect(vol).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.18);
+      osc.stop(ctx.currentTime + i * 0.18 + 0.4);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1200);
+  } catch {
+    /* sem som neste aparelho */
+  }
+}
+
+// Marca de cada aviso aberto (comanda + tipo + hora): se aparecer uma nova, toca o som.
+const marcasDosAvisos = (lista: Comanda[]) =>
+  lista.filter((c) => c.chamado || c.aguardandoAceite).map((c) => `${c.id}:${c.chamado ?? "aceite"}:${c.chamadoEm ?? ""}`);
 
 // Uma linha curta sobre o pedido do site: como recebe, mesa e pagamento.
 function resumoDoSite(c: Comanda): string {
@@ -111,6 +150,7 @@ function passaNoFiltro(c: Comanda, f: FiltroComanda): boolean {
 // Cor da borda do cartão pela situação: amarelo preparando, azul a caminho, vermelho atrasado,
 // roxo entregue e ainda aberto, verde pronto esperando motoboy.
 function corDaSituacao(c: Comanda): string {
+  if (c.chamado || c.aguardandoAceite) return "!border-rose-500 ring-2 ring-rose-400";
   if (c.modo === "Entrega" && c.etapa === "Pronto" && entregaAtrasada(c.saiuEm)) return "!border-red-500 ring-1 ring-red-500";
   if (c.etapa === "Entregue") return "!border-violet-500 ring-1 ring-violet-400";
   if (c.etapa === "AguardandoMotoboy") return "!border-emerald-500 ring-1 ring-emerald-400";
@@ -215,7 +255,15 @@ export default function ComandasPage() {
     carregarTudo();
   }, []);
 
-  // Pedidos do site chegam sozinhos: a lista de comandas atualiza a cada 30 s com a tela à vista.
+  // Avisos das mesas já vistos: só toca o som quando aparece um novo (o primeiro carregamento não toca).
+  const avisosVistos = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const marcas = marcasDosAvisos(comandas);
+    if (avisosVistos.current && marcas.some((m) => !avisosVistos.current!.has(m))) tocarAviso();
+    if (!carregando) avisosVistos.current = new Set(marcas);
+  }, [comandas, carregando]);
+
+  // Pedidos do site e chamados das mesas chegam sozinhos: a lista de comandas atualiza a cada 15 s com a tela à vista.
   useEffect(() => {
     if (!empresaId) return;
     return iniciarAtualizacao(async () => {
@@ -223,8 +271,42 @@ export default function ComandasPage() {
       if (!token) return;
       const res = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
       if (res?.ok) setComandas(await res.json());
-    }, 30_000);
+    }, 15_000);
   }, [empresaId]);
+
+  // "Aceitar" o primeiro pedido da mesa, ou "Já atendi" o chamado da mesa.
+  async function acaoDaMesa(comanda: Comanda, acao: "aceitar" | "atendido") {
+    if (!empresaId) return;
+    const token = getToken();
+    if (!token) return;
+    setErro(null);
+    const res = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas/${comanda.id}/${acao}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => null);
+    if (!res?.ok) {
+      setErro(res ? await mensagemDeErro(res, "Não foi possível salvar. Tente de novo.") : "Sem conexão. Tente de novo.");
+      return;
+    }
+    await carregarTudo();
+  }
+
+  // "Recusar" o primeiro pedido da mesa (era brincadeira ou engano): cancela a comanda.
+  async function recusarPedidoDaMesa(comanda: Comanda) {
+    if (!empresaId || !window.confirm(`Recusar o pedido da mesa ${comanda.mesa ?? ""}? A comanda #${comanda.numero} é cancelada.`)) return;
+    const token = getToken();
+    if (!token) return;
+    const res = await fetch(`${API_URL}/api/empresas/${empresaId}/comandas/${comanda.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => null);
+    if (!res?.ok) {
+      setErro(res ? await mensagemDeErro(res, "Não foi possível recusar. Tente de novo.") : "Sem conexão. Tente de novo.");
+      return;
+    }
+    setComandaAbertaId(null);
+    await carregarTudo();
+  }
 
   async function abrirComanda() {
     if (salvando) return;
@@ -683,7 +765,9 @@ export default function ComandasPage() {
                   />
                   <span className="text-indigo-600 dark:text-indigo-400 font-bold text-lg">
                     #{c.numero}
+                    {c.pedidosNaMesa && c.mesa ? ` · Mesa ${c.mesa}` : ""}
                   </span>
+                  {avisoDaMesa(c) && <span className="text-xs font-bold text-rose-600 dark:text-rose-400">{avisoDaMesa(c)}</span>}
                   <span className="text-sm truncate">{c.nomeCliente ?? "Sem nome"}</span>
                   {c.origem === "Site" && (
                     <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🌐 Pelo site{resumoDoSite(c) ? ` · ${resumoDoSite(c)}` : ""}</span>
@@ -719,6 +803,32 @@ export default function ComandasPage() {
           onFechar={fecharDrawer}
         >
           <div className="flex flex-col gap-4">
+            {avisoDaMesa(comandaAberta) && (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 p-3 text-sm space-y-2">
+                <p className="font-bold text-rose-700 dark:text-rose-300">{avisoDaMesa(comandaAberta)}</p>
+                {comandaAberta.chamadoEm && comandaAberta.chamado && <p>Chamou {haQuantoTempo(comandaAberta.chamadoEm)}.</p>}
+                <div className="flex flex-wrap gap-2">
+                  {comandaAberta.aguardandoAceite && (
+                    <>
+                      <button type="button" onClick={() => acaoDaMesa(comandaAberta, "aceitar")} className={botaoPrimario}>
+                        Aceitar o pedido
+                      </button>
+                      <button type="button" onClick={() => recusarPedidoDaMesa(comandaAberta)} className={botaoTexto}>
+                        Recusar
+                      </button>
+                    </>
+                  )}
+                  {comandaAberta.chamado && (
+                    <button type="button" onClick={() => acaoDaMesa(comandaAberta, "atendido")} className={botaoSecundario}>
+                      Já atendi
+                    </button>
+                  )}
+                </div>
+                {comandaAberta.aguardandoAceite && (
+                  <p className="text-black/70 dark:text-white/70">Confira se tem alguém na mesa. Aceitar é só confirmar que o pedido é de verdade.</p>
+                )}
+              </div>
+            )}
             {comandaAberta.origem === "Site" && (
               <div className="rounded-lg border border-emerald-600/30 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-sm space-y-1">
                 <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>

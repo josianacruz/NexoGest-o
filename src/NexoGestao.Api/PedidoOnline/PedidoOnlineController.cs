@@ -14,7 +14,8 @@ public record ConfigPedidoOnlineRequest(
     bool AceitaRetirar,
     bool AceitaEntrega,
     string? Aviso,
-    string? CorCardapio = null);
+    string? CorCardapio = null,
+    bool? ConfirmarPrimeiroPedidoDaMesa = null); // sem valor (tela antiga): fica como estava
 
 // A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
 [ApiController]
@@ -63,6 +64,8 @@ public class PedidoOnlineController : TenantControllerBase
         config.CorCardapio = cor.Length == 0 ? null
             : System.Text.RegularExpressions.Regex.IsMatch(cor, "^#[0-9a-fA-F]{6}$") ? cor.ToLowerInvariant()
             : config.CorCardapio; // cor inválida não apaga a que já estava
+        if (request.ConfirmarPrimeiroPedidoDaMesa is bool confirmar)
+            config.ConfirmarPrimeiroPedidoDaMesa = confirmar;
         await Context.SaveChangesAsync();
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
     }
@@ -75,6 +78,7 @@ public class PedidoOnlineController : TenantControllerBase
         c.AceitaEntrega,
         c.Aviso,
         c.CorCardapio,
+        c.ConfirmarPrimeiroPedidoDaMesa,
         TemPix = temPix,
     };
 }

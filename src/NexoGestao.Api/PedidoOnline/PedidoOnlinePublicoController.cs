@@ -20,7 +20,10 @@ public record PedidoOnlineRequest(
     string? Observacao,
     bool PagarPorPix,
     List<ItemPedidoOnline>? Itens,
-    string? TrocarCodigo = null); // o cliente voltou da tela do pedido e está mudando o que já mandou
+    string? TrocarCodigo = null, // o cliente voltou da tela do pedido e está mudando o que já mandou
+    string? Chave = null, // chave aleatória de cada envio: o mesmo envio repetido (toque duplo) não soma duas vezes na mesa
+    bool MesaDoQrCode = false); // a mesa veio do QR Code colado na mesa (não digitada): o pedido entra na conta da mesa
+public record ChamarRequest(ChamadoMesa? Tipo);
 
 // Pedido pelo site da lanchonete, restaurante ou bar: o cliente abre o cardápio pelo link (ou QR Code na mesa),
 // escolhe, manda o pedido e, se a loja cadastrou a chave Pix, paga pelo QR Code com o valor certo.
@@ -122,13 +125,17 @@ public class PedidoOnlinePublicoController : ControllerBase
             return BadRequest(new { mensagem = "A loja não está aceitando esse jeito de receber agora." });
 
         var celular = Cortar(request.Celular, 20);
-        var mesa = modo == ModoPedido.NoLocal ? Cortar(request.Mesa, 10) : null;
+        var mesa = modo == ModoPedido.NoLocal ? MesaDaComanda.Normalizar(request.Mesa) : null;
+        // Pedido da mesa (QR Code colado na mesa): entra na conta da mesa e é pago no fim, em "Pedir a conta".
+        var contaDaMesa = mesa is not null && request.MesaDoQrCode;
+        var pagarPorPix = request.PagarPorPix && !contaDaMesa;
+        var chave = ChaveValida(request.Chave) ? request.Chave : null;
         var endereco = modo == ModoPedido.Entrega ? Cortar(request.Endereco, 200) : null;
         if (modo == ModoPedido.Entrega && endereco is null)
             return BadRequest(new { mensagem = "Informe o endereço da entrega." });
         if (modo == ModoPedido.Entrega && celular is null)
             return BadRequest(new { mensagem = "Informe um celular para a entrega." });
-        if (request.PagarPorPix && await PixDaLoja.ObterAsync(Context, empresaId) is null)
+        if (pagarPorPix && await PixDaLoja.ObterAsync(Context, empresaId) is null)
             return BadRequest(new { mensagem = "A loja não recebe Pix pelo site agora. Escolha pagar na hora." });
 
         var linhas = (request.Itens ?? new List<ItemPedidoOnline>())
@@ -188,7 +195,9 @@ public class PedidoOnlinePublicoController : ControllerBase
                 if (!PodeMudar(antigo, DateTime.UtcNow))
                     return Conflict(new
                     {
-                        mensagem = $"A loja já começou o seu pedido nº {antigo.Numero}, então ele não muda mais por aqui. Fale com a loja ou faça um pedido novo.",
+                        mensagem = antigo.PedidosNaMesa > 1
+                            ? $"Outra pessoa da mesa já pediu junto, então o pedido nº {antigo.Numero} não muda mais por aqui. Peça só o que faltar, que entra na conta da mesa, ou fale com o atendente."
+                            : $"A loja já começou o seu pedido nº {antigo.Numero}, então ele não muda mais por aqui. Fale com a loja ou faça um pedido novo.",
                         numero = antigo.Numero,
                         codigo = antigo.CodigoPublico,
                     });
@@ -198,7 +207,17 @@ public class PedidoOnlinePublicoController : ControllerBase
                 antigo.Mesa = mesa;
                 antigo.Endereco = endereco;
                 antigo.Observacao = observacao;
-                antigo.PagarPorPix = request.PagarPorPix;
+                antigo.PagarPorPix = pagarPorPix;
+                if (!contaDaMesa)
+                {
+                    antigo.PedidosNaMesa = 0;
+                    antigo.AguardandoAceite = false;
+                }
+                else if (antigo.PedidosNaMesa == 0)
+                {
+                    antigo.PedidosNaMesa = 1;
+                    antigo.AguardandoAceite = config.ConfirmarPrimeiroPedidoDaMesa;
+                }
                 Context.ItensComanda.RemoveRange(antigo.Itens);
                 foreach (var l in linhas)
                     Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
@@ -206,6 +225,45 @@ public class PedidoOnlinePublicoController : ControllerBase
                 return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total, repetido = false, mudado = true });
             }
             // Pedido já fechado ou cancelado pela loja: segue como pedido novo.
+        }
+
+        // O mesmo envio chegou de novo (toque duplo ou a internet repetiu): volta o pedido que ele já fez, sem somar.
+        if (chave is not null)
+        {
+            var jaVeio = await Context.Comandas
+                .Where(c => c.Status == StatusComanda.Aberta && c.UltimaChaveDoPedido == chave)
+                .Select(c => new { c.Numero, c.CodigoPublico, c.Mesa, c.AguardandoAceite })
+                .FirstOrDefaultAsync();
+            if (jaVeio is not null)
+                return Ok(new { numero = jaVeio.Numero, codigo = jaVeio.CodigoPublico, total, repetido = true, mesa = jaVeio.Mesa, aguardandoAceite = jaVeio.AguardandoAceite });
+        }
+
+        // Mesa que já tem conta aberta: o pedido novo entra nela (a mesa 3 que pede duas vezes tem uma comanda só).
+        if (contaDaMesa)
+        {
+            var daMesa = await Context.Comandas.Include(c => c.Itens)
+                .Where(c => c.Status == StatusComanda.Aberta && c.Origem == OrigemComanda.Site && c.Modo == ModoPedido.NoLocal && c.Mesa == mesa && c.PedidosNaMesa > 0)
+                .OrderBy(c => c.DataAbertura)
+                .FirstOrDefaultAsync();
+            if (daMesa is not null)
+            {
+                foreach (var l in linhas)
+                {
+                    var existente = daMesa.Itens.FirstOrDefault(i => i.ProdutoId == l.ProdutoId);
+                    if (existente is not null)
+                        existente.Quantidade += l.Quantidade;
+                    else
+                        Context.ItensComanda.Add(new ItemComanda { ComandaId = daMesa.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
+                }
+                daMesa.PedidosNaMesa = Math.Max(1, daMesa.PedidosNaMesa) + 1;
+                daMesa.Etapa = EtapaPedido.Recebido; // chegou coisa nova para preparar
+                daMesa.ContaPedidaEm = null; // a conta mudou: se quiser pagar, pede de novo e vê o total novo
+                daMesa.UltimaChaveDoPedido = chave;
+                if (observacao is not null)
+                    daMesa.Observacao = MesaDaComanda.JuntarObservacao(daMesa.Observacao, $"{nome}: {observacao}");
+                await Context.SaveChangesAsync();
+                return Ok(new { numero = daMesa.Numero, codigo = daMesa.CodigoPublico, total, repetido = false, mesa, juntou = true, aguardandoAceite = daMesa.AguardandoAceite });
+            }
         }
 
         // Toque duplo, internet que oscila ou "enviar" de novo: o mesmo pedido em menos de 2 minutos volta o que já existe,
@@ -223,7 +281,7 @@ public class PedidoOnlinePublicoController : ControllerBase
                 igual.Mesa = mesa;
                 igual.Endereco = endereco;
                 igual.Observacao = observacao;
-                igual.PagarPorPix = request.PagarPorPix;
+                igual.PagarPorPix = pagarPorPix;
                 await Context.SaveChangesAsync();
             }
             return Ok(new { numero = igual.Numero, codigo = igual.CodigoPublico, total, repetido = true });
@@ -242,14 +300,17 @@ public class PedidoOnlinePublicoController : ControllerBase
             Mesa = mesa,
             Endereco = endereco,
             Observacao = observacao,
-            PagarPorPix = request.PagarPorPix,
+            PagarPorPix = pagarPorPix,
+            PedidosNaMesa = contaDaMesa ? 1 : 0,
+            AguardandoAceite = contaDaMesa && config.ConfirmarPrimeiroPedidoDaMesa,
+            UltimaChaveDoPedido = chave,
         };
         foreach (var l in linhas)
             comanda.Itens.Add(new ItemComanda { ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
 
-        return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total, repetido = false });
+        return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total, repetido = false, mesa, aguardandoAceite = comanda.AguardandoAceite });
     }
 
     // Página do cliente acompanhar o pedido (e pagar o Pix). Só pelo código aleatório do link.
@@ -273,9 +334,10 @@ public class PedidoOnlinePublicoController : ControllerBase
         }).ToList();
         var total = itens.Sum(i => i.subtotal);
         var aberta = comanda.Status == StatusComanda.Aberta;
+        var contaDaMesa = MesaDaComanda.EhContaDaMesa(comanda);
 
         object? pix = null;
-        if (aberta && comanda.PagarPorPix && pixDaLoja is not null && total > 0)
+        if (aberta && MesaDaComanda.MostraPix(comanda) && pixDaLoja is not null && total > 0)
             pix = new
             {
                 copiaECola = PixDaLoja.Gerar(pixDaLoja, total, $"PEDIDO{comanda.Numero}"),
@@ -302,7 +364,33 @@ public class PedidoOnlinePublicoController : ControllerBase
             itens,
             total,
             pix,
+            // Mesa pelo QR Code: a página mostra "Chamar o garçom" e "Pedir a conta".
+            contaDaMesa,
+            pedidosNaMesa = comanda.PedidosNaMesa,
+            aguardandoAceite = aberta && comanda.AguardandoAceite,
+            garcomChamado = aberta && MesaDaComanda.ChamadoAberto(comanda) == ChamadoMesa.Garcom,
+            contaPedida = aberta && comanda.ContaPedidaEm is not null,
         });
+    }
+
+    // O cliente da mesa chama o garçom ou pede a conta: a mesa acende na tela de Comandas, com som.
+    [HttpPost("acompanhar/{codigo}/chamar")]
+    [EnableRateLimiting("publico")]
+    public async Task<IActionResult> Chamar(string codigo, ChamarRequest request)
+    {
+        if (!CodigoValido(codigo) || request.Tipo is null || !Enum.IsDefined(request.Tipo.Value))
+            return NotFound(new { mensagem = "Pedido não encontrado." });
+        var comanda = await Context.Comandas.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.CodigoPublico == codigo && c.Origem == OrigemComanda.Site);
+        if (comanda is null || comanda.Status != StatusComanda.Aberta || !MesaDaComanda.EhContaDaMesa(comanda))
+            return NotFound(new { mensagem = "Essa conta já foi fechada. Fale com o atendente." });
+        var agora = DateTime.UtcNow;
+        if (request.Tipo == ChamadoMesa.Conta)
+            comanda.ContaPedidaEm = agora;
+        else
+            comanda.GarcomChamadoEm = agora;
+        await Context.SaveChangesAsync();
+        return Ok(new { chamado = request.Tipo });
     }
 
     // O cliente avisa que pagou o Pix. É só um aviso para a loja: quem confirma é a loja, olhando o banco.
@@ -314,7 +402,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             return NotFound(new { mensagem = "Pedido não encontrado." });
         var comanda = await Context.Comandas.IgnoreQueryFilters()
             .FirstOrDefaultAsync(c => c.CodigoPublico == codigo && c.Origem == OrigemComanda.Site);
-        if (comanda is null || comanda.Status != StatusComanda.Aberta || !comanda.PagarPorPix)
+        if (comanda is null || comanda.Status != StatusComanda.Aberta || !MesaDaComanda.MostraPix(comanda))
             return NotFound(new { mensagem = "Pedido não encontrado ou já concluído." });
         comanda.ClienteAvisouPix = true;
         await Context.SaveChangesAsync();
@@ -332,8 +420,9 @@ public class PedidoOnlinePublicoController : ControllerBase
 
     // O cliente ainda muda o pedido pelo site: aberto, a loja não começou a preparar, ele não avisou que pagou o Pix e
     // faz pouco tempo que mandou. Depois disso, quem muda é a loja.
+    // Na mesa, só enquanto ninguém mais pediu junto (trocar apagaria o que a outra pessoa pediu).
     public static bool PodeMudar(Comanda c, DateTime agoraUtc) =>
-        c.Origem == OrigemComanda.Site && c.Status == StatusComanda.Aberta && c.Etapa == EtapaPedido.Recebido
+        c.Origem == OrigemComanda.Site && c.Status == StatusComanda.Aberta && c.Etapa == EtapaPedido.Recebido && c.PedidosNaMesa <= 1
         && !c.ClienteAvisouPix && c.VendaId is null && c.DataAbertura >= agoraUtc - JanelaParaMudar;
 
     // Para o cliente, só o primeiro nome de quem leva o pedido.
@@ -342,6 +431,9 @@ public class PedidoOnlinePublicoController : ControllerBase
 
     public static bool CodigoValido(string? codigo) =>
         codigo is { Length: >= 16 and <= 40 } && codigo.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    public static bool ChaveValida(string? chave) =>
+        chave is { Length: >= 8 and <= 40 } && chave.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     public static string NovoCodigo() =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');

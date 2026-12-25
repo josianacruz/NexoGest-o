@@ -16,7 +16,9 @@ import {
   lerRascunho,
   modosAceitos,
   mudarQuantidade,
+  novaChave,
   opcoesDePagamento,
+  pagaNoFimDaMesa,
   oQueFalta,
   porCategoria,
   temAlgoParaGuardar,
@@ -97,6 +99,10 @@ function Pedir() {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
+  // Mesa que veio no QR Code colado na mesa: fica travada e o pedido entra na conta da mesa.
+  const [mesaDoQr, setMesaDoQr] = useState("");
+  // Chave deste envio: tentar de novo (toque duplo, internet que caiu) manda a mesma e não soma duas vezes na mesa.
+  const chaveDoEnvio = useRef<string | null>(null);
   const formRef = useRef<HTMLElement>(null);
   const [avisoCep, setAvisoCep] = useState<string | null>(null);
   const [corDaFoto, setCorDaFoto] = useState<string | null>(null);
@@ -118,7 +124,8 @@ function Pedir() {
       if (!r.ok) return setFechada(r.mensagem);
       setCardapio(r.dados);
       const modos = modosAceitos(r.dados.modos);
-      const mesaDoQr = new URLSearchParams(window.location.search).get("mesa")?.slice(0, 10) ?? "";
+      const mesaDoQr = new URLSearchParams(window.location.search).get("mesa")?.trim().slice(0, 10) ?? "";
+      setMesaDoQr(modos.includes("NoLocal") ? mesaDoQr : "");
       let salvo: Partial<DadosDoCliente> = {};
       try {
         salvo = JSON.parse(ler(CHAVE_CLIENTE) ?? "{}") ?? {};
@@ -167,6 +174,11 @@ function Pedir() {
     }
   }, [carregou, qtd, dados, enviado, empresaId]);
 
+  // Mudou o carrinho: é outro envio, com outra chave.
+  useEffect(() => {
+    chaveDoEnvio.current = null;
+  }, [qtd]);
+
   const total = cardapio ? totalDoPedido(qtd, cardapio.itens, (i, q) => totalComFaixas(i.preco, i.faixasPreco, q)) : { unidades: 0, valor: 0 };
   const abrirForm = naEtapaDados && total.unidades > 0;
 
@@ -200,6 +212,7 @@ function Pedir() {
   const { nome: nomeLoja, slogan } = separarNomeEslogan(cardapio.loja.nome);
   const modos = modosAceitos(cardapio.modos);
   const pagamento = opcoesDePagamento(dados.modo);
+  const daMesa = pagaNoFimDaMesa(dados, mesaDoQr);
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
 
   // Digitou o CEP completo: preenche rua e bairro separados (a pessoa só põe o número).
@@ -252,12 +265,13 @@ function Pedir() {
 
   async function enviar() {
     if (!cardapio) return;
-    const falta = oQueFalta(dados, total.unidades, cardapio.temPix);
+    const falta = oQueFalta(dados, total.unidades, cardapio.temPix, mesaDoQr);
     if (falta) return setErro(falta);
     setEnviando(true);
     setErro(null);
     setNaoMuda(null);
-    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dados, enviado?.codigo));
+    if (!chaveDoEnvio.current) chaveDoEnvio.current = novaChave();
+    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dados, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current }));
     if (!r.ok) {
       setEnviando(false);
       if (r.pedidoQueNaoMuda) setNaoMuda(r.pedidoQueNaoMuda);
@@ -267,9 +281,16 @@ function Pedir() {
     try {
       localStorage.setItem(CHAVE_CLIENTE, JSON.stringify({ nome: dados.nome.trim(), celular: dados.celular.trim(), cep: dados.cep.trim(), endereco: dados.endereco.trim(), numero: dados.numero.trim(), bairro: dados.bairro.trim(), cidadeUf: dados.cidadeUf.trim() }));
       // Fica guardado e ligado ao pedido: se a pessoa voltar, volta tudo como estava e o pedido muda, sem virar outro.
-      localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado: ligado }, Date.now()));
+      // Na mesa pelo QR Code, cada envio soma na conta da mesa: o carrinho esvazia para o próximo "Pedir mais".
+      if (daMesa) localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd: {}, dados, enviado: null }, Date.now()));
+      else localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado: ligado }, Date.now()));
     } catch {
       /* aparelho sem espaço */
+    }
+    chaveDoEnvio.current = null;
+    if (daMesa) {
+      setQtd({});
+      setEnviado(null);
     }
     marcarNaAba(CHAVE_VEIO_DO_CARDAPIO, r.dados.codigo);
     router.push(`/pedido/${r.dados.codigo}`);
@@ -281,6 +302,7 @@ function Pedir() {
         <h1 className={`${E.titulo} text-3xl`} style={{ color: corCardapio }}>{nomeLoja}</h1>
         {slogan && <p className={`mt-1 ${E.suave}`}>{slogan}</p>}
         {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
+        {mesaDoQr && <p className={`mt-3 ${E.ok}`}>Mesa {mesaDoQr}: o que você pedir entra na conta desta mesa.</p>}
       </header>
 
       {enviado ? (
@@ -365,7 +387,12 @@ function Pedir() {
               ))}
             </div>
           </div>
-          {dados.modo === "NoLocal" && (
+          {dados.modo === "NoLocal" && daMesa && (
+            <p className={E.texto}>
+              <strong>Mesa {mesaDoQr}</strong> · o pedido entra na conta da mesa.
+            </p>
+          )}
+          {dados.modo === "NoLocal" && !daMesa && (
             <div>
               <label className={E.rotulo} htmlFor="mesa">Número da mesa (se tiver)</label>
               <input id="mesa" className={E.campo} value={dados.mesa} maxLength={10} inputMode="numeric" onChange={(e) => mudar("mesa", e.target.value)} />
@@ -402,7 +429,9 @@ function Pedir() {
             <label className={E.rotulo} htmlFor="obs">Observação (opcional)</label>
             <input id="obs" className={E.campo} value={dados.observacao} maxLength={200} placeholder="Ex.: sem cebola" onChange={(e) => mudar("observacao", e.target.value)} />
           </div>
-          {cardapio.temPix ? (
+          {daMesa ? (
+            <p className={`text-sm ${E.suave}`}>Você paga no fim. Quando terminar, toque em Pedir a conta na página do pedido.</p>
+          ) : cardapio.temPix ? (
             <div>
               <span className={E.rotulo}>Como vai pagar?</span>
               <div className="flex flex-wrap gap-2">

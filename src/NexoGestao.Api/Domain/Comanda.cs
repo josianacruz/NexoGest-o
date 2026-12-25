@@ -23,6 +23,13 @@ public enum ModoPedido
 
 // Em que pé está o pedido do site, como o cliente vê na página do pedido. A dona muda com um toque em Comandas.
 // "Pronto" é "Saiu para entrega" quando o pedido é para entregar; na mesa ou na retirada é "Pronto".
+// O que a mesa pediu pelo celular, para acender na tela de Comandas.
+public enum ChamadoMesa
+{
+    Garcom,
+    Conta
+}
+
 public enum EtapaPedido
 {
     Recebido,
@@ -67,6 +74,15 @@ public class Comanda
     public int? EntregadorId { get; set; } // quando a loja escolheu um entregador cadastrado (Entregadores)
     public Entregador? EntregadorCadastrado { get; set; }
     public string? CodigoEntregador { get; set; }
+
+    // Mesa pelo QR Code (só pedido do site com Modo NoLocal e mesa). Cada pedido novo da mesma mesa entra nesta mesma
+    // comanda enquanto ela está aberta, em vez de abrir outra: a mesa tem uma conta só.
+    public int PedidosNaMesa { get; set; } // quantos pedidos do site entraram nesta comanda (0 = comanda do balcão)
+    public bool AguardandoAceite { get; set; } // primeiro pedido da mesa: a equipe confirma que é de verdade
+    public DateTime? GarcomChamadoEm { get; set; } // o cliente tocou em "Chamar o garçom"
+    public DateTime? ContaPedidaEm { get; set; } // o cliente tocou em "Pedir a conta" (aparece o Pix do total, se a loja tem)
+    public DateTime? ChamadoAtendidoEm { get; set; } // a equipe tocou em "Já atendi": o aviso some até um chamado novo
+    public string? UltimaChaveDoPedido { get; set; } // chave do último envio: toque duplo não soma os itens duas vezes
 
     public ICollection<ItemComanda> Itens { get; set; } = new List<ItemComanda>();
 }
