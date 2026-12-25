@@ -51,6 +51,14 @@ export Jwt__Key="chave-local-so-para-o-teste-diario-1234567890abcdef" Jwt__Issue
 export Cors__AllowedOrigins="http://localhost:3000,http://127.0.0.1:3000" Admin__Emails="admin@qa.dev"
 (cd "$REPO/src/NexoGestao.Api" && setsid dotnet run --no-launch-profile > "$TMP/api.txt" 2>&1 &)
 for i in $(seq 1 90); do curl -s -o /dev/null http://127.0.0.1:5104/health && break; sleep 2; done
+# A API responde antes de terminar as migrations (elas rodam em segundo plano, depois de ligar). Espera o banco ter
+# todas, senão o primeiro roteiro pega tabela que ainda não existe ("AspNetUsers does not exist").
+TOTAL_MIGRATIONS=$(ls "$REPO"/src/NexoGestao.Api/Migrations/*.cs | grep -v -e '\.Designer\.cs$' -e 'ModelSnapshot' | wc -l)
+for i in $(seq 1 90); do
+  FEITAS=$(PGPASSWORD=nexo psql -h 127.0.0.1 -U nexo -d nexo_diario -tAc 'SELECT count(*) FROM "__EFMigrationsHistory"' 2>/dev/null || echo 0)
+  [ "${FEITAS:-0}" -ge "$TOTAL_MIGRATIONS" ] && break
+  sleep 2
+done
 if ! curl -s -o /dev/null http://127.0.0.1:5104/health; then
   registrar REPROVADO critica "Servidor local ligou" "$(tail -5 "$TMP/api.txt" | tr '\n' ' ')"
 else
