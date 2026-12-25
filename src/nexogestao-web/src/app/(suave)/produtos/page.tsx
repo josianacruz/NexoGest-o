@@ -70,6 +70,10 @@ const comboVazio: ComboForm = { ligado: false, itens: [], mostrarItens: true };
 // Preço por quantidade no formulário ("2" por "25"), em texto para o campo poder ficar vazio enquanto digita.
 type FaixaForm = { quantidade: string; preco: string };
 type Rascunho = { form: typeof formVazio; atrib: AtributosForm; combo?: ComboForm; faixas?: FaixaForm[] };
+// Tipo visível no topo do cadastro (depósito): comum, copão/dose (combo com dose em ml) ou garrafa para dose.
+type TipoProduto = "comum" | "copao" | "garrafa";
+const tipoDoCadastro = (combo: ComboForm | undefined, conteudoMl: string | undefined): TipoProduto =>
+  combo?.ligado ? "copao" : Number(conteudoMl) > 0 ? "garrafa" : "comum";
 const faixasDoProduto = (p: Produto): FaixaForm[] => (p.faixasPreco ?? []).map((f) => ({ quantidade: String(f.quantidade), preco: String(f.preco) }));
 const faixasParaApi = (faixas: FaixaForm[]): FaixaPreco[] =>
   faixas
@@ -86,6 +90,8 @@ export default function ProdutosPage() {
   // salão com geladeira), o botão não aparece: o pedido ficaria perdido numa tela que a empresa não tem.
   // Interesses é do varejo; vem da empresa em uso, que respeita o "Ver como a cliente" da administradora.
   const temInteresses = (empresa?.modulos ?? []).includes("Interesses");
+  // Depósito de bebidas: loja sem Interesses. Cadastro limpo, sem frase/NCM/preço por quantidade na tela.
+  const ehDeposito = ramo === "Loja" && !temInteresses;
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
@@ -102,6 +108,7 @@ export default function ProdutosPage() {
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null);
   const [form, setForm] = useState(formVazio);
   const [combo, setCombo] = useState<ComboForm>(comboVazio);
+  const [tipoProduto, setTipoProduto] = useState<TipoProduto>("comum");
   const [faixas, setFaixas] = useState<FaixaForm[]>([]);
   const [storyProduto, setStoryProduto] = useState<Produto | null>(null);
   const [storyFoto, setStoryFoto] = useState<string | null>(null);
@@ -179,6 +186,7 @@ export default function ProdutosPage() {
     setForm(r?.form ?? formVazio);
     setAtrib(r?.atrib ?? atributosVazios());
     setCombo(r?.combo ?? comboVazio);
+    setTipoProduto(tipoDoCadastro(r?.combo, r?.form.conteudoMl));
     setFaixas(r?.faixas ?? []);
     setFotoMidiaId(null);
     setModalAberto("novo");
@@ -192,6 +200,7 @@ export default function ProdutosPage() {
       setForm(formVazio);
       setAtrib(atributosVazios());
       setCombo(comboVazio);
+      setTipoProduto("comum");
       setFaixas([]);
     }
   }
@@ -216,7 +225,9 @@ export default function ProdutosPage() {
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
     setFaixas(r?.faixas ?? faixasDoProduto(p));
-    setCombo(r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ml: i.ml ?? 0 })) } : comboVazio));
+    const comboInicial = r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ml: i.ml ?? 0 })) } : comboVazio);
+    setCombo(comboInicial);
+    setTipoProduto(tipoDoCadastro(comboInicial, r?.form.conteudoMl ?? (p.conteudoMl ? String(p.conteudoMl) : "")));
     setFotoMidiaId(null);
     setConfirmarExcluir(false);
     setModalAberto("editar");
@@ -268,6 +279,25 @@ export default function ProdutosPage() {
     ? produtoComMesmoCodigo(produtos, form.codigoBarras, modalAberto === "editar" ? produtoEditando?.id : null)
     : undefined;
 
+  // Trocar o tipo já deixa o formulário pronto: copão abre as 4 linhas (garrafa, energético, gelo, copo).
+  function escolherTipo(tipo: TipoProduto) {
+    setTipoProduto(tipo);
+    setErro(null);
+    if (tipo === "copao") {
+      setCombo((c) => ({
+        ...c,
+        ligado: true,
+        itens: c.itens.some((i) => i.produtoId > 0)
+          ? c.itens
+          : [{ produtoId: 0, quantidade: 1, ml: 60 }, { produtoId: 0, quantidade: 1 }, { produtoId: 0, quantidade: 1 }, { produtoId: 0, quantidade: 1 }],
+      }));
+      setForm((f) => ({ ...f, categoria: f.categoria || "Copão" }));
+    } else {
+      setCombo((c) => ({ ...c, ligado: false }));
+      if (tipo === "garrafa") setForm((f) => ({ ...f, categoria: f.categoria || "Destilados" }));
+    }
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (salvando || !empresaId) return;
@@ -283,7 +313,23 @@ export default function ProdutosPage() {
       return;
     }
 
+    if (tipoProduto === "garrafa" && !(Number(form.conteudoMl) > 0)) {
+      setErro("Informe o conteúdo da garrafa em ml (ex.: 1000 para whisky de 1 litro). É isso que permite vender em dose.");
+      return;
+    }
     const itensDoCombo = combo.itens.filter((i) => i.produtoId > 0);
+    if (tipoProduto === "copao") {
+      const dose = itensDoCombo.find((i) => (i.ml ?? 0) > 0);
+      if (!dose) {
+        setErro("No copão, escolha a garrafa (whisky, vodka ou gin) e ponha a dose em ml, ex.: 60.");
+        return;
+      }
+      const garrafa = produtos.find((o) => o.id === dose.produtoId);
+      if (!garrafa || !(garrafa.conteudoMl ?? 0)) {
+        setErro(`A garrafa escolhida ainda não tem o conteúdo em ml. Cadastre ela primeiro como "Garrafa para dose" (ex.: 1000 ml), depois volte ao copão.`);
+        return;
+      }
+    }
     if (combo.ligado && erroDoCombo(itensDoCombo)) {
       setErro(erroDoCombo(itensDoCombo));
       return;
@@ -593,6 +639,49 @@ export default function ProdutosPage() {
                 </button>
               </div>
             )}
+            {(ramo === "Loja" || ramo === "Alimentacao") && (
+              <div className="flex flex-col gap-2">
+                <span className={labelStyle}>Tipo do produto</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ["comum", "Produto comum", "lata, fardo, cigarro"],
+                    ["copao", "🥃 Copão / dose", "whisky + energético + gelo"],
+                    ["garrafa", "🍾 Garrafa p/ dose", "whisky fechado p/ dosar"],
+                  ] as [TipoProduto, string, string][]).map(([valor, rotulo, ajuda]) => (
+                    <button
+                      key={valor}
+                      type="button"
+                      disabled={valor === "copao" && comboBloqueado}
+                      onClick={() => escolherTipo(valor)}
+                      aria-pressed={tipoProduto === valor}
+                      className={`min-h-14 rounded-2xl border px-2 py-2 text-left disabled:opacity-50 ${tipoProduto === valor ? "border-violet-600 bg-violet-100 dark:bg-violet-400/20" : "border-slate-200 dark:border-slate-700"}`}
+                    >
+                      <span className="block text-sm font-bold">{rotulo}</span>
+                      <span className="block text-xs text-slate-600 dark:text-slate-300">{ajuda}</span>
+                    </button>
+                  ))}
+                </div>
+                {tipoProduto === "copao" && (
+                  <p className="rounded-2xl bg-violet-50 p-3 text-sm dark:bg-violet-400/10">
+                    <strong>Como cadastrar o copão:</strong> 1) dê o nome (ex.: Copão de whisky) e o preço de venda abaixo;
+                    2) escolha a garrafa e a dose em ml; 3) escolha energético, gelo e copo. Na venda, baixa a dose da
+                    garrafa aberta e 1 de cada item. Se a garrafa ainda não existe, cadastre ela antes como
+                    &quot;Garrafa p/ dose&quot;.
+                  </p>
+                )}
+                {tipoProduto === "garrafa" && (
+                  <p className="rounded-2xl bg-violet-50 p-3 text-sm dark:bg-violet-400/10">
+                    <strong>Garrafa para dose:</strong> cadastre o whisky/vodka/gin fechado com preço, custo, estoque e o
+                    conteúdo em ml abaixo (ex.: 1000). Depois ele entra no copão pela dose.
+                  </p>
+                )}
+                {comboBloqueado && produtoEditando && tipoProduto !== "copao" && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {produtoEditando.nome} tem estoque próprio ({produtoEditando.estoque}), então não vira copão. Para o copão, crie um produto novo e coloque ele dentro.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Nome</label>
               <input
@@ -600,6 +689,7 @@ export default function ProdutosPage() {
                 onChange={(e) => setForm({ ...form, nome: filtrarNomeDeItem(e.target.value) })}
                 required
                 autoFocus
+                placeholder={tipoProduto === "copao" ? "Ex.: Copão de whisky" : tipoProduto === "garrafa" ? "Ex.: Whisky 1 litro" : ""}
                 className={inputStyle}
               />
             </div>
@@ -691,7 +781,7 @@ export default function ProdutosPage() {
             <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />
             <div className="flex gap-3">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>Preço</label>
+                <label className={labelStyle}>{tipoProduto === "copao" ? "Preço do copão" : tipoProduto === "garrafa" ? "Preço da garrafa fechada" : "Preço"}</label>
                 <input
                   type="number" min={0} inputMode="decimal"
                   step="0.01"
@@ -702,7 +792,7 @@ export default function ProdutosPage() {
                 />
               </div>
               <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <label className={labelStyle}>{combo.ligado ? "Custo (soma dos itens)" : "Custo"}</label>
+                <label className={labelStyle}>{combo.ligado ? "Custo do copão (soma)" : "Custo"}</label>
                 <input
                   type="number" min={0} inputMode="decimal"
                   step="0.01"
@@ -714,6 +804,16 @@ export default function ProdutosPage() {
                 />
               </div>
             </div>
+            {tipoProduto === "copao" && Number(form.preco) > 0 && (
+              <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">
+                Custo R$ {custoCombo.toFixed(2).replace(".", ",")} · Lucro por copão: R$ {(Number(form.preco) - custoCombo).toFixed(2).replace(".", ",")}
+              </p>
+            )}
+            {tipoProduto === "garrafa" && Number(form.conteudoMl) > 0 && Number(form.custo) > 0 && (
+              <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100">
+                Dá {Math.floor(Number(form.conteudoMl) / 60)} doses de 60 ml · custo da dose: R$ {((Number(form.custo) / Number(form.conteudoMl)) * 60).toFixed(2).replace(".", ",")}
+              </p>
+            )}
             {combo.ligado ? (
               <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-white/5">
                 <span className="font-semibold">Estoque do combo: </span>
@@ -757,6 +857,7 @@ export default function ProdutosPage() {
                 )}
               </div>
             )}
+            {!ehDeposito && (
             <div className="flex flex-col gap-2">
               <span className={labelStyle}>Preço por quantidade (opcional)</span>
               <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -804,23 +905,10 @@ export default function ProdutosPage() {
                 </button>
               )}
             </div>
-            <details className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-              <summary className="cursor-pointer text-sm font-semibold">Mais opções (frase, copão, combo, nota fiscal)</summary>
-              <div className="mt-3 flex flex-col gap-3">
+            )}
+            {tipoProduto === "garrafa" && (
               <div className="flex flex-col gap-1">
-                <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
-                <input
-                  id="produto-frase"
-                  value={form.frase ?? ""}
-                  onChange={(e) => setForm({ ...form, frase: e.target.value })}
-                  maxLength={100}
-                  placeholder={exemploFraseDoProduto(ramo)}
-                  className={inputStyle}
-                />
-                <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (copão, opcional)</label>
+                <label className={labelStyle} htmlFor="produto-conteudo-ml">Conteúdo da garrafa em ml (obrigatório p/ dose)</label>
                 <input
                   id="produto-conteudo-ml"
                   type="number"
@@ -831,38 +919,20 @@ export default function ProdutosPage() {
                   placeholder="Ex.: 1000 para whisky de 1 litro"
                   className={inputStyle}
                 />
-                <span className="text-xs text-black/60 dark:text-white/55">Com o conteúdo, dá pra usar este produto em dose no copão e o sistema sabe o custo por ml.</span>
+                <span className="text-xs text-black/60 dark:text-white/55">Ex.: whisky de 1 litro = 1000. Com isso o copão baixa só a dose (ex.: 60 ml) e o sistema sabe o custo por ml.</span>
               </div>
+            )}
+            {tipoProduto === "copao" && (
               <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-                <label className="flex items-center gap-2 text-sm font-semibold">
-                  <input
-                    type="checkbox"
-                    disabled={comboBloqueado}
-                    checked={combo.ligado}
-                    onChange={(e) =>
-                      setCombo((c) => ({
-                        ...c,
-                        ligado: e.target.checked,
-                        itens: e.target.checked && c.itens.length === 0 ? [{ produtoId: 0, quantidade: 1 }] : c.itens,
-                      }))
-                    }
-                    className="h-5 w-5"
-                  />
-                  🎁 É um combo (vários produtos por um preço só)
-                </label>
-                {comboBloqueado && produtoEditando && (
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    {produtoEditando.nome} tem estoque próprio ({produtoEditando.estoque}), então ele não vira combo. Para o combo, crie
-                    um produto novo (ex.: Kit {produtoEditando.nome}) e coloque {produtoEditando.nome} dentro dele.
-                  </p>
-                )}
-                {combo.ligado && (
-                  <>
+                <span className="text-sm font-bold">O que vai dentro do copão</span>
+                <>
                     <p className="text-xs text-slate-600 dark:text-slate-300">
-                      Na venda entra o preço do combo, e sai do estoque cada produto abaixo. Para copão, ponha a dose em ml (ex.: 60) e deixe a quantidade 1.
+                      Linha 1 é a garrafa: escolha e ponha a dose em ml (ex.: 60). Nas outras, escolha energético, gelo e copo e deixe a quantidade 1. Linha que não usar, tire no ×.
                     </p>
                     {combo.itens.map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
+                      <div key={idx} className="flex flex-col gap-1">
+                        <span className="text-xs font-bold">{["1. Garrafa (whisky/vodka/gin) — dose em ml", "2. Energético", "3. Gelo", "4. Copo"][idx] ?? `Item extra ${idx - 3}`}</span>
+                      <div className="flex items-center gap-2">
                         <select
                           aria-label={`Produto ${idx + 1} do combo`}
                           value={item.produtoId || ""}
@@ -878,11 +948,11 @@ export default function ProdutosPage() {
                               // Combo não entra dentro de outro combo: aparece apagado, para a dona entender por que não dá.
                               o.ehCombo ? (
                                 <option key={o.id} value={o.id} disabled>
-                                  {o.nome} (é combo, desmarque o combo nele para usar aqui)
+                                  {o.nome} (é copão/combo, não entra em outro)
                                 </option>
                               ) : (
                                 <option key={o.id} value={o.id}>
-                                  {o.nome} (estoque {o.estoque})
+                                  {o.nome} (estoque {o.estoque}{(o.conteudoMl ?? 0) > 0 ? ` · garrafa ${o.conteudoMl}ml` : ""})
                                 </option>
                               )
                             )}
@@ -920,11 +990,11 @@ export default function ProdutosPage() {
                           ×
                         </button>
                       </div>
+                      </div>
                     ))}
                     {produtos.some((o) => o.ehCombo && o.id !== produtoEditando?.id) && (
                       <p className="text-xs text-slate-600 dark:text-slate-300">
-                        Produto marcado como combo não entra em outro combo. Para usar ele aqui, abra o produto, desmarque &quot;É um combo&quot; e
-                        ponha o estoque dele.
+                        Copão não entra dentro de outro copão.
                       </p>
                     )}
                     <label className="flex items-center gap-2 text-sm">
@@ -941,7 +1011,7 @@ export default function ProdutosPage() {
                       onClick={() => setCombo((c) => ({ ...c, itens: [...c.itens, { produtoId: 0, quantidade: 1 }] }))}
                       className={`${botaoTexto} self-start`}
                     >
-                      + Adicionar produto
+                      + Adicionar item (ex.: canudo, limão)
                     </button>
                     {combo.itens.some((i) => i.produtoId > 0) && (
                       <p className="text-xs text-slate-600 dark:text-slate-300">
@@ -955,7 +1025,23 @@ export default function ProdutosPage() {
                       </p>
                     )}
                   </>
-                )}
+              </div>
+            )}
+            {!ehDeposito && (
+            <details className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+              <summary className="cursor-pointer text-sm font-semibold">Mais opções (frase, nota fiscal)</summary>
+              <div className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="produto-frase">Frase embaixo do nome (opcional)</label>
+                <input
+                  id="produto-frase"
+                  value={form.frase ?? ""}
+                  onChange={(e) => setForm({ ...form, frase: e.target.value })}
+                  maxLength={100}
+                  placeholder={exemploFraseDoProduto(ramo)}
+                  className={inputStyle}
+                />
+                <span className="text-xs text-black/60 dark:text-white/55">{temInteresses ? "Aparece no Story e na página do link, embaixo do nome." : "Aparece embaixo do nome do produto."}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <label className={labelStyle} htmlFor="produto-ncm">NCM para nota fiscal (opcional)</label>
@@ -972,6 +1058,7 @@ export default function ProdutosPage() {
               </div>
               </div>
             </details>
+            )}
             {erro && <p className="text-sm text-red-600">{erro}</p>}
             {modalAberto === "editar" && produtoEditando && (
               confirmarExcluir ? (
