@@ -18,3 +18,20 @@ test("falha temporária mantém a sessão salva e quem já entrou vai direto pro
   assert.match(login, /obterToken\(\) \|\| obterRefreshToken\(\)\) router\.replace\("\/inicio"\)/);
   assert.match(login, /Manter conectado neste aparelho/);
 });
+
+const auth = readFileSync(new URL("../src/lib/auth.ts", import.meta.url), "utf8");
+const shell = readFileSync(new URL("../src/app/_suave/ShellSuave.tsx", import.meta.url), "utf8");
+
+test("Sair avisa antes que a senha será pedida de novo e a tela não promete guardar a senha", () => {
+  assert.match(auth, /confirmarSair/);
+  assert.match(auth, /precisar digitar a senha de novo/);
+  assert.match(auth, /só feche o sistema/);
+  assert.match(shell, /if \(!confirmarSair\(\)\) return;/);
+  assert.doesNotMatch(login, /celular pergunta se você quer guardar a senha/);
+  assert.match(login, /fechar e abrir não pede a senha/);
+});
+
+test("Manter conectado desmarcado não deixa a sessão salva no aparelho", () => {
+  assert.match(auth, /manterConectado \? localStorage : sessionStorage/);
+  assert.match(login, /salvarSessao\(data\.token, data\.refreshToken, lembrar\)/);
+});
