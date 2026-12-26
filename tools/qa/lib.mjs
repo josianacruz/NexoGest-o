@@ -15,7 +15,7 @@ export async function req(method, path, body, token, ip) {
 }
 export const achados = [];
 export function check(nome, ok, info) {
-  console.log(`${ok ? "OK  " : "FALHA"} ${nome}${ok ? "" : "  -> " + JSON.stringify(info).slice(0, 300)}`);
+  console.log(`${ok ? "OK  " : "FALHA"} ${nome}${ok ? "" : "  -> " + String(JSON.stringify(info ?? null)).slice(0, 300)}`);
   if (!ok) achados.push(nome);
 }
 let n = 0;

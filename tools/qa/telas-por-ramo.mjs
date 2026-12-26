@@ -4,7 +4,7 @@
 // Também confere que digitar o endereço de uma tela de outro ramo volta para o Início.
 // Precisa: API local (lib.mjs) e o site rodando em SITE (padrão http://localhost:3000), com `npm i` nesta pasta.
 import { chromium } from "playwright";
-import { req, check, contaComEmpresa, achados, tokenDaAdmin } from "./lib.mjs";
+import { API, req, check, contaComEmpresa, achados, tokenDaAdmin, novoIp } from "./lib.mjs";
 import { MODULOS_MENU, ROTAS_DOS_MODULOS, moduloDaRota } from "../../src/nexogestao-web/src/lib/modulos.ts";
 
 const SITE = process.env.SITE ?? "http://localhost:3000";
@@ -65,6 +65,15 @@ async function rodar(navegador, rotulo, token, empresaId, extras = {}) {
     localStorage.setItem("nexo_empresa_id", String(id));
     for (const [k, v] of Object.entries(ex)) localStorage.setItem(k, v);
   }, [token, empresaId, extras]);
+  // Cada pessoa do teste usa o sistema do seu próprio endereço, como na vida real. Sem isso o navegador inteiro do teste
+  // sai do mesmo endereço (127.0.0.1) e esbarra no limite geral de 300 pedidos por minuto por endereço: a API passa a
+  // responder "Muitas tentativas" (429), a tela não carrega a loja e a trava de porta não tem como mandar para o Início.
+  // Era isso que fazia falhar, em um endereço diferente a cada vez, o "digitado à mão" do salão no modo suporte.
+  const ipDaPessoa = novoIp();
+  await ctx.route((u) => u.href.startsWith(API + "/"), (rota) =>
+    rota.continue({ headers: { ...rota.request().headers(), "x-forwarded-for": ipDaPessoa } }));
+  let barrados = 0;
+  ctx.on("response", (r) => { if (r.status() === 429) barrados++; });
   const page = await ctx.newPage();
   const minhas = (await req("GET", "/api/empresas/minhas", undefined, token)).j;
   const e = minhas.find((x) => x.id === empresaId);
@@ -78,8 +87,11 @@ async function rodar(navegador, rotulo, token, empresaId, extras = {}) {
     if (!rota) continue;
     await abrir(page, rota).catch(() => {});
     await page.waitForURL((u) => u.pathname === "/inicio", { timeout: 8000 }).catch(() => {});
-    check(`${rotulo}: ${rota} (${m}) digitado à mão volta para o Início`, new URL(page.url()).pathname === "/inicio", page.url());
+    const voltou = new URL(page.url()).pathname === "/inicio";
+    const texto = voltou ? "" : ((await page.locator("main").first().innerText().catch(() => "")) || "").slice(0, 120);
+    check(`${rotulo}: ${rota} (${m}) digitado à mão volta para o Início`, voltou, { url: page.url(), barrados, texto });
   }
+  if (barrados) console.log(`aviso ${rotulo} ${barrados} pedido(s) da tela recusados por excesso (429)`);
   await ctx.close();
 }
 

@@ -64,7 +64,10 @@ for (const m of MODOS)
       await page.locator("#nome").fill(`Cliente QA ${++n}`);
       await page.getByRole("button", { name: m.modo, exact: true }).click();
       if (m.modo === "Entrega") {
-        await page.locator("#endereco").fill("Rua das Flores, 10");
+        // Desde 24/12 a entrega pede rua, número e bairro separados.
+        await page.locator("#endereco").fill("Rua das Flores");
+        await page.locator("#numero").fill("10");
+        await page.locator("#bairro").fill("Centro");
         await page.locator("#celular").fill("16 99999-2222");
       }
       check(`${rotulo}: o pagar na hora tem o nome certo`, (await page.getByRole("button", { name: m.naHora, exact: true }).count()) === 1);
