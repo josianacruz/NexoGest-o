@@ -154,6 +154,27 @@ async function contarTela(page, rotulo) {
     await busca(page).fill("AGUA-01");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);
+    // Entrega: o endereço, o cliente e o Finalizar cabem na tela, sem rolar.
+    const botaoEntrega = page.locator("[data-faixa-entrega]").getByRole("button", { name: /Entrega/ });
+    if (await botaoEntrega.count()) {
+      await botaoEntrega.click();
+      await page.waitForTimeout(300);
+      const dentro = async (loc) => {
+        const c = await loc.boundingBox().catch(() => null);
+        return !!c && c.y >= 0 && c.y + c.height <= 768;
+      };
+      const tudo = {
+        motoboy: await dentro(page.getByPlaceholder("Motoboy (opcional)")),
+        cep: await dentro(page.getByPlaceholder("CEP")),
+        cliente: await dentro(page.locator("[data-faixa-entrega] select").first()),
+        finalizar: await dentro(page.getByRole("button", { name: /Finalizar venda/ })),
+      };
+      check("computador: com Entrega, endereço, cliente e Finalizar cabem na tela sem rolar", Object.values(tudo).every(Boolean), tudo);
+      await print(page, "4c-computador-entrega");
+      await page.locator("[data-faixa-entrega]").getByRole("button", { name: /Retirada/ }).click();
+    } else {
+      console.log("(esta loja não faz entrega: conferência de entrega pulada)");
+    }
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     check("computador: Sair com item na venda pergunta antes", await page.getByText("Sair e apagar os itens desta venda?").isVisible(), null);
     await page.getByRole("button", { name: "Sim, sair" }).click();

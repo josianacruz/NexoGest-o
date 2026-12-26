@@ -1155,9 +1155,8 @@ function VendasConteudo() {
           )}
     </>
   );
-  const partePagamento = (
+  const parteCliente = (
     <>
-          <div className="flex flex-wrap gap-3 items-end mb-4">
             <div className="flex flex-col gap-1">
               <label className={labelStyle}>Cliente</label>
               <div className="flex gap-2">
@@ -1209,6 +1208,13 @@ function VendasConteudo() {
                 </div>
               )}
             </div>
+    </>
+  );
+  const partePagamento = (
+    <>
+          <div className="flex flex-wrap gap-3 items-end mb-4">
+            {/* No balcão o cliente fica na faixa de baixo, junto da entrega (cabe tudo sem rolar). */}
+            {!modoBalcao && parteCliente}
 
             {/* No balcão a forma de pagamento já está nos botões grandes (com F4, F6...): a lista some só lá. */}
             <div className={modoBalcao ? "hidden" : "flex flex-col gap-1"}>
@@ -1499,8 +1505,8 @@ function VendasConteudo() {
               )}
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(0,1fr)_360px] lg:grid-cols-[minmax(0,1fr)_420px]">
-              <section className="flex min-h-[40vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_420px]">
+              <section className="flex min-h-[40vh] min-w-0 flex-col overflow-hidden rounded-2xl md:col-start-1 md:row-start-1 md:min-h-0 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                 <div className="grid shrink-0 grid-cols-[2.5rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <span>#</span>
                   <span>Produto</span>
@@ -1574,8 +1580,15 @@ function VendasConteudo() {
                 </div>
               </section>
 
-              <aside className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                <div className="rounded-2xl bg-slate-900 px-5 py-4 text-white dark:bg-slate-800">
+              {/* Cliente, retirada ou entrega e o endereço ficam aqui, na largura toda: com Entrega marcada,
+                  cabe tudo na tela sem rolar. */}
+              <section data-faixa-entrega className="flex shrink-0 flex-wrap items-start gap-x-6 gap-y-2 rounded-2xl border border-slate-200 bg-white px-4 pt-3 dark:border-slate-800 dark:bg-slate-900 md:col-start-1">
+                <div className="mb-3">{parteCliente}</div>
+                {comandasHabilitadas && <div className="min-w-0 flex-1 basis-[28rem]">{parteEntrega}</div>}
+              </section>
+
+              <aside className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:col-start-2 md:row-span-2 md:row-start-1">
+                <div className="rounded-2xl bg-slate-900 px-5 py-3 text-white dark:bg-slate-800">
                   <div className="text-sm font-semibold text-slate-300">Total a pagar</div>
                   <div data-total-balcao className="whitespace-nowrap text-4xl font-bold tracking-tight lg:text-5xl">{reais(totalCarrinho)}</div>
                   {descontoTotal > 0 && <div className="mt-1 text-sm text-slate-300">Desconto na venda: − {reais(descontoTotal)}</div>}
@@ -1621,8 +1634,6 @@ function VendasConteudo() {
                     ))}
                   </div>
                 </div>
-
-                {parteEntrega}
 
                 {partePagamento}
 
