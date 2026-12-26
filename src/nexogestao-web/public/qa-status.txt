@@ -1,0 +1,50 @@
+verificacao: passou
+data: 2026-12-26T14:40:01Z
+evento: schedule
+commit: 5e4a37123936e3ecb08fff357c5e51aeea4ab4dc
+execucao: https://github.com/josianacruz/NexoGest-o/actions/runs/51961750862
+
+# Verificação do NexoGestão, 2026-12-26 às 11:33 (Brasília)
+
+Código testado: 5e4a371 Verificação completa: pedido com entrega preenche número e bairro; telas por ramo sem esbarrar no limite por endereço (#153). Tudo rodou numa cópia local com banco vazio; nada foi gravado na produção.
+
+**Aprovados:** 30 · **Reprovados:** 0
+
+## Aprovados
+
+- Testes automáticos do servidor (Passed:   698)
+- Testes automáticos do site (# pass 348)
+- Servidor local ligou (health em 9 ms)
+- Usuário do sistema não mexe na estrutura do banco (4 de 4 comandos negados)
+- Uma loja não vê nem mexe nos dados de outra (todas as rotas) (13 verificações OK)
+- Trocar ids na mão não alcança outra loja (20 verificações OK)
+- Login, sessão, sair e trava por senha errada (12 verificações OK)
+- Salão e isolamento (roteiro antigo) (38 verificações OK)
+- Receber fiado com dois toques não duplica o dinheiro (3 verificações OK)
+- Salão: link de agendar, horário disputado, cobrança (11 verificações OK)
+- Salão: lembrete do dia anterior (confirmar, remarcar, cancelar pelo link) (22 verificações OK)
+- Lanchonete: comandas, estoque e duas mesas ao mesmo tempo (20 verificações OK)
+- Depósito: copão baixa copo, whisky em ml, energético e gelo em g, kardex e cancelamento (25 verificações OK)
+- Depósito: ligar o módulo, estoque atual e PDV sem estoque só com o ok da dona (21 verificações OK)
+- Depósito: inventário mensal (contagem sem saldo, justificativa, aprovação e ajuste), relatórios e ficha Kardex (55 verificações OK)
+- Comandas e cancelar venda (roteiro antigo) (21 verificações OK)
+- Loja e vendas (roteiro antigo) (39 verificações OK)
+- Cadastro e login (roteiro antigo) (14 verificações OK)
+- Campos: nomes, telefone, e-mail, números (16 verificações OK)
+- CPF e CNPJ dos clientes (8 verificações OK)
+- Teste grátis: 15 dias, loja parada sem perder dados, prorrogar e liberar (11 verificações OK)
+- Pix da loja: uma chave para todas as telas de pagamento (14 verificações OK)
+- Online agora em Novos clientes (4 verificações OK)
+- Cada ramo só mostra o que é dele (navegador, com e sem modo suporte) (112 telas e endereços OK)
+- Comece por aqui aparece na loja zerada (navegador, dona e suporte) (30 verificações OK)
+- Pedido pelo site no navegador: 6 jeitos de receber e pagar, voltar e mudar, setinha de voltar (54 verificações OK)
+- Modo balcão no navegador: computador, tablet deitado e celular, leitor, 3*, Esc, F2 (38 verificações OK)
+- Precificação no celular: custo, markup, venda, margem e lucro (varejo e depósito), combo e reforma (23 verificações OK)
+- Pacotes do site (npm audit) (nenhuma falha alta ou crítica)
+- Pacotes do servidor (dotnet) (nenhum pacote com falha conhecida)
+
+## Produção (preenchido pela rotina, só leitura)
+
+- Site na Vercel: _a rotina preenche_
+- Erros recentes do site: _a rotina preenche_
+- Banco em produção com a última atualização aplicada: _a rotina preenche_
