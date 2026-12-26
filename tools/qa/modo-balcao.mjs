@@ -128,6 +128,24 @@ async function contarTela(page, rotulo) {
     await page.waitForTimeout(500);
     check("computador: F4 escolhe Pix", (await page.locator('[data-modo-balcao] button[aria-pressed="true"]').allInnerTexts()).some((x) => /Pix/.test(x)), null);
     await print(page, "4-computador-pix");
+    // Desconto com retirada: o desconto é da venda, a venda sai como retirada (sem virar entrega).
+    await page.getByText("Desconto na venda").first().click();
+    await page.locator("#venda-desconto").fill("1");
+    await page.waitForTimeout(300);
+    check("computador: desconto de R$ 1 baixa o total para 7,50", /7,50/.test(await total(page)), await total(page));
+    const recebe = page.locator("[data-recebe-balcao]");
+    if (await recebe.count()) check("computador: o total mostra que é retirada no balcão", /Retirada no balcão/.test(await recebe.innerText()), await recebe.innerText());
+    await print(page, "4b-computador-desconto-retirada");
+    const comandasAntes = (await req("GET", P + "/comandas", undefined, loja.token)).j;
+    await page.keyboard.press("F2");
+    await page.getByText("Venda finalizada").first().waitFor({ timeout: 15000 }).catch(() => {});
+    const msg = await page.locator("body").innerText();
+    check("computador: a confirmação mostra o desconto da venda", /Desconto: R\$ 1,00/.test(msg), msg.slice(0, 300));
+    const vendas3 = (await req("GET", P + "/vendas", undefined, loja.token)).j;
+    const v3 = Array.isArray(vendas3) ? vendas3.find((x) => Number(x.total) === 7.5) : null;
+    check("computador: a venda com desconto foi gravada (R$ 7,50, desconto R$ 1)", !!v3 && Number(v3.desconto) === 1, v3);
+    const comandasDepois = (await req("GET", P + "/comandas", undefined, loja.token)).j;
+    check("computador: retirada com desconto não vira entrega", JSON.stringify(comandasAntes) === JSON.stringify(comandasDepois), [comandasAntes?.length, comandasDepois?.length]);
   }
   await ctx.close();
 }

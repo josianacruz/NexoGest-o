@@ -640,7 +640,10 @@ function VendasConteudo() {
         setNota({ vendaId: Number(data.id), status: "NaoEmitida" });
       }
       const totalFinal = totalVenda > 0 ? totalVenda : totalCarrinho;
-      setMensagemSucesso({ texto: `Venda finalizada — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${avisoNegativo}${avisoBaixo}`, entrega: false });
+      // Onde a loja também entrega, a confirmação diz que esta foi retirada (entrega vira comanda, acima).
+      const comoRecebe = comandasHabilitadas && !interesseId ? " (retirada no balcão)" : "";
+      const textoDoDesconto = descontoTotal > 0 && !interesseId ? ` Desconto: R$ ${descontoTotal.toFixed(2).replace(".", ",")}.` : "";
+      setMensagemSucesso({ texto: `Venda finalizada${comoRecebe} — Total: R$ ${totalFinal.toFixed(2).replace(".", ",")}.${textoDoDesconto}${avisoNegativo}${avisoBaixo}`, entrega: false });
       await carregarTudo();
       recarregarCaixa();
       return data?.id ? { id: Number(data.id), total: totalFinal } : null; // vinda de Interesse: a API não devolve o total
@@ -1449,7 +1452,12 @@ function VendasConteudo() {
               <div className="rounded-2xl bg-indigo-600 px-5 py-4 text-white dark:bg-indigo-500">
                 <div className="text-sm font-semibold opacity-80">Total</div>
                 <div data-total-balcao className="whitespace-nowrap text-4xl font-bold tracking-tight lg:text-5xl">{reais(totalCarrinho)}</div>
-                {descontoTotal > 0 && <div className="mt-1 text-sm opacity-90">Desconto: − {reais(descontoTotal)}</div>}
+                {descontoTotal > 0 && <div className="mt-1 text-sm opacity-90">Desconto na venda: − {reais(descontoTotal)}</div>}
+                {comandasHabilitadas && (
+                  <div data-recebe-balcao className="mt-1 text-sm font-semibold opacity-90">
+                    {modoEntrega === "Entrega" ? "🛵 Entrega" : "🏪 Retirada no balcão"}
+                  </div>
+                )}
                 {trocoCalculado !== null && <div className="mt-1 text-xl font-bold">Troco: {reais(trocoCalculado)}</div>}
               </div>
 
@@ -1484,26 +1492,26 @@ function VendasConteudo() {
                 </div>
               </div>
 
+              {parteEntrega}
+
               {partePagamento}
 
               {parteFiado}
 
               {parteAvisos}
 
-              {/* Desconto e entrega ficam guardados num toque, para a coluna caber na tela. */}
+              {/* O desconto fica guardado num toque, para a coluna caber na tela. Retirada ou entrega fica à vista,
+                  fora dele: juntos, o desconto parecia ser da entrega. */}
               <details open={descontoAberto} onToggle={(e) => setDescontoAberto(e.currentTarget.open)} className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-700">
                 <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  {comandasHabilitadas ? "Desconto e entrega" : "Desconto"}
-                  {(descontoTotal > 0 || modoEntrega === "Entrega") && (
-                    <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                      {[descontoTotal > 0 ? `− ${reais(descontoTotal)}` : null, modoEntrega === "Entrega" ? "🛵 entrega" : null].filter(Boolean).join(" · ")}
-                    </span>
+                  Desconto na venda
+                  {descontoTotal > 0 && (
+                    <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">− {reais(descontoTotal)}</span>
                   )}
                 </summary>
                 <div className="mt-3">
                   {carrinho.length === 0 && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">O desconto aparece quando a venda tem itens.</p>}
                   {parteDesconto}
-                  {parteEntrega}
                 </div>
               </details>
 
