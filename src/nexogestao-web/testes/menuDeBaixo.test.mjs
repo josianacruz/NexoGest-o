@@ -76,6 +76,8 @@ test("Avisos aparece para a loja e o depósito (estoque) e para o salão (agenda
   const avisos = GRUPOS_DO_MENU.flatMap((g) => g.itens).find((i) => i.href === "/notificacoes");
   for (const e of [SALAO, LOJA, COMIDA, DEPOSITO]) assert.equal(itemAparece(avisos, e), true);
   assert.equal(itemAparece(avisos, { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, tipoNegocio: "Comercio" }), false);
+  // O item aparece em vários ramos, então o texto não pode falar de um ramo só (a loja não pode ler "Agenda").
+  assert.doesNotMatch(`${avisos.rotulo} ${avisos.dica ?? ""}`, /\b(Agendar|Agenda|Agendamentos?|estoque|comanda)\b/i);
 });
 
 test("caixa só aparece para quem recebe no balcão", () => {

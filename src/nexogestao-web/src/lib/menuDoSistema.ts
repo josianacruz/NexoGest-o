@@ -36,7 +36,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
     itens: [
       { chave: null, rotulo: "Início", href: "/inicio", icone: "🏠" },
       { chave: "Agenda", rotulo: "Agenda", href: "/agenda", icone: "📅" },
-      { chave: "Avisos", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas", dica: "Agenda e estoque: o que precisa da sua atenção" },
+      { chave: "Avisos", rotulo: "Avisos", href: "/notificacoes", icone: "🔔", aviso: "naoLidas", dica: "O que precisa da sua atenção" },
       { chave: "Agenda", rotulo: "Avaliações", href: "/avaliacoes", icone: "📷", aviso: "avaliacoesNovas" },
       { chave: "Clientes", rotulo: "Clientes", href: "/clientes", icone: "👥" },
       { chave: "Servicos", rotulo: "Mandar preços no WhatsApp", href: "/tabela-de-servicos", icone: "📋", dica: "A lista de preços pronta para mandar às clientes" },
