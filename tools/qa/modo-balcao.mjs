@@ -132,6 +132,16 @@ async function contarTela(page, rotulo) {
     await page.waitForTimeout(500);
     check("computador: F4 escolhe Pix", (await page.locator('[data-modo-balcao] button[aria-pressed="true"]').allInnerTexts()).some((x) => /Pix/.test(x)), null);
     await print(page, "4-computador-pix");
+    // Sem as teclas F (notebook que usa F para brilho e volume): Alt+2 Dinheiro, Alt+1 Pix, com o cursor na busca.
+    await busca(page).focus();
+    await page.keyboard.press("Alt+Digit2");
+    await page.waitForTimeout(300);
+    const pressionado = async () => (await page.locator('[data-modo-balcao] button[aria-pressed="true"]').allInnerTexts()).join(" ");
+    check("computador: Alt+2 escolhe Dinheiro", /Dinheiro/.test(await pressionado()), await pressionado());
+    await busca(page).focus();
+    await page.keyboard.press("Alt+Digit1");
+    await page.waitForTimeout(300);
+    check("computador: Alt+1 volta para Pix", /Pix/.test(await pressionado()), await pressionado());
     // Desconto com retirada: o desconto é da venda, a venda sai como retirada (sem virar entrega).
     await page.getByText("Desconto na venda").first().click();
     await page.locator("#venda-desconto").fill("1");
@@ -141,7 +151,8 @@ async function contarTela(page, rotulo) {
     if (await recebe.count()) check("computador: o total mostra que é retirada no balcão", /Retirada no balcão/.test(await recebe.innerText()), await recebe.innerText());
     await print(page, "4b-computador-desconto-retirada");
     const comandasAntes = (await req("GET", P + "/comandas", undefined, loja.token)).j;
-    await page.keyboard.press("F2");
+    // Fecha com Ctrl+Enter (o jeito sem F2), com o cursor ainda no campo do desconto.
+    await page.keyboard.press("Control+Enter");
     await page.getByText("Venda finalizada").first().waitFor({ timeout: 15000 }).catch(() => {});
     const msg = await page.locator("body").innerText();
     check("computador: a confirmação mostra o desconto da venda", /Desconto: R\$ 1,00/.test(msg), msg.slice(0, 300));

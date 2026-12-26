@@ -117,10 +117,10 @@ const FORMAS_RECEBIMENTO = [
 
 // Botões de pagamento do modo balcão, com a tecla de atalho de cada um (Fiado pede cliente, então não tem atalho).
 const FORMAS_DO_BALCAO = [
-  { valor: "PIX", rotulo: "Pix", tecla: "F4" },
-  { valor: "Dinheiro", rotulo: "Dinheiro", tecla: "F6" },
-  { valor: "Débito", rotulo: "Débito", tecla: "F7" },
-  { valor: "Crédito", rotulo: "Crédito", tecla: "F8" },
+  { valor: "PIX", rotulo: "Pix", tecla: "F4 · Alt+1" },
+  { valor: "Dinheiro", rotulo: "Dinheiro", tecla: "F6 · Alt+2" },
+  { valor: "Débito", rotulo: "Débito", tecla: "F7 · Alt+3" },
+  { valor: "Crédito", rotulo: "Crédito", tecla: "F8 · Alt+4" },
   { valor: "Fiado", rotulo: "Fiado", tecla: "" },
 ];
 
@@ -238,10 +238,11 @@ function VendasConteudo() {
     }
     window.addEventListener("resize", medir);
     const tecla = (e: KeyboardEvent) => teclaDoBalcao.current(e);
-    window.addEventListener("keydown", tecla);
+    // Na fase de captura: o atalho chega antes de qualquer campo ou componente da tela (a busca, o Pix...).
+    window.addEventListener("keydown", tecla, true);
     return () => {
       window.removeEventListener("resize", medir);
-      window.removeEventListener("keydown", tecla);
+      window.removeEventListener("keydown", tecla, true);
     };
   }, []);
 
@@ -734,8 +735,11 @@ function VendasConteudo() {
         if (!editavel && e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) campoCodigo.current?.focar();
         return;
       }
-      if (acao === "desfazer" && e.defaultPrevented) return; // o Esc só apagou o texto da busca
+      // Esc com texto na busca só apaga o texto (quem faz isso é o próprio campo).
+      if (acao === "desfazer" && naBusca && alvo instanceof HTMLInputElement && alvo.value) return;
+      // O atalho é nosso: nenhum campo recebe a mesma tecla (senão o Enter do troco fecharia a venda duas vezes).
       e.preventDefault();
+      e.stopPropagation();
       if (acao === "finalizar") void fecharNoBalcao();
       else if (acao === "buscar") campoCodigo.current?.focar();
       else if (acao === "desfazer") desfazerNoBalcao();
@@ -1573,9 +1577,17 @@ function VendasConteudo() {
                   <span className="ml-auto hidden flex-wrap gap-x-3 gap-y-1 md:flex">
                     {ATALHOS.map((a) => (
                       <span key={a.tecla}>
-                        <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd> {a.rotulo}
+                        <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd>
+                        {a.outra && (
+                          <>
+                            {" ou "}
+                            <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.outra}</kbd>
+                          </>
+                        )}{" "}
+                        {a.rotulo}
                       </span>
                     ))}
+                    <span className="w-full text-[11px]">No notebook, se F2 mudar o brilho ou o volume, segure Fn junto, ou use Ctrl e Alt.</span>
                   </span>
                 </div>
               </section>
@@ -1607,7 +1619,10 @@ function VendasConteudo() {
                   disabled={naoPodeFinalizar}
                   className="inline-flex h-14 w-full items-center justify-center whitespace-nowrap rounded-2xl bg-emerald-600 px-5 text-lg font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {salvando ? "Salvando..." : "Finalizar venda (F2)"}
+                  <span className="flex flex-col items-center leading-tight">
+                    {salvando ? "Salvando..." : "Finalizar venda"}
+                    {!salvando && <span className="text-xs font-medium opacity-80">F2 ou Ctrl+Enter</span>}
+                  </span>
                 </button>
                 {motivoParaNaoFinalizar && carrinho.length > 0 && (
                   <p className="-mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
@@ -1628,8 +1643,10 @@ function VendasConteudo() {
                             : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                         }`}
                       >
-                        {f.rotulo}
-                        {f.tecla && <span className="ml-1 text-[11px] opacity-60">{f.tecla}</span>}
+                        <span className="flex flex-col items-center leading-tight">
+                          {f.rotulo}
+                          {f.tecla && <span className="text-[10px] font-medium opacity-60">{f.tecla}</span>}
+                        </span>
                       </button>
                     ))}
                   </div>
