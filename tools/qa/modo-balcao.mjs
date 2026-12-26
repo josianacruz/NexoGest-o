@@ -168,6 +168,7 @@ async function contarTela(page, rotulo) {
         cep: await dentro(page.getByPlaceholder("CEP")),
         cliente: await dentro(page.locator("[data-faixa-entrega] select").first()),
         finalizar: await dentro(page.getByRole("button", { name: /Finalizar venda/ })),
+        finalizarInteiro: ((await page.getByRole("button", { name: /Finalizar venda/ }).boundingBox())?.height ?? 0) >= 50,
       };
       check("computador: com Entrega, endereço, cliente e Finalizar cabem na tela sem rolar", Object.values(tudo).every(Boolean), tudo);
       await print(page, "4c-computador-entrega");
