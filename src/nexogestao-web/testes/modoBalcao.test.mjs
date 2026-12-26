@@ -76,3 +76,18 @@ test("conta as unidades da venda", () => {
   assert.equal(unidadesNoCarrinho([{ quantidade: 3 }, { quantidade: 2 }]), 5);
   assert.equal(unidadesNoCarrinho([]), 0);
 });
+
+test("no notebook sem Fn: Ctrl+Enter fecha e Alt+1 a Alt+4 escolhem o pagamento", () => {
+  assert.equal(atalhoDaTecla({ key: "Enter", ctrlKey: true }), "finalizar");
+  assert.equal(atalhoDaTecla({ key: "Enter", ctrlKey: true }, true), "finalizar");
+  assert.equal(atalhoDaTecla({ key: "Enter", metaKey: true }), "finalizar");
+  assert.equal(atalhoDaTecla({ key: "Enter" }), null);
+  assert.equal(atalhoDaTecla({ key: "1", code: "Digit1", altKey: true }), "pix");
+  assert.equal(atalhoDaTecla({ key: "¡", code: "Digit1", altKey: true }), "pix"); // Mac
+  assert.equal(atalhoDaTecla({ key: "2", code: "Digit2", altKey: true }), "dinheiro");
+  assert.equal(atalhoDaTecla({ key: "3", code: "Numpad3", altKey: true }), "debito");
+  assert.equal(atalhoDaTecla({ key: "4", code: "Digit4", altKey: true }), "credito");
+  assert.equal(atalhoDaTecla({ key: "5", code: "Digit5", altKey: true }), null);
+  // AltGr no teclado brasileiro chega como Ctrl+Alt: não é atalho.
+  assert.equal(atalhoDaTecla({ key: "¹", code: "Digit1", altKey: true, ctrlKey: true }), null);
+});

@@ -50,16 +50,24 @@ export function lerQuantidadeRapida(bruto: string | null | undefined): Quantidad
 
 export type AcaoDoBalcao = "finalizar" | "pix" | "dinheiro" | "debito" | "credito" | "buscar" | "desfazer";
 
-/** Atalhos de teclado do balcão. F5 fica livre (recarregar a página). */
-export const ATALHOS: { tecla: string; acao: AcaoDoBalcao; rotulo: string }[] = [
-  { tecla: "F2", acao: "finalizar", rotulo: "Finalizar venda" },
+/**
+ * Atalhos de teclado do balcão. F5 fica livre (recarregar a página).
+ * Muitos notebooks usam as teclas F para brilho e volume (só chegam à página com Fn), então cada atalho com F
+ * também tem um jeito sem F: Ctrl+Enter fecha a venda e Alt+1 a Alt+4 escolhem o pagamento.
+ */
+export const ATALHOS: { tecla: string; outra?: string; acao: AcaoDoBalcao; rotulo: string }[] = [
+  { tecla: "F2", outra: "Ctrl+Enter", acao: "finalizar", rotulo: "Finalizar venda" },
   { tecla: "F3", acao: "buscar", rotulo: "Voltar para a busca" },
-  { tecla: "F4", acao: "pix", rotulo: "Pix" },
-  { tecla: "F6", acao: "dinheiro", rotulo: "Dinheiro" },
-  { tecla: "F7", acao: "debito", rotulo: "Débito" },
-  { tecla: "F8", acao: "credito", rotulo: "Crédito" },
+  { tecla: "F4", outra: "Alt+1", acao: "pix", rotulo: "Pix" },
+  { tecla: "F6", outra: "Alt+2", acao: "dinheiro", rotulo: "Dinheiro" },
+  { tecla: "F7", outra: "Alt+3", acao: "debito", rotulo: "Débito" },
+  { tecla: "F8", outra: "Alt+4", acao: "credito", rotulo: "Crédito" },
   { tecla: "Esc", acao: "desfazer", rotulo: "Tirar o último item" },
 ];
+
+// Alt + número, pela tecla física (no Mac o Alt troca o caractere, então vale o código da tecla).
+const ALT_NUMERO: Record<string, AcaoDoBalcao> = { Digit1: "pix", Digit2: "dinheiro", Digit3: "debito", Digit4: "credito" };
+const ALT_NUMERO_TECLADO: Record<string, AcaoDoBalcao> = { Numpad1: "pix", Numpad2: "dinheiro", Numpad3: "debito", Numpad4: "credito" };
 
 export const FORMA_DO_ATALHO: Partial<Record<AcaoDoBalcao, string>> = {
   pix: "PIX",
@@ -73,9 +81,15 @@ export const FORMA_DO_ATALHO: Partial<Record<AcaoDoBalcao, string>> = {
  * Ali o Esc não tira item (só a busca e o fundo da tela tiram), mas as teclas F continuam valendo.
  */
 export function atalhoDaTecla(
-  tecla: { key: string; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean },
+  tecla: { key: string; code?: string; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; shiftKey?: boolean },
   noCampoDeTexto = false,
 ): AcaoDoBalcao | null {
+  // Ctrl+Enter (ou Cmd+Enter no Mac) fecha a venda, de qualquer campo.
+  if ((tecla.ctrlKey || tecla.metaKey) && !tecla.altKey && tecla.key === "Enter") return "finalizar";
+  // Alt+1 a Alt+4 escolhem o pagamento (sem Ctrl, para não brigar com o AltGr do teclado brasileiro).
+  if (tecla.altKey && !tecla.ctrlKey && !tecla.metaKey && tecla.code) {
+    return ALT_NUMERO[tecla.code] ?? ALT_NUMERO_TECLADO[tecla.code] ?? null;
+  }
   if (tecla.ctrlKey || tecla.altKey || tecla.metaKey) return null;
   if (tecla.key === "Escape") return noCampoDeTexto ? null : "desfazer";
   const achado = ATALHOS.find((a) => a.tecla !== "Esc" && a.tecla === tecla.key);
