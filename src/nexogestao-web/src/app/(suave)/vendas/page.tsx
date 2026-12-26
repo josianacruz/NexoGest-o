@@ -222,6 +222,8 @@ function VendasConteudo() {
   const [preferenciaModo, setPreferenciaModo] = useState<string | null>(null);
   const [avisoBalcao, setAvisoBalcao] = useState<string | null>(null);
   const [descontoAberto, setDescontoAberto] = useState(false);
+  const [confirmandoSair, setConfirmandoSair] = useState(false);
+  const [telaCheia, setTelaCheia] = useState(false);
   // O que cada leitura pôs no carrinho, para o Esc desfazer na ordem certa.
   const leiturasDoBalcao = useRef<LinhaDoBalcao[]>([]);
   const caixaDaBusca = useRef<HTMLDivElement>(null);
@@ -480,6 +482,7 @@ function VendasConteudo() {
   const naoPodeFinalizar = salvando || motivoParaNaoFinalizar !== null;
 
   const modoBalcao = modoBalcaoLigado(tela.largura, tela.altura, preferenciaModo) && !interesseId;
+  const balcaoNaTela = modoBalcao && mostrarNovaVenda && caixaLiberado;
 
   // manterAberta: a venda saiu pelo botão do Pix no WhatsApp, então a tela fica aberta com o aviso de que mandou.
   // Devolve o número e o total que o servidor gravou (o link do Pix sai com esse total), ou null se não registrou.
@@ -650,6 +653,52 @@ function VendasConteudo() {
     } finally {
       setSalvando(false);
     }
+  }
+
+  // O balcão cobre a tela toda: a página de trás não rola, e a tela cheia do navegador acompanha o botão.
+  useEffect(() => {
+    if (!balcaoNaTela) return;
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const aoMudar = () => setTelaCheia(!!document.fullscreenElement);
+    aoMudar();
+    document.addEventListener("fullscreenchange", aoMudar);
+    return () => {
+      document.body.style.overflow = antes;
+      document.removeEventListener("fullscreenchange", aoMudar);
+    };
+  }, [balcaoNaTela]);
+
+  function alternarTelaCheia() {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void document.documentElement.requestFullscreen?.();
+    } catch {
+      /* navegador sem tela cheia: o caixa já ocupa a janela toda */
+    }
+    campoCodigo.current?.focar();
+  }
+
+  // Sair do caixa volta para a tela de Vendas. Com itens na venda, pergunta antes, para não perder sem querer.
+  function sairDoBalcao() {
+    if (carrinho.length > 0 && !confirmandoSair) {
+      setConfirmandoSair(true);
+      return;
+    }
+    setConfirmandoSair(false);
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+    } catch {
+      /* nada */
+    }
+    setMostrarNovaVenda(false);
+    setCarrinho([]);
+    leiturasDoBalcao.current = [];
+    setAvisoBalcao(null);
+    setInteresseId(null);
+    setClienteInteresseNome(null);
+    setClienteSelecionado("");
+    router.replace("/vendas");
   }
 
   // No balcão a Nova venda fica aberta depois de fechar: o próximo cliente já pode ser bipado.
@@ -1351,7 +1400,7 @@ function VendasConteudo() {
   return (
     <>
       <Nav empresaNome={empresaNome} comandasHabilitadas={comandasHabilitadas} />
-      <main className={`${modoBalcao && mostrarNovaVenda && caixaLiberado ? "max-w-7xl" : "max-w-5xl"} mx-auto px-4 sm:px-5 py-8 w-full min-w-0`}>
+      <main className={`max-w-5xl mx-auto px-4 sm:px-5 py-8 w-full min-w-0`}>
         <PageHeader
           titulo="Vendas"
           acao={
@@ -1365,7 +1414,7 @@ function VendasConteudo() {
 
         <AvisoCaixaFechado mostrar={!caixaLiberado} />
 
-        {mensagemSucesso && (
+        {mensagemSucesso && !balcaoNaTela && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-200" role="status">
             <span className="flex-1">{mensagemSucesso.texto}</span>
             {mensagemSucesso.entrega && (
@@ -1404,118 +1453,200 @@ function VendasConteudo() {
         </div>
         )}
 
-        {mostrarNovaVenda && caixaLiberado && modoBalcao && (
-          <div data-modo-balcao className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_340px] lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
-            <div className={`${cardStyle} flex min-w-0 flex-col p-5 md:min-h-[70vh]`}>
-              {parteCabecalho}
-              <div data-ajuda="venda-codigo" ref={caixaDaBusca}>
-                <label className={labelStyle}>Bipe o código ou digite o nome e aperte Enter</label>
-                <div className="mt-1">
-                  <CampoCodigoBarras
-                    ref={campoCodigo}
-                    aoLer={lerNoBalcao}
-                    cameraContinua
-                    autoFocus
-                    grande
-                    placeholder="Código ou nome · 3*código põe 3 de uma vez"
-                    tituloDaCamera="Passe os produtos da venda"
-                    sugestoes={(t) => linhasDeProduto(produtos, textoSemQuantidade(t))}
-                    aoEscolher={escolherNoBalcao}
-                  />
-                </div>
-                {avisoBalcao && <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">{avisoBalcao}</p>}
-              </div>
-              <div className="mt-4 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-                <span>Itens da venda</span>
-                <span>{unidadesNoCarrinho(carrinho)} {unidadesNoCarrinho(carrinho) === 1 ? "unidade" : "unidades"}</span>
-              </div>
-              <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
-                {carrinho.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400">
-                    Bipe ou digite o primeiro produto. O cursor já está na busca.
-                  </p>
+        {balcaoNaTela && (
+          // Tela cheia do caixa, por cima do menu do sistema (como os PDVs de balcão): busca de ponta a ponta,
+          // itens à esquerda e total à direita. Para voltar ao sistema, o botão Sair.
+          <div data-modo-balcao className="fixed inset-0 z-[45] flex flex-col overflow-y-auto bg-slate-100 text-slate-900 md:overflow-hidden dark:bg-slate-950 dark:text-slate-100">
+            <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+              <span className="text-lg font-bold">Caixa</span>
+              <span className="min-w-0 truncate text-sm text-slate-500 dark:text-slate-400">{empresaNome}</span>
+              <div className="ml-auto flex items-center gap-2">
+                {confirmandoSair ? (
+                  <>
+                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Sair e apagar os itens desta venda?</span>
+                    <button type="button" onClick={sairDoBalcao} className={`${botaoSecundario} !h-10`}>Sim, sair</button>
+                    <button type="button" onClick={() => { setConfirmandoSair(false); campoCodigo.current?.focar(); }} className={`${botaoSecundario} !h-10`}>Continuar a venda</button>
+                  </>
                 ) : (
-                  parteCarrinho
+                  <>
+                    <button type="button" onClick={alternarTelaCheia} className={`${botaoSecundario} !h-10 hidden md:inline-flex`}>
+                      {telaCheia ? "Sair da tela cheia" : "⛶ Tela cheia"}
+                    </button>
+                    <button type="button" onClick={() => escolherModo("simples")} className={`${botaoSecundario} !h-10`}>Tela simples</button>
+                    <button type="button" onClick={sairDoBalcao} className={`${botaoSecundario} !h-10`}>Sair</button>
+                  </>
                 )}
               </div>
-              {parteLimpar}
-              <p className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 border-t md:flex border-black/5 pt-3 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
-                {ATALHOS.map((a) => (
-                  <span key={a.tecla}>
-                    <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd> {a.rotulo}
-                  </span>
-                ))}
-              </p>
+            </header>
+
+            <div data-ajuda="venda-codigo" ref={caixaDaBusca} className="shrink-0 px-4 pt-4">
+              <CampoCodigoBarras
+                ref={campoCodigo}
+                aoLer={lerNoBalcao}
+                cameraContinua
+                autoFocus
+                grande
+                placeholder="Bipe o código ou digite o nome e aperte Enter · 3*código põe 3"
+                tituloDaCamera="Passe os produtos da venda"
+                sugestoes={(t) => linhasDeProduto(produtos, textoSemQuantidade(t))}
+                aoEscolher={escolherNoBalcao}
+              />
+              {avisoBalcao && <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">{avisoBalcao}</p>}
+              {mensagemSucesso && (
+                <p role="status" className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200">
+                  {mensagemSucesso.texto}
+                </p>
+              )}
             </div>
 
-            <div className={`${cardStyle} flex min-w-0 flex-col gap-4 self-start p-5 md:sticky md:top-4`}>
-              <div className="rounded-2xl bg-indigo-600 px-5 py-4 text-white dark:bg-indigo-500">
-                <div className="text-sm font-semibold opacity-80">Total</div>
-                <div data-total-balcao className="whitespace-nowrap text-4xl font-bold tracking-tight lg:text-5xl">{reais(totalCarrinho)}</div>
-                {descontoTotal > 0 && <div className="mt-1 text-sm opacity-90">Desconto na venda: − {reais(descontoTotal)}</div>}
-                {comandasHabilitadas && (
-                  <div data-recebe-balcao className="mt-1 text-sm font-semibold opacity-90">
-                    {modoEntrega === "Entrega" ? "🛵 Entrega" : "🏪 Retirada no balcão"}
-                  </div>
-                )}
-                {trocoCalculado !== null && <div className="mt-1 text-xl font-bold">Troco: {reais(trocoCalculado)}</div>}
-              </div>
-
-              {/* Finalizar logo embaixo do total: no notebook a coluna toda não cabe na tela. */}
-              <button
-                data-ajuda="venda-finalizar"
-                onClick={fecharNoBalcao}
-                disabled={naoPodeFinalizar}
-                className={`${botaoPrimario} !h-14 w-full whitespace-nowrap !text-lg`}
-              >
-                {salvando ? "Salvando..." : "Finalizar venda (F2)"}
-              </button>
-              {motivoParaNaoFinalizar && carrinho.length > 0 && (
-                <p className="-mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
-              )}
-
-              <div>
-                <span className={labelStyle}>Pagamento</span>
-                <div className="mt-1 grid grid-cols-3 gap-2">
-                  {FORMAS_DO_BALCAO.map((f) => (
-                    <button
-                      key={f.valor}
-                      type="button"
-                      aria-pressed={formaPagamento === f.valor}
-                      onClick={() => escolherFormaNoBalcao(f.valor)}
-                      className={`${formaPagamento === f.valor ? botaoPrimario : botaoSecundario} !px-2`}
-                    >
-                      {f.rotulo}
-                      {f.tecla && <span className="ml-1 text-[11px] opacity-70">{f.tecla}</span>}
-                    </button>
-                  ))}
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(0,1fr)_360px] lg:grid-cols-[minmax(0,1fr)_420px]">
+              <section className="flex min-h-[40vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                <div className="grid shrink-0 grid-cols-[2.5rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <span>#</span>
+                  <span>Produto</span>
+                  <span className="text-center">Qtd.</span>
+                  <span className="text-right">Unit.</span>
+                  <span className="text-right">Total</span>
+                  <span />
                 </div>
-              </div>
-
-              {parteEntrega}
-
-              {partePagamento}
-
-              {parteFiado}
-
-              {parteAvisos}
-
-              {/* O desconto fica guardado num toque, para a coluna caber na tela. Retirada ou entrega fica à vista,
-                  fora dele: juntos, o desconto parecia ser da entrega. */}
-              <details open={descontoAberto} onToggle={(e) => setDescontoAberto(e.currentTarget.open)} className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-700">
-                <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  Desconto na venda
-                  {descontoTotal > 0 && (
-                    <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">− {reais(descontoTotal)}</span>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {carrinho.length === 0 ? (
+                    <p className="px-4 py-16 text-center text-base text-slate-500 dark:text-slate-400">
+                      Bipe ou digite o primeiro produto. O cursor já está na busca.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {carrinho.map((item, i) => (
+                        <li
+                          key={item.produtoId}
+                          className={`grid grid-cols-[2.5rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 px-3 py-2.5 ${i === 0 ? "bg-slate-50 dark:bg-slate-800/60" : ""}`}
+                        >
+                          <span className="text-sm text-slate-400">{carrinho.length - i}</span>
+                          <span className="min-w-0 truncate text-base font-semibold">{item.nome}</span>
+                          <span className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Tirar um ${item.nome}`}
+                              onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, -1))}
+                              className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-base font-bold hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600"
+                            >
+                              −
+                            </button>
+                            <span className="min-w-7 text-center text-base font-bold">{item.quantidade}</span>
+                            <button
+                              type="button"
+                              aria-label={`Mais um ${item.nome}`}
+                              onClick={() => setCarrinho((atual) => mudarQuantidadeNoCarrinho(atual, item.produtoId, 1))}
+                              className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-base font-bold hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600"
+                            >
+                              +
+                            </button>
+                          </span>
+                          <span className="text-right text-sm text-slate-500 dark:text-slate-400">{reais(item.precoUnitario)}</span>
+                          <span className="text-right text-base font-bold">{reais(subtotalDoItem(item))}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remover ${item.nome}`}
+                            onClick={() => removerDoCarrinho(item.produtoId)}
+                            className="grid h-8 w-8 place-items-center justify-self-end rounded-lg text-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </summary>
-                <div className="mt-3">
-                  {carrinho.length === 0 && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">O desconto aparece quando a venda tem itens.</p>}
-                  {parteDesconto}
                 </div>
-              </details>
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <span className="font-semibold">{unidadesNoCarrinho(carrinho)} {unidadesNoCarrinho(carrinho) === 1 ? "unidade" : "unidades"}</span>
+                  {carrinho.length > 1 && (
+                    <button type="button" onClick={() => setCarrinho([])} className="font-semibold text-rose-600 hover:underline">
+                      Limpar a venda
+                    </button>
+                  )}
+                  <span className="ml-auto hidden flex-wrap gap-x-3 gap-y-1 md:flex">
+                    {ATALHOS.map((a) => (
+                      <span key={a.tecla}>
+                        <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd> {a.rotulo}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </section>
 
-              {ultimaVendaId && carrinho.length === 0 && blocoDoCupom(ultimaVendaId)}
+              <aside className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                <div className="rounded-2xl bg-slate-900 px-5 py-4 text-white dark:bg-slate-800">
+                  <div className="text-sm font-semibold text-slate-300">Total a pagar</div>
+                  <div data-total-balcao className="whitespace-nowrap text-4xl font-bold tracking-tight lg:text-5xl">{reais(totalCarrinho)}</div>
+                  {descontoTotal > 0 && <div className="mt-1 text-sm text-slate-300">Desconto na venda: − {reais(descontoTotal)}</div>}
+                  {comandasHabilitadas && (
+                    <div data-recebe-balcao className="mt-1 text-sm font-semibold text-slate-300">
+                      {modoEntrega === "Entrega" ? "🛵 Entrega" : "🏪 Retirada no balcão"}
+                    </div>
+                  )}
+                  {trocoCalculado !== null && <div className="mt-1 text-xl font-bold text-emerald-300">Troco: {reais(trocoCalculado)}</div>}
+                </div>
+
+                {/* Finalizar logo embaixo do total: no notebook a coluna toda não cabe na tela. */}
+                <button
+                  data-ajuda="venda-finalizar"
+                  onClick={fecharNoBalcao}
+                  disabled={naoPodeFinalizar}
+                  className="inline-flex h-14 w-full items-center justify-center whitespace-nowrap rounded-2xl bg-emerald-600 px-5 text-lg font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {salvando ? "Salvando..." : "Finalizar venda (F2)"}
+                </button>
+                {motivoParaNaoFinalizar && carrinho.length > 0 && (
+                  <p className="-mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
+                )}
+
+                <div>
+                  <span className={labelStyle}>Pagamento</span>
+                  <div className="mt-1 grid grid-cols-3 gap-2">
+                    {FORMAS_DO_BALCAO.map((f) => (
+                      <button
+                        key={f.valor}
+                        type="button"
+                        aria-pressed={formaPagamento === f.valor}
+                        onClick={() => escolherFormaNoBalcao(f.valor)}
+                        className={`inline-flex h-11 items-center justify-center rounded-xl border px-2 text-sm font-semibold transition ${
+                          formaPagamento === f.valor
+                            ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        {f.rotulo}
+                        {f.tecla && <span className="ml-1 text-[11px] opacity-60">{f.tecla}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {parteEntrega}
+
+                {partePagamento}
+
+                {parteFiado}
+
+                {parteAvisos}
+
+                {/* O desconto fica guardado num toque, para a coluna caber na tela. Retirada ou entrega fica à vista,
+                    fora dele: juntos, o desconto parecia ser da entrega. */}
+                <details open={descontoAberto} onToggle={(e) => setDescontoAberto(e.currentTarget.open)} className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-700">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    Desconto na venda
+                    {descontoTotal > 0 && (
+                      <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">− {reais(descontoTotal)}</span>
+                    )}
+                  </summary>
+                  <div className="mt-3">
+                    {carrinho.length === 0 && <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">O desconto aparece quando a venda tem itens.</p>}
+                    {parteDesconto}
+                  </div>
+                </details>
+
+                {ultimaVendaId && carrinho.length === 0 && blocoDoCupom(ultimaVendaId)}
+              </aside>
             </div>
           </div>
         )}

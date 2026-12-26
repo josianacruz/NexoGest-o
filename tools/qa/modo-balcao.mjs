@@ -70,6 +70,10 @@ async function contarTela(page, rotulo) {
   check("computador: a Nova venda abre sozinha no modo balcão", aberto, page.url());
   if (aberto) {
     check("computador: o cursor já está na busca", await focoNaBusca(page), null);
+    const caixa = await balcao(page).boundingBox();
+    check("computador: o caixa ocupa a tela toda, por cima do menu", !!caixa && caixa.x === 0 && caixa.y === 0 && caixa.width === 1366 && caixa.height === 768, caixa);
+    const campo = await busca(page).boundingBox();
+    check("computador: a busca vai de ponta a ponta (mais de 1000 de largura)", !!campo && campo.width > 1000, campo);
     await print(page, "1-computador-vazio");
     await page.keyboard.type("7894900011517");
     await page.keyboard.press("Enter");
@@ -146,6 +150,15 @@ async function contarTela(page, rotulo) {
     check("computador: a venda com desconto foi gravada (R$ 7,50, desconto R$ 1)", !!v3 && Number(v3.desconto) === 1, v3);
     const comandasDepois = (await req("GET", P + "/comandas", undefined, loja.token)).j;
     check("computador: retirada com desconto não vira entrega", JSON.stringify(comandasAntes) === JSON.stringify(comandasDepois), [comandasAntes?.length, comandasDepois?.length]);
+    // Sair: com item na venda, pergunta antes; depois volta para a tela de Vendas.
+    await busca(page).fill("AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "Sair", exact: true }).click();
+    check("computador: Sair com item na venda pergunta antes", await page.getByText("Sair e apagar os itens desta venda?").isVisible(), null);
+    await page.getByRole("button", { name: "Sim, sair" }).click();
+    await page.waitForTimeout(500);
+    check("computador: Sim, sair volta para a tela de Vendas", !(await balcao(page).isVisible()) && (await page.getByRole("button", { name: "+ Nova venda" }).isVisible()), null);
   }
   await ctx.close();
 }

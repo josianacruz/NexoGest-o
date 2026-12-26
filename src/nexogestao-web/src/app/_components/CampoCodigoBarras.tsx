@@ -126,7 +126,7 @@ const CampoCodigoBarras = forwardRef<
           aria-autocomplete={sugestoes ? "list" : undefined}
           aria-expanded={sugestoes ? mostrarLista && lista.length > 0 : undefined}
           placeholder={placeholder}
-          className={`${inputStyle} w-full font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal ${grande ? "!h-14 !text-lg" : ""}`}
+          className={`${inputStyle} w-full font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal ${grande ? "!h-16 !text-xl md:!text-2xl" : ""}`}
         />
         {mostrarLista && (
           <div
