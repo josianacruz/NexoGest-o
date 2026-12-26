@@ -8,6 +8,7 @@ import { separarNomeEslogan } from "../../../lib/modulos";
 import { baixarBlob } from "../../../lib/pdfCardapio";
 import { formatarCelula, gerarCsv, gerarPdfDoRelatorio, type Relatorio } from "../../../lib/relatorioDeposito";
 import { relatorioDoTipo, relatoriosDaLoja } from "../../../lib/relatoriosDoEstoque";
+import KardexLista from "./KardexLista";
 
 const hojeEmBrasilia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 // Situações que pedem atenção ganham cor no resultado.
@@ -198,6 +199,9 @@ export default function TelaDoRelatorio({ tipo, voltar }: { tipo: string; voltar
                 <button type="button" onClick={async () => baixarBlob(await gerarPdfDoRelatorio(loja, relatorio), `${arquivo}.pdf`)} className={SUAVE.chip + " justify-center"}>Baixar PDF</button>
                 <button type="button" onClick={() => baixarBlob(gerarCsv(relatorio), `${arquivo}.csv`)} className={SUAVE.chip + " justify-center"}>Baixar planilha</button>
               </div>
+              {tipo === "kardex" ? (
+                <KardexLista relatorio={relatorio} umDia={pedido.de === pedido.ate} />
+              ) : (
               <div className="min-w-0 sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:shadow-sm sm:dark:border-slate-700 sm:dark:bg-slate-800">
                 <table className="tabela-cartoes w-full text-sm">
                   <thead>
@@ -227,6 +231,7 @@ export default function TelaDoRelatorio({ tipo, voltar }: { tipo: string; voltar
                 </table>
                 {relatorio.linhas.length > 500 && <p className={`px-3 py-2 text-xs ${SUAVE.textoSuave}`}>Na tela vão as primeiras 500 linhas. O PDF e a planilha levam todas.</p>}
               </div>
+              )}
             </>
           )}
           {relatorio.linhas.length === 0 && !relatorio.opcoes && tipo !== "kardex" && <p className={`text-sm ${SUAVE.textoSuave}`}>Nada para mostrar aqui.</p>}
