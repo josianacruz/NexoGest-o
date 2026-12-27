@@ -72,6 +72,19 @@ test("Esc sem leitura guardada tira a linha de cima; leitura de linha já removi
   assert.deepEqual(desfazerUltimo([{ produtoId: 1, quantidade: 2 }], [{ produtoId: 1, quantidade: 3 }]).carrinho, []);
 });
 
+test("uma letra escolhe o pagamento, só fora dos campos de texto", () => {
+  assert.equal(atalhoDaTecla({ key: "p" }, false, true), "pix");
+  assert.equal(atalhoDaTecla({ key: "D" }, false, true), "dinheiro");
+  assert.equal(atalhoDaTecla({ key: "b" }, false, true), "debito");
+  assert.equal(atalhoDaTecla({ key: "c" }, false, true), "credito");
+  assert.equal(atalhoDaTecla({ key: "f" }, false, true), "fiado");
+  // Na busca, a letra é o começo do nome do produto.
+  assert.equal(atalhoDaTecla({ key: "p" }), null);
+  assert.equal(atalhoDaTecla({ key: "p" }, true), null);
+  assert.equal(atalhoDaTecla({ key: "x" }, false, true), null);
+  assert.equal(atalhoDaTecla({ key: "p", ctrlKey: true }, false, true), null);
+});
+
 test("conta as unidades da venda", () => {
   assert.equal(unidadesNoCarrinho([{ quantidade: 3 }, { quantidade: 2 }]), 5);
   assert.equal(unidadesNoCarrinho([]), 0);

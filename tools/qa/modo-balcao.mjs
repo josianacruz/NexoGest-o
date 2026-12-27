@@ -142,6 +142,31 @@ async function contarTela(page, rotulo) {
     await page.keyboard.press("Alt+Digit1");
     await page.waitForTimeout(300);
     check("computador: Alt+1 volta para Pix", /Pix/.test(await pressionado()), await pressionado());
+    // Uma letra só: Enter com a busca vazia vai para o pagamento, e lá B escolhe Débito e P volta para Pix.
+    await busca(page).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    const naZona = await page.evaluate(() => document.activeElement?.hasAttribute("data-zona-pagamento"));
+    check("computador: Enter com a busca vazia leva o cursor para o pagamento", !!naZona, null);
+    await page.keyboard.press("b");
+    await page.waitForTimeout(200);
+    check("computador: a letra B escolhe Débito", /Débito/.test(await pressionado()), await pressionado());
+    await page.keyboard.press("p");
+    await page.waitForTimeout(200);
+    check("computador: a letra P escolhe Pix", /Pix/.test(await pressionado()), await pressionado());
+    const antesDoBipe = await total(page);
+    await page.keyboard.type("AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("computador: bipar com o cursor no pagamento volta para a busca e põe o item", (await total(page)) !== antesDoBipe && (await focoNaBusca(page)), [antesDoBipe, await total(page)]);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    // Na busca, a letra é o nome do produto (não muda o pagamento).
+    await busca(page).focus();
+    await page.keyboard.type("d");
+    await page.waitForTimeout(200);
+    check("computador: na busca, a letra D digita o nome e não escolhe Dinheiro", /Pix/.test(await pressionado()) && (await busca(page).inputValue()) === "d", await busca(page).inputValue());
+    await busca(page).fill("");
     await busca(page).focus();
     await page.keyboard.press("F9");
     await page.waitForTimeout(300);

@@ -66,6 +66,13 @@ export const ATALHOS: { tecla: string; outra?: string; acao: AcaoDoBalcao; rotul
   { tecla: "Esc", acao: "desfazer", rotulo: "Tirar o último item" },
 ];
 
+/**
+ * Uma letra só escolhe o pagamento, quando o cursor não está num campo de texto (na busca, a letra é o começo do
+ * nome do produto). Enter com a busca vazia leva o cursor para o pagamento; lá, a letra escolhe e Enter fecha.
+ */
+export const LETRAS_DO_PAGAMENTO: Record<string, AcaoDoBalcao> = { p: "pix", d: "dinheiro", b: "debito", c: "credito", f: "fiado" };
+export const LETRA_DA_FORMA: Record<string, string> = { PIX: "P", Dinheiro: "D", "Débito": "B", "Crédito": "C", Fiado: "F" };
+
 // Alt + número, pela tecla física (no Mac o Alt troca o caractere, então vale o código da tecla).
 const ALT_NUMERO: Record<string, AcaoDoBalcao> = { Digit1: "pix", Digit2: "dinheiro", Digit3: "debito", Digit4: "credito", Digit5: "fiado" };
 const ALT_NUMERO_TECLADO: Record<string, AcaoDoBalcao> = { Numpad1: "pix", Numpad2: "dinheiro", Numpad3: "debito", Numpad4: "credito", Numpad5: "fiado" };
@@ -85,7 +92,13 @@ export const FORMA_DO_ATALHO: Partial<Record<AcaoDoBalcao, string>> = {
 export function atalhoDaTecla(
   tecla: { key: string; code?: string; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; shiftKey?: boolean },
   noCampoDeTexto = false,
+  foraDosCampos = false,
 ): AcaoDoBalcao | null {
+  // Letra sozinha, fora de qualquer campo de texto (a busca também é campo): escolhe o pagamento.
+  if (foraDosCampos && !tecla.ctrlKey && !tecla.altKey && !tecla.metaKey && tecla.key.length === 1) {
+    const letra = LETRAS_DO_PAGAMENTO[tecla.key.toLowerCase()];
+    if (letra) return letra;
+  }
   // Ctrl+Enter (ou Cmd+Enter no Mac) fecha a venda, de qualquer campo.
   if ((tecla.ctrlKey || tecla.metaKey) && !tecla.altKey && tecla.key === "Enter") return "finalizar";
   // Alt+1 a Alt+4 escolhem o pagamento (sem Ctrl, para não brigar com o AltGr do teclado brasileiro).
