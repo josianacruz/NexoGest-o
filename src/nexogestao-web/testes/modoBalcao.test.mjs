@@ -87,7 +87,9 @@ test("no notebook sem Fn: Ctrl+Enter fecha e Alt+1 a Alt+4 escolhem o pagamento"
   assert.equal(atalhoDaTecla({ key: "2", code: "Digit2", altKey: true }), "dinheiro");
   assert.equal(atalhoDaTecla({ key: "3", code: "Numpad3", altKey: true }), "debito");
   assert.equal(atalhoDaTecla({ key: "4", code: "Digit4", altKey: true }), "credito");
-  assert.equal(atalhoDaTecla({ key: "5", code: "Digit5", altKey: true }), null);
+  assert.equal(atalhoDaTecla({ key: "5", code: "Digit5", altKey: true }), "fiado");
+  assert.equal(atalhoDaTecla({ key: "6", code: "Digit6", altKey: true }), null);
+  assert.equal(atalhoDaTecla({ key: "F9" }), "fiado");
   // AltGr no teclado brasileiro chega como Ctrl+Alt: não é atalho.
   assert.equal(atalhoDaTecla({ key: "¹", code: "Digit1", altKey: true, ctrlKey: true }), null);
 });

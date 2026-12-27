@@ -48,12 +48,12 @@ export function lerQuantidadeRapida(bruto: string | null | undefined): Quantidad
   return { ok: true, quantidade, texto };
 }
 
-export type AcaoDoBalcao = "finalizar" | "pix" | "dinheiro" | "debito" | "credito" | "buscar" | "desfazer";
+export type AcaoDoBalcao = "finalizar" | "pix" | "dinheiro" | "debito" | "credito" | "fiado" | "buscar" | "desfazer";
 
 /**
  * Atalhos de teclado do balcão. F5 fica livre (recarregar a página).
  * Muitos notebooks usam as teclas F para brilho e volume (só chegam à página com Fn), então cada atalho com F
- * também tem um jeito sem F: Ctrl+Enter fecha a venda e Alt+1 a Alt+4 escolhem o pagamento.
+ * também tem um jeito sem F: Ctrl+Enter fecha a venda e Alt+1 a Alt+5 escolhem o pagamento.
  */
 export const ATALHOS: { tecla: string; outra?: string; acao: AcaoDoBalcao; rotulo: string }[] = [
   { tecla: "F2", outra: "Ctrl+Enter", acao: "finalizar", rotulo: "Finalizar venda" },
@@ -62,18 +62,20 @@ export const ATALHOS: { tecla: string; outra?: string; acao: AcaoDoBalcao; rotul
   { tecla: "F6", outra: "Alt+2", acao: "dinheiro", rotulo: "Dinheiro" },
   { tecla: "F7", outra: "Alt+3", acao: "debito", rotulo: "Débito" },
   { tecla: "F8", outra: "Alt+4", acao: "credito", rotulo: "Crédito" },
+  { tecla: "F9", outra: "Alt+5", acao: "fiado", rotulo: "Fiado" },
   { tecla: "Esc", acao: "desfazer", rotulo: "Tirar o último item" },
 ];
 
 // Alt + número, pela tecla física (no Mac o Alt troca o caractere, então vale o código da tecla).
-const ALT_NUMERO: Record<string, AcaoDoBalcao> = { Digit1: "pix", Digit2: "dinheiro", Digit3: "debito", Digit4: "credito" };
-const ALT_NUMERO_TECLADO: Record<string, AcaoDoBalcao> = { Numpad1: "pix", Numpad2: "dinheiro", Numpad3: "debito", Numpad4: "credito" };
+const ALT_NUMERO: Record<string, AcaoDoBalcao> = { Digit1: "pix", Digit2: "dinheiro", Digit3: "debito", Digit4: "credito", Digit5: "fiado" };
+const ALT_NUMERO_TECLADO: Record<string, AcaoDoBalcao> = { Numpad1: "pix", Numpad2: "dinheiro", Numpad3: "debito", Numpad4: "credito", Numpad5: "fiado" };
 
 export const FORMA_DO_ATALHO: Partial<Record<AcaoDoBalcao, string>> = {
   pix: "PIX",
   dinheiro: "Dinheiro",
   debito: "Débito",
   credito: "Crédito",
+  fiado: "Fiado",
 };
 
 /**
