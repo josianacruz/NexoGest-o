@@ -24,6 +24,7 @@ import { textoDasFaixas, totalComFaixas, type FaixaPreco, type ItemDoCombo } fro
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
+import { lerValorRecebido, pareceCodigoDeBarras, soDinheiro } from "../../../lib/valorRecebido";
 import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../lib/campos";
 import {
   CHAVE_MODO_BALCAO,
@@ -415,6 +416,7 @@ function VendasConteudo() {
 
   function escolherFormaNoBalcao(forma: string) {
     setFormaPagamento(forma);
+    setErro(null);
     // Dinheiro: o cursor já vai para o valor recebido, para calcular o troco.
     if (forma === "Dinheiro") setTimeout(() => document.getElementById("venda-valor-recebido")?.focus(), 50);
     // Fiado: o cursor já vai para a escolha do cliente, que o fiado pede.
@@ -456,19 +458,37 @@ function VendasConteudo() {
   const descontoTotal = Math.round((carrinho.reduce((s, i) => s + subtotalNormal(i), 0) - subtotalCarrinho + descontoGeral) * 100) / 100;
   const totalCarrinho = Math.round((subtotalCarrinho - descontoGeral) * 100) / 100;
 
-  const valorPago = Number(valorRecebido || "0");
+  // Dinheiro: campo vazio é o valor exato (sem troco). Troco só quando digitam mais; menos que o total pergunta antes.
+  const leituraRecebido = formaPagamento === "Dinheiro" ? lerValorRecebido(valorRecebido, totalCarrinho) : null;
+  const valorPago =
+    formaPagamento === "Fiado"
+      ? lerValor(valorRecebido) ?? 0
+      : leituraRecebido?.tipo === "troco" || leituraRecebido?.tipo === "falta"
+        ? leituraRecebido.recebido
+        : totalCarrinho;
 
   // Quanto falta pagar, quando a forma de pagamento permite pagamento parcial
-  // (Dinheiro com troco insuficiente, ou Fiado) — o restante vira dívida do cliente.
+  // (Dinheiro com valor menor que o total, ou Fiado) — o restante vira dívida do cliente.
   const faltante =
-    formaPagamento === "Dinheiro" || formaPagamento === "Fiado"
+    formaPagamento === "Fiado"
       ? totalCarrinho - valorPago
-      : 0;
+      : leituraRecebido?.tipo === "falta"
+        ? leituraRecebido.falta
+        : 0;
 
-  const trocoCalculado =
-    formaPagamento === "Dinheiro" && valorRecebido && faltante <= 0
-      ? valorPago - totalCarrinho
-      : null;
+  const trocoCalculado = leituraRecebido?.tipo === "troco" ? leituraRecebido.troco : null;
+
+  // O que está escrito no "Valor recebido" e não serve como dinheiro (código bipado no lugar errado, número enorme).
+  const erroDoRecebido =
+    leituraRecebido?.tipo === "codigo"
+      ? "Isso no Valor recebido parece um código de barras. Apague e digite o valor em reais."
+      : leituraRecebido?.tipo === "alto"
+        ? "O valor recebido ficou alto demais. Confira se digitou certo."
+        : leituraRecebido?.tipo === "invalido"
+          ? "Confira o valor recebido: use só números, como 20,70."
+          : formaPagamento === "Fiado" && pareceCodigoDeBarras(valorRecebido)
+            ? "Isso no Valor pago parece um código de barras. Apague e digite o valor em reais."
+            : null;
 
   const precisaDeCliente =
     formaPagamento === "Fiado" || (faltante > 0 && formaPagamento === "Dinheiro");
@@ -480,6 +500,10 @@ function VendasConteudo() {
   const motivoParaNaoFinalizar =
     carrinho.length === 0
       ? "Bipe ou procure um produto para começar a venda."
+      : erroDoRecebido
+        ? erroDoRecebido
+      : leituraRecebido?.tipo === "falta" && !clienteSelecionado
+        ? `Recebeu ${reais(leituraRecebido.recebido)}, faltam ${reais(leituraRecebido.falta)}. Corrija o valor ou escolha um cliente para anotar no fiado.`
       : precisaDeCliente && !clienteSelecionado
         ? "Escolha o cliente para poder finalizar."
         : formaPagamento === "Fiado" && !dataVencimento
@@ -511,6 +535,17 @@ function VendasConteudo() {
     if (formaPagamento === "Fiado" && !dataVencimento) {
       setErro("Informe a data de vencimento da venda fiado.");
       return null;
+    }
+
+    if (erroDoRecebido) {
+      setErro(erroDoRecebido);
+      return null;
+    }
+
+    // Dinheiro a menos com cliente escolhido: o resto vai para o fiado, mas só se a pessoa confirmar.
+    if (leituraRecebido?.tipo === "falta") {
+      const nome = clientes.find((c) => c.id === Number(clienteSelecionado))?.nome ?? "do cliente";
+      if (!window.confirm(`Recebeu ${reais(leituraRecebido.recebido)} de ${reais(totalCarrinho)}.\n\nAnotar os ${reais(leituraRecebido.falta)} que faltam no fiado de ${nome}?`)) return null;
     }
 
     if (comandasHabilitadas && modoEntrega === "Entrega" && (!enderecoEntrega.trim() || !numeroEntrega.trim() || !bairroEntrega.trim() || !telefoneEntrega.trim())) {
@@ -561,7 +596,7 @@ function VendasConteudo() {
       const corpo = interesseId
         ? {
             formaPagamento,
-            valorRecebido: formaPagamento === "Dinheiro" || formaPagamento === "Fiado" ? valorPago : null,
+            valorRecebido: formaPagamento === "Fiado" ? valorPago : formaPagamento === "Dinheiro" && leituraRecebido?.tipo !== "exato" ? valorPago : null,
             parcelas: formaPagamento === "Crédito" ? Number(parcelas || "1") : null,
             dataVencimento: formaPagamento === "Fiado" ? dataVencimento : null,
             formaPagamentoRecebimento: formaPagamento === "Fiado" && valorPago > 0 ? formaPagamentoRecebimento : null,
@@ -569,7 +604,7 @@ function VendasConteudo() {
         : {
             formaPagamento,
             clienteId: clienteSelecionado ? Number(clienteSelecionado) : null,
-            valorRecebido: formaPagamento === "Dinheiro" || formaPagamento === "Fiado" ? valorPago : null,
+            valorRecebido: formaPagamento === "Fiado" ? valorPago : formaPagamento === "Dinheiro" && leituraRecebido?.tipo !== "exato" ? valorPago : null,
             parcelas: formaPagamento === "Crédito" ? Number(parcelas || "1") : null,
             dataVencimento: formaPagamento === "Fiado" ? dataVencimento : null,
             formaPagamentoRecebimento: formaPagamento === "Fiado" && valorPago > 0 ? formaPagamentoRecebimento : null,
@@ -707,6 +742,21 @@ function VendasConteudo() {
     router.replace("/vendas");
   }
 
+  // Enter no "Valor recebido" do balcão: fecha a venda. Se o que entrou ali foi um código bipado
+  // (o cursor estava no dinheiro), o código vai para a lista e o campo fica limpo.
+  function enterNoRecebido() {
+    if (pareceCodigoDeBarras(valorRecebido)) {
+      const codigo = valorRecebido.trim();
+      setValorRecebido("");
+      setErro(null);
+      const aviso = lerNoBalcao(codigo);
+      setAvisoBalcao(aviso?.texto ?? null);
+      campoCodigo.current?.focar();
+      return;
+    }
+    void fecharNoBalcao();
+  }
+
   // No balcão a Nova venda fica aberta depois de fechar: o próximo cliente já pode ser bipado.
   async function fecharNoBalcao() {
     if (naoPodeFinalizar) {
@@ -740,7 +790,9 @@ function VendasConteudo() {
         void fecharNoBalcao();
         return;
       }
-      const acao = atalhoDaTecla(e, editavel && !naBusca, !editavel);
+      // O "Valor recebido" só aceita números: lá as letras P, D, B, C e F também trocam o pagamento.
+      const noDinheiro = alvo?.id === "venda-valor-recebido";
+      const acao = atalhoDaTecla(e, editavel && !naBusca, !editavel || noDinheiro);
       if (!acao) {
         // Letra ou número com o cursor fora dos campos (ex.: depois de clicar num botão): volta para a busca,
         // para o leitor USB nunca "digitar no nada".
@@ -1284,14 +1336,15 @@ function VendasConteudo() {
                   {formaPagamento === "Fiado" ? "Valor pago agora (opcional)" : "Valor recebido"}
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   id="venda-valor-recebido"
                   value={valorRecebido}
-                  onChange={(e) => setValorRecebido(e.target.value)}
-                  onKeyDown={modoBalcao ? (e) => { if (e.key === "Enter") { e.preventDefault(); fecharNoBalcao(); } } : undefined}
-                  className={`${inputStyle} w-32`}
+                  placeholder={formaPagamento === "Dinheiro" ? `Exato: ${reais(totalCarrinho)}` : "0,00"}
+                  onChange={(e) => { setValorRecebido(soDinheiro(e.target.value)); setErro(null); }}
+                  onKeyDown={modoBalcao ? (e) => { if (e.key === "Enter") { e.preventDefault(); enterNoRecebido(); } } : undefined}
+                  className={`${inputStyle} w-40`}
                 />
               </div>
             )}
@@ -1380,8 +1433,8 @@ function VendasConteudo() {
             {faltante > 0 && formaPagamento === "Dinheiro" && (
               <p className="text-sm font-medium text-amber-600">
                 {clienteSelecionado
-                  ? `Fica devendo: ${reais(faltante)}`
-                  : `Falta ${reais(faltante)} — selecione um cliente pra registrar como fiado`}
+                  ? `Faltam ${reais(faltante)}. Ao finalizar, pergunto se vai para o fiado.`
+                  : `Faltam ${reais(faltante)}. Corrija o valor ou escolha um cliente para o fiado.`}
               </p>
             )}
             {avisoEstoque && <p className="text-sm font-medium text-amber-600">{avisoEstoque}</p>}
@@ -1393,14 +1446,8 @@ function VendasConteudo() {
     <>
           {/* Total e finalizar no fluxo normal da tela: barra fixa tampava os campos no celular. */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/40">
-            {(carrinho.length === 0 || (precisaDeCliente && !clienteSelecionado) || (formaPagamento === "Fiado" && !dataVencimento)) && (
-              <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">
-                {carrinho.length === 0
-                  ? "Bipe ou procure um produto para começar a venda."
-                  : precisaDeCliente && !clienteSelecionado
-                    ? "Escolha o cliente para poder finalizar."
-                    : "Informe a data de vencimento do fiado para poder finalizar."}
-              </p>
+            {motivoParaNaoFinalizar && (
+              <p className="mb-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300">{motivoParaNaoFinalizar}</p>
             )}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
