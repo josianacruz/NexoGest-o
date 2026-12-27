@@ -255,6 +255,47 @@ async function contarTela(page, rotulo) {
     const vendasT = (await req("GET", P + "/vendas", undefined, loja.token)).j;
     const vT = Array.isArray(vendasT) ? vendasT[0] : null;
     check("dinheiro: a venda com troco foi gravada (recebeu 20, troco 8,50)", !!vT && Number(vT.total) === 11.5 && Number(vT.troco) === 8.5, vT);
+    // Campo Qtd ao lado da busca: digita 6, Enter, bipa, e entram 6. Depois volta para 1.
+    const qtd = page.locator("[data-qtd-balcao]");
+    check("qtd: o campo Qtd aparece ao lado da busca com 1", (await qtd.count()) === 1 && (await qtd.inputValue()) === "1", null);
+    await qtd.click();
+    await page.keyboard.type("6");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    check("qtd: Enter no Qtd leva o cursor para a busca", await focoNaBusca(page), null);
+    await page.keyboard.type("AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("qtd: 6 no Qtd e depois o código põem 6 águas (R$ 18,00)", /18,00/.test(await total(page)), await total(page));
+    check("qtd: depois de bipar o Qtd volta para 1", (await qtd.inputValue()) === "1", await qtd.inputValue());
+    // Leitor USB bipando direto com o cursor no Qtd: a quantidade fica e o código vai para a busca.
+    await qtd.click();
+    await page.keyboard.type("2");
+    await page.waitForTimeout(400);
+    await page.keyboard.type("7894900011517", { delay: 5 });
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("qtd: 2 no Qtd e o leitor bipando direto põem 2 refrigerantes (total R$ 35,00)", /35,00/.test(await total(page)), await total(page));
+    await busca(page).fill("3*AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("qtd: 3*AGUA-01 põe mais 3 águas (total R$ 44,00)", /44,00/.test(await total(page)), await total(page));
+    // Lista com cara de cupom: código de cada produto na linha.
+    const cupom = await page.locator("[data-cupom-balcao]").innerText();
+    check("cupom: a linha mostra o código do produto", /7894900011517/.test(cupom) && /AGUA-01/.test(cupom), cupom.slice(0, 300));
+    await print(page, "17-balcao-qtd-cupom");
+    await busca(page).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("p");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Enter");
+    await page.getByText("Venda finalizada").first().waitFor({ timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    const vendasQ = (await req("GET", P + "/vendas", undefined, loja.token)).j;
+    const vQ = Array.isArray(vendasQ) ? vendasQ[0] : null;
+    const itensQ = (vQ?.itens ?? []).map((i) => i.quantidade).sort((a, b) => a - b).join(",");
+    check("qtd: a venda foi gravada com 9 águas e 2 refrigerantes", !!vQ && Number(vQ.total) === 44 && itensQ === "2,9", vQ);
     // Sair: com item na venda, pergunta antes; depois volta para a tela de Vendas.
     await busca(page).fill("AGUA-01");
     await page.keyboard.press("Enter");
