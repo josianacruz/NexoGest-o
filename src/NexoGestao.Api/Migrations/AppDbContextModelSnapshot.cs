@@ -1987,6 +1987,10 @@ namespace NexoGestao.Api.Migrations
                     b.Property<DateTime?>("AvisoParadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CClassTrib")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
                     b.Property<string>("Categoria")
                         .HasColumnType("text");
 
@@ -1996,6 +2000,10 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int>("ConteudoMl")
                         .HasColumnType("integer");
+
+                    b.Property<string>("CstIbsCbs")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
 
                     b.Property<decimal>("Custo")
                         .HasColumnType("numeric");
@@ -2040,14 +2048,6 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
-                    b.Property<string>("CstIbsCbs")
-                        .HasMaxLength(3)
-                        .HasColumnType("character varying(3)");
-
-                    b.Property<string>("CClassTrib")
-                        .HasMaxLength(6)
-                        .HasColumnType("character varying(6)");
-
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2084,6 +2084,10 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Beneficio")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Caracteristicas")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -2119,15 +2123,43 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("OQueE")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Oferta")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ParaQuem")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime?>("PostadoEm")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal?>("Preco")
                         .HasColumnType("numeric");
 
+                    b.Property<string>("Problema")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("ProdutoTikTokId")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<string>("RoteiroCta")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("RoteiroDesenvolvimento")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("RoteiroGancho")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

@@ -32,9 +32,26 @@ public class ProdutoAfiliado
     // O que o anúncio mostra de verdade, um ponto por linha (ex.: "cintura alta"). Só isso entra na fala do vídeo.
     public string? Caracteristicas { get; set; }
 
+    // Roteiro do vídeo, nas palavras da afiliada. Os 5 primeiros alimentam as sugestões de gancho; os 3 últimos,
+    // quando preenchidos, são a fala final (ela edita como quiser) e os prompts do Flow seguem o que estiver aqui.
+    public string? OQueE { get; set; }        // "essa regata básica de suplex"
+    public string? ParaQuem { get; set; }     // "quer um básico que combina com tudo"
+    public string? Problema { get; set; }     // "blusa que marca e perde a forma"
+    public string? Beneficio { get; set; }    // "não marca, não amassa e vai com tudo"
+    public string? Oferta { get; set; }       // "sai por menos de R$ 19"
+    public string? RoteiroGancho { get; set; }
+    public string? RoteiroDesenvolvimento { get; set; }
+    public string? RoteiroCta { get; set; }
+
     public StatusProdutoAfiliado Status { get; set; } = StatusProdutoAfiliado.Ideia;
     public DateTime? PostadoEm { get; set; }
 
     public DateTime DataCadastro { get; set; } = DateTime.UtcNow;
     public DateTime DataUltimaAtualizacao { get; set; } = DateTime.UtcNow;
+}
+
+public static class GeradorLimites
+{
+    public const int Campo = 200;
+    public const int Fala = 400;
 }

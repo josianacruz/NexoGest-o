@@ -5,132 +5,168 @@ namespace NexoGestao.Api.Afiliados;
 
 public record NichoTikTok(string Nome, string Cenario, string Acao, string Hashtags);
 
+// O que a afiliada preenche para o roteiro (todos opcionais).
+public record CamposRoteiro(string? OQueE, string? ParaQuem, string? Problema, string? Beneficio, string? Oferta)
+{
+    public static CamposRoteiro De(ProdutoAfiliado p) => new(p.OQueE, p.ParaQuem, p.Problema, p.Beneficio, p.Oferta);
+}
+
+public record EstiloGancho(string Chave, string Nome, bool Disponivel, string? FaltaPreencher);
+
+public record SugestaoRoteiro(string Estilo, string Gancho, string Desenvolvimento, string Cta);
+
 public record ConteudoTikTok(
-    int Versao,
-    int TotalVersoes,
     string Gancho,
     string Desenvolvimento,
     string Cta,
-    string FalaCenaA,
-    string FalaCenaB,
+    bool Editado,
     string PromptCenaA,
     string PromptCenaB,
     string Legenda,
     string Hashtags,
-    List<string> Avisos);
+    List<string> Avisos,
+    CamposRoteiro Campos,
+    List<EstiloGancho> Estilos,
+    SugestaoRoteiro Sugestao);
 
-// Monta o roteiro de um vídeo curto do TikTok Shop (gancho, desenvolvimento e chamada para o carrinho) e os dois
-// prompts de 8 segundos prontos para colar no Flow (Veo), com a foto do produto como referência.
-// Regras: a fala só usa o que a afiliada cadastrou (nome, preço, vendas, pontos do anúncio); nunca inventa medida,
-// desconto, depoimento ou "últimas unidades". Tudo é montado na hora, sem IA paga e sem guardar nada.
+// Roteiro de vídeo curto do TikTok Shop em 3 partes, do jeito que os vídeos que vendem fazem:
+//  1. Gancho (cena A, 8 s): para o dedo com uma dor, um benefício, prova de venda, o público ou o preço. Nunca o título
+//     do anúncio ("Blusinha 1 unidade") nem uma lista de características.
+//  2. Desenvolvimento (cena B): o benefício em palavras de gente e a oferta.
+//  3. CTA: aponta para o produto vinculado (carrinho laranja), sem escassez inventada.
+// A fala usa só o que a afiliada escreveu (e o preço/vendas que ela cadastrou). As características do anúncio vão para
+// a descrição visual do prompt, para a IA desenhar o produto certo, e não para a fala.
 public static class GeradorConteudoTikTok
 {
-    public const int TotalVersoes = 4;
-    private const int MaxPalavrasPorCena = 22; // ~8 s de fala em português
+    private const int MaxPalavrasCenaB = 24; // ~8 s de fala em português
 
     public static readonly NichoTikTok[] Nichos =
     {
-        new("Moda feminina", "Bright bedroom with a full-length mirror, natural daylight", "wearing the product from the reference image, turns from the mirror to the camera", "#modafeminina #look #achadinhosdamoda"),
+        new("Moda feminina", "Bright bedroom with a full-length mirror, natural daylight", "wearing the product from the reference image", "#modafeminina #look #achadinhosdamoda"),
         new("Beleza e cuidados", "Clean bathroom vanity with soft warm light", "holding the product from the reference image next to her face", "#beleza #skincare #autocuidado"),
-        new("Casa e cozinha", "Clean, modern home kitchen in daylight", "holding the product from the reference image over the counter", "#casa #cozinha #organizacao"),
-        new("Fitness", "Small home workout corner with a yoga mat", "holding the product from the reference image", "#fitness #treino #vidasaudavel"),
-        new("Acessórios", "Vanity table by a window with natural light", "holding the product from the reference image close to the camera", "#acessorios #bijuterias #estilo"),
+        new("Casa e cozinha", "Clean, modern home kitchen in daylight", "using the product from the reference image on the counter", "#casa #cozinha #organizacao"),
+        new("Fitness", "Small home workout corner with a yoga mat", "using the product from the reference image", "#fitness #treino #vidasaudavel"),
+        new("Acessórios", "Vanity table by a window with natural light", "wearing the product from the reference image", "#acessorios #bijuterias #estilo"),
         new("Infantil", "Colorful, tidy kids' room, no children in the scene", "a mother holding the product from the reference image", "#maternidade #infantil #maedemenino"),
-        new("Pet", "Cozy living room with a friendly dog nearby", "showing the product from the reference image to the dog and then to the camera", "#pet #cachorro #petlovers"),
-        new("Eletrônicos", "Tidy desk with a laptop and soft lamp light", "holding the product from the reference image", "#tecnologia #gadgets #achadinhostech"),
-        new("Outros", "Bright, cozy living room in daylight", "holding the product from the reference image", "#achadinhos #utilidades"),
+        new("Pet", "Cozy living room with a friendly dog nearby", "showing the product from the reference image to the dog", "#pet #cachorro #petlovers"),
+        new("Eletrônicos", "Tidy desk with a laptop and soft lamp light", "using the product from the reference image", "#tecnologia #gadgets #achadinhostech"),
+        new("Outros", "Bright, cozy living room in daylight", "using the product from the reference image", "#achadinhos #utilidades"),
     };
 
     public static string NormalizarNicho(string? nicho) =>
         Nichos.FirstOrDefault(n => string.Equals(n.Nome, nicho?.Trim(), StringComparison.OrdinalIgnoreCase))?.Nome ?? "Outros";
 
-    // Palavras que o TikTok costuma barrar em anúncio de produto (promessa de saúde ou de resultado garantido).
     private static readonly string[] PalavrasArriscadas =
     {
         "emagrec", "queima gordura", "secar barriga", "cura", "trata ", "tratamento", "remédio", "milagr",
-        "garantid", "100%", "sem efeito colateral", "clareia mancha", "acaba com", "definitivo",
+        "garantid", "100%", "sem efeito colateral", "clareia mancha", "acaba com", "definitivo", "últimas unidades", "só hoje",
     };
 
     private static readonly CultureInfo PtBr = new("pt-BR");
 
-    public static ConteudoTikTok Gerar(ProdutoAfiliado p, int versao)
+    // Ordem = ordem dos botões na tela.
+    public static List<EstiloGancho> Estilos(ProdutoAfiliado p, CamposRoteiro c) => new()
     {
-        versao = ((versao % TotalVersoes) + TotalVersoes) % TotalVersoes;
-        var nicho = Nichos.First(n => n.Nome == NormalizarNicho(p.Nicho));
-        var nome = NomeCurto(p.Nome);
-        var pontos = Pontos(p.Caracteristicas);
-        var temVendas = p.Vendas is > 0;
+        new("dor", "Dor", Tem(c.Problema), Tem(c.Problema) ? null : "o problema que ele resolve"),
+        new("beneficio", "Benefício", Tem(c.Beneficio), Tem(c.Beneficio) ? null : "o principal benefício"),
+        new("prova", "Mais vendido", p.Vendas is >= 100, p.Vendas is >= 100 ? null : "as vendas (100 ou mais)"),
+        new("publico", "Para quem", Tem(c.ParaQuem), Tem(c.ParaQuem) ? null : "para quem é"),
+        new("preco", "Preço", p.Preco is > 0, p.Preco is > 0 ? null : "o preço"),
+    };
+
+    public static SugestaoRoteiro Sugerir(ProdutoAfiliado p, CamposRoteiro c, string? estilo)
+    {
+        var estilos = Estilos(p, c);
+        var escolhido = estilos.FirstOrDefault(e => e.Chave == estilo && e.Disponivel) ?? estilos.FirstOrDefault(e => e.Disponivel);
+        var chave = escolhido?.Chave ?? "generico";
+
+        var oque = Limpar(c.OQueE);              // "essa regata básica de suplex"
+        var oqueOuIsso = oque ?? "isso aqui";
         var preco = p.Preco is > 0 ? p.Preco.Value.ToString("C", PtBr).Replace("\u00A0", " ") : null;
 
-        // Sem "esse/essa": o sistema não sabe se o nome do produto é masculino ou feminino.
-        var gancho = versao switch
+        var gancho = chave switch
         {
-            0 when temVendas => $"{Maiuscula(nome)} com {Vendas(p.Vendas!.Value)} vendas no TikTok Shop. Olha o porquê.",
-            0 => $"Olha o que eu achei no TikTok Shop: {nome}.",
-            1 when preco is not null => $"{Maiuscula(nome)} por {preco}? Eu precisava te mostrar.",
-            1 => $"Para tudo e olha isso: {nome}.",
-            2 => $"Se você ainda não viu {nome} no TikTok Shop, precisa ver isso.",
-            _ when pontos.Count > 0 => $"Repara nesse detalhe: {pontos[0]}.",
-            _ => $"Olha de perto: {nome}.",
+            "dor" => $"Cansada de {Minuscula(Limpar(c.Problema)!)}? Então olha {oqueOuIsso}.",
+            "beneficio" => oque is null ? $"Achei uma coisa que {Minuscula(Limpar(c.Beneficio)!)}." : $"Achei {oque} que {Minuscula(Limpar(c.Beneficio)!)}.",
+            "prova" => $"{Maiuscula(oque ?? "Isso aqui")} já tem {Vendas(p.Vendas!.Value)} vendas no TikTok Shop, e eu entendi o porquê.",
+            "publico" => $"Se você {Minuscula(Limpar(c.ParaQuem)!)}, para tudo e olha {oqueOuIsso}.",
+            "preco" => $"{Maiuscula(oque ?? "Isso aqui")} por {preco}? Eu precisava te mostrar.",
+            _ => $"Olha o que eu achei no TikTok Shop.",
         };
 
-        var cta = versao switch
+        var cta = chave switch
         {
-            0 => "Clica no carrinho laranja e confere o preço de hoje.",
-            1 => "Toca no carrinho laranja aqui embaixo e garante o seu.",
-            2 => "Tá no carrinho laranja, corre lá conferir.",
-            _ => "Clica no carrinho laranja e escolhe o seu.",
+            "dor" or "publico" => "Deixei o link no carrinho laranja aqui embaixo.",
+            "prova" or "preco" => "Toca no carrinho laranja e confere o preço de hoje.",
+            _ => "O link tá no carrinho laranja, corre lá.",
         };
 
-        // Na versão 3 o 1º ponto já foi para o gancho; os outros vão para o desenvolvimento.
-        var pontosDoMeio = versao == 3 && pontos.Count > 0 ? pontos.Skip(1).ToList() : pontos;
-        var desenvolvimento = MontarDesenvolvimento(pontosDoMeio, MaxPalavrasPorCena - Palavras(cta));
+        // Desenvolvimento: o benefício (se o gancho não foi ele) e a oferta, sem passar de ~8 s com o CTA.
+        var partes = new List<string>();
+        if (Tem(c.Beneficio) && chave != "beneficio")
+            partes.Add(Frase(c.Beneficio!));
+        else if (Tem(c.Problema) && chave != "dor")
+            partes.Add($"Chega de {Minuscula(Limpar(c.Problema)!)}.");
+        if (Tem(c.Oferta))
+            partes.Add(Frase(c.Oferta!));
+        else if (preco is not null && chave != "preco")
+            partes.Add($"E sai por {preco}.");
+        if (partes.Count == 0)
+            partes.Add("Repara no acabamento de perto.");
 
-        var falaA = gancho;
+        while (partes.Count > 1 && Palavras(string.Join(' ', partes) + " " + cta) > MaxPalavrasCenaB)
+            partes.RemoveAt(partes.Count - 1);
+
+        return new SugestaoRoteiro(chave, gancho, string.Join(' ', partes), cta);
+    }
+
+    public static ConteudoTikTok Gerar(ProdutoAfiliado p, string? estilo = null)
+    {
+        var campos = CamposRoteiro.De(p);
+        var sugestao = Sugerir(p, campos, estilo);
+        var editado = Tem(p.RoteiroGancho) || Tem(p.RoteiroDesenvolvimento) || Tem(p.RoteiroCta);
+        // O que ela escreveu vai como está (só tira espaços sobrando), pontuação dela incluída.
+        var gancho = ComoEscreveu(p.RoteiroGancho) ?? sugestao.Gancho;
+        var desenvolvimento = ComoEscreveu(p.RoteiroDesenvolvimento) ?? sugestao.Desenvolvimento;
+        var cta = ComoEscreveu(p.RoteiroCta) ?? sugestao.Cta;
+
+        var nicho = Nichos.First(n => n.Nome == NormalizarNicho(p.Nicho));
+        var detalhes = Pontos(p.Caracteristicas);
+        var produtoVisual = detalhes.Count > 0
+            ? $"Product details to keep exactly as in the reference image: {string.Join(", ", detalhes)}."
+            : "Keep the product exactly as in the reference image.";
         var falaB = $"{desenvolvimento} {cta}";
 
         var promptA =
-            $"Vertical 9:16 video, 8 seconds. {nicho.Cenario}. A Brazilian woman in her late 20s, {nicho.Acao} " +
-            "(match the reference image exactly: same shape, colors, print and details; do not change or add anything to the product). " +
-            $"She looks at the camera and says in Brazilian Portuguese, cheerful and direct: \"{falaA}\" " +
+            $"Vertical 9:16 video, 8 seconds. {nicho.Cenario}. A Brazilian woman in her late 20s, {nicho.Acao}, looks straight at the camera " +
+            $"in the first second. {produtoVisual} Do not change the product's shape, colors, print or details, and do not add anything to it. " +
+            $"She says in Brazilian Portuguese, with energy, as if telling a friend: \"{gancho}\" " +
             "Realistic smartphone UGC style, slight handheld shake. No on-screen text, no subtitles, no logos, no music.";
         var promptB =
-            $"Vertical 9:16 video, 8 seconds. Same setting and same woman as the previous scene. She shows the product from the reference image up close, " +
-            "turning it slowly so the details are visible (match the reference image exactly; do not change the product). " +
+            $"Vertical 9:16 video, 8 seconds. Same setting and same woman as the previous scene. She shows the product up close and in use, " +
+            $"turning it slowly so the details are visible. {produtoVisual} " +
             $"She says in Brazilian Portuguese, warm and confident: \"{falaB}\" At the end she points down toward the bottom of the screen. " +
             "Realistic smartphone UGC style. No on-screen text, no subtitles, no logos, no music.";
 
-        var legenda = pontos.Count > 0
-            ? $"{Maiuscula(nome)}: {pontos[0]} 🧡 Confere no carrinho laranja!"
-            : $"{Maiuscula(nome)} 🧡 Confere no carrinho laranja!";
+        var legendaBase = Tem(campos.Beneficio) ? Frase(campos.Beneficio!).TrimEnd('.') : Maiuscula(Limpar(campos.OQueE) ?? "Achadinho do dia");
+        var legenda = $"{legendaBase} 🧡 Link no carrinho laranja!";
         var hashtags = $"#tiktokshop #achadinhos #achadosdotiktok {nicho.Hashtags}";
 
-        var avisos = new List<string>
-        {
-            "Na hora de postar, marque o vídeo como conteúdo feito com IA.",
-            "No Flow, use a opção que aceita imagem e mande a foto do produto junto. Gere a cena A e a B e junte no CapCut.",
-            "Confira se o produto no vídeo está igual ao real (cor, formato e detalhes). Se mudou, gere de novo.",
-        };
-        if (pontos.Count == 0)
-            avisos.Add("Sem os pontos do anúncio, a fala fica genérica. Cadastre 2 ou 3 pontos que o anúncio mostra.");
-        var textoTodo = $"{p.Nome} {p.Caracteristicas}".ToLowerInvariant() + " ";
+        var avisos = new List<string>();
+        if (!Tem(campos.OQueE))
+            avisos.Add("Preencha \"O que é\" do jeito que você falaria (ex.: essa regata básica de suplex), para a fala não usar o título do anúncio.");
+        if (!Tem(campos.Problema) && !Tem(campos.Beneficio))
+            avisos.Add("Preencha o problema que ele resolve ou o principal benefício: é isso que faz o gancho prender.");
+        avisos.Add("Na hora de postar, marque o vídeo como conteúdo feito com IA.");
+        avisos.Add("No Flow, use a opção que aceita imagem e mande a foto do produto junto. Gere a cena A e a B e junte no CapCut.");
+        avisos.Add("Confira se o produto no vídeo está igual ao real (cor, formato e detalhes). Se mudou, gere de novo.");
+        var textoTodo = $"{gancho} {desenvolvimento} {cta}".ToLowerInvariant() + " ";
         foreach (var palavra in PalavrasArriscadas.Where(w => textoTodo.Contains(w)).Take(3))
-            avisos.Add($"O TikTok barra promessa de saúde ou resultado garantido. Tire \"{palavra.Trim()}\" da fala antes de postar.");
+            avisos.Add($"O TikTok barra promessa de saúde, resultado garantido ou urgência falsa. Tire \"{palavra.Trim()}\" da fala antes de postar.");
+        if (Palavras(falaB) > 28)
+            avisos.Add("A fala da cena B passou de 8 segundos. Encurte o desenvolvimento para a IA não cortar no meio.");
 
-        return new ConteudoTikTok(versao, TotalVersoes, gancho, desenvolvimento, cta, falaA, falaB, promptA, promptB, legenda, hashtags, avisos);
-    }
-
-    // Nome dos anúncios do TikTok costuma ser enorme ("Calça Jeans Wide Leg Feminina Cintura Alta Lavagem Clara...").
-    // Na fala vão as 4 primeiras palavras, em minúsculas (exceto siglas).
-    public static string NomeCurto(string nome)
-    {
-        var palavras = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(w => w.Trim(',', '.', '|', '-', '/', '!', '[', ']', '(', ')'))
-            .Where(w => w.Length > 0)
-            .Take(4)
-            .Select(w => w.Length > 1 && w.All(c => !char.IsLetter(c) || char.IsUpper(c)) && w.Length <= 4 ? w : w.ToLower(PtBr));
-        var curto = string.Join(' ', palavras);
-        return curto.Length == 0 ? "produto" : curto;
+        return new ConteudoTikTok(gancho, desenvolvimento, cta, editado, promptA, promptB, legenda, hashtags, avisos, campos, Estilos(p, campos), sugestao);
     }
 
     public static List<string> Pontos(string? caracteristicas) =>
@@ -138,35 +174,30 @@ public static class GeradorConteudoTikTok
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(l => l.TrimStart('-', '•', '*', ' ').TrimEnd('.', ';', ',').Trim())
             .Where(l => l.Length > 0)
-            .Select(l => char.ToLower(l[0], PtBr) + l[1..])
-            .Take(5)
+            .Take(6)
             .ToList();
 
-    private static string MontarDesenvolvimento(List<string> pontos, int maxPalavras)
+    private static bool Tem(string? s) => !string.IsNullOrWhiteSpace(s);
+
+    private static string? Limpar(string? s)
     {
-        var usados = new List<string>();
-        foreach (var ponto in pontos.Take(3))
-        {
-            var tentativa = Juntar(usados.Append(ponto).ToList());
-            if (Palavras($"Tem {tentativa}.") > maxPalavras)
-                break;
-            usados.Add(ponto);
-        }
-        return usados.Count == 0 ? "Repara nos detalhes de perto." : $"Tem {Juntar(usados)}.";
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        return string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim().TrimEnd('.', '!', '?', ';', ',');
     }
 
-    private static string Juntar(List<string> itens) => itens.Count switch
-    {
-        0 => "",
-        1 => itens[0],
-        _ => string.Join(", ", itens.Take(itens.Count - 1)) + " e " + itens[^1],
-    };
+    private static string? ComoEscreveu(string? s) =>
+        string.IsNullOrWhiteSpace(s) ? null : string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static string Frase(string s) => Maiuscula(Limpar(s)!) + ".";
 
     private static int Palavras(string texto) => texto.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
 
     private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0], PtBr) + s[1..];
 
-    // Arredonda para baixo, para a fala nunca dizer mais do que o número real: 1.450 vira "mais de 1 mil".
+    // Só a 1ª letra (mantém siglas e nomes do meio como ela escreveu).
+    private static string Minuscula(string s) => s.Length > 1 && char.IsUpper(s[1]) ? s : (s.Length == 0 ? s : char.ToLower(s[0], PtBr) + s[1..]);
+
+    // Arredonda para baixo, para a fala nunca dizer mais do que o número real: 3.800 vira "mais de 3 mil".
     public static string Vendas(int n)
     {
         var (base_, texto) = n switch
