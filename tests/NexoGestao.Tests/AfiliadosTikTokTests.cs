@@ -93,14 +93,14 @@ public class AfiliadosTikTokTests
         ParaQuem = preenchida ? "quer um básico que combina com tudo" : null,
         Problema = preenchida ? "blusa que marca e perde a forma" : null,
         Beneficio = preenchida ? "não marca, não amassa e vai com tudo" : null,
-        Oferta = preenchida ? "sai por menos de R$ 19" : null,
+        Oferta = preenchida ? "tem frete grátis" : null,
     };
 
     [Fact]
     public void Gancho_nunca_usa_o_titulo_do_anuncio_nem_lista_caracteristicas()
     {
         foreach (var preenchida in new[] { true, false })
-            foreach (var estilo in new[] { "dor", "beneficio", "prova", "publico", "preco", null })
+            foreach (var estilo in new[] { "dor", "beneficio", "prova", "publico", null })
             {
                 var c = GeradorConteudoTikTok.Gerar(Blusinha(preenchida), estilo);
                 var fala = $"{c.Gancho} {c.Desenvolvimento} {c.Cta}";
@@ -109,15 +109,16 @@ public class AfiliadosTikTokTests
                 Assert.DoesNotContain("Suplex", fala); // característica crua não vira fala
                 Assert.DoesNotContain("Tem regata", fala);
                 Assert.Contains("carrinho laranja", c.Cta);
+                Assert.False(GeradorConteudoTikTok.FalaPreco(fala), fala); // nunca fala o preço
+                Assert.DoesNotContain("18,90", c.Prompt);
             }
     }
 
     [Theory]
     [InlineData("dor", "Cansada de blusa que marca e perde a forma? Então olha essa regata básica de suplex.")]
     [InlineData("beneficio", "Achei essa regata básica de suplex que não marca, não amassa e vai com tudo.")]
-    [InlineData("prova", "Essa regata básica de suplex já tem mais de 3 mil vendas no TikTok Shop, e eu entendi o porquê.")]
+    [InlineData("prova", "Essa regata básica de suplex já vendeu mais de 3 mil, e eu entendi o porquê.")]
     [InlineData("publico", "Se você quer um básico que combina com tudo, para tudo e olha essa regata básica de suplex.")]
-    [InlineData("preco", "Essa regata básica de suplex por R$ 18,90? Eu precisava te mostrar.")]
     public void Cada_estilo_de_gancho_usa_o_que_ela_escreveu(string estilo, string gancho)
     {
         var s = GeradorConteudoTikTok.Gerar(Blusinha(), estilo).Sugestao;
@@ -126,27 +127,65 @@ public class AfiliadosTikTokTests
     }
 
     [Fact]
-    public void Desenvolvimento_fala_beneficio_e_oferta_e_cabe_em_8_segundos()
+    public void Desenvolvimento_fala_beneficio_e_oferta_e_tudo_cabe_em_10_segundos()
     {
         var dor = GeradorConteudoTikTok.Gerar(Blusinha(), "dor");
-        Assert.Equal("Não marca, não amassa e vai com tudo. Sai por menos de R$ 19.", dor.Desenvolvimento);
+        Assert.Equal("Não marca, não amassa e vai com tudo.", dor.Desenvolvimento); // a oferta sai para caber em 10 s
         var beneficio = GeradorConteudoTikTok.Gerar(Blusinha(), "beneficio");
-        Assert.Equal("Chega de blusa que marca e perde a forma. Sai por menos de R$ 19.", beneficio.Desenvolvimento);
-        foreach (var e in new[] { "dor", "beneficio", "prova", "publico", "preco" })
-        {
-            var c = GeradorConteudoTikTok.Gerar(Blusinha(), e);
-            Assert.True($"{c.Desenvolvimento} {c.Cta}".Split(' ').Length <= 24, e);
-        }
+        Assert.Equal("Chega de blusa que marca e perde a forma.", beneficio.Desenvolvimento);
+        foreach (var e in new[] { "dor", "beneficio", "prova", "publico" })
+            foreach (var preenchida in new[] { true, false })
+            {
+                var c = GeradorConteudoTikTok.Gerar(Blusinha(preenchida), e);
+                Assert.True($"{c.Gancho} {c.Desenvolvimento} {c.Cta}".Split(' ').Length <= GeradorConteudoTikTok.MaxPalavras, $"{e} {preenchida}: {c.Gancho} {c.Desenvolvimento} {c.Cta}");
+            }
+    }
+
+    [Fact]
+    public void Qualquer_produto_da_tabela_sai_sem_preco_e_cabe_em_10_segundos()
+    {
+        var longos = new List<string>();
+        foreach (var tipo in AutoRoteiro.Tipos)
+            foreach (var estilo in new[] { "dor", "beneficio", "prova", "publico" })
+            {
+                var p = new ProdutoAfiliado { Nome = tipo.Palavras[0], Preco = 49.9m, Vendas = 12000 };
+                p.Nicho = AutoRoteiro.DetectarNicho(p.Nome, null, null);
+                var c = GeradorConteudoTikTok.Gerar(p, estilo);
+                var fala = $"{c.Gancho} {c.Desenvolvimento} {c.Cta}";
+                Assert.False(GeradorConteudoTikTok.FalaPreco(fala), fala);
+                Assert.DoesNotContain("49,90", c.Prompt);
+                Assert.Contains(fala, c.Prompt);
+                if (fala.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > GeradorConteudoTikTok.MaxPalavras)
+                    longos.Add($"{estilo}: {fala}");
+            }
+        Assert.True(longos.Count == 0, string.Join("\n", longos));
+    }
+
+    [Theory]
+    [InlineData("Sai por R$ 19.", true)]
+    [InlineData("Tá 18,90 hoje.", true)]
+    [InlineData("Só 19 reais.", true)]
+    [InlineData("Já tem mais de 3 mil vendas.", false)]
+    [InlineData("Toca no carrinho laranja e confere o preço de hoje.", false)]
+    public void Percebe_preco_na_fala(string fala, bool tem) => Assert.Equal(tem, GeradorConteudoTikTok.FalaPreco(fala));
+
+    [Fact]
+    public void Preco_que_ela_escreveu_na_fala_gera_aviso()
+    {
+        var p = Blusinha();
+        p.RoteiroDesenvolvimento = "E sai por R$ 18,90.";
+        Assert.Contains(GeradorConteudoTikTok.Gerar(p).Avisos, a => a.StartsWith("Tire o preço da fala"));
+        Assert.DoesNotContain(GeradorConteudoTikTok.Gerar(Blusinha()).Avisos, a => a.StartsWith("Tire o preço da fala"));
     }
 
     [Fact]
     public void Caracteristicas_vao_para_a_imagem_e_o_prompt_segue_a_fala()
     {
         var c = GeradorConteudoTikTok.Gerar(Blusinha(), "dor");
-        Assert.Contains("Regata feminina, Básica, Suplex, Sem manga, Gola redonda", c.PromptCenaA);
-        Assert.Contains(c.Gancho, c.PromptCenaA);
-        Assert.Contains($"{c.Desenvolvimento} {c.Cta}", c.PromptCenaB);
-        Assert.Contains("9:16", c.PromptCenaA);
+        Assert.Contains("Regata feminina, Básica, Suplex, Sem manga, Gola redonda", c.Prompt);
+        Assert.Contains($"\"{c.Gancho} {c.Desenvolvimento} {c.Cta}\"", c.Prompt); // um prompt só com a fala inteira
+        Assert.Contains("9:16", c.Prompt);
+        Assert.Contains("10 seconds", c.Prompt);
         Assert.Contains("#modafeminina", c.Hashtags);
         Assert.Equal("Não marca, não amassa e vai com tudo 🧡 Link no carrinho laranja!", c.Legenda);
         Assert.False(c.Editado);
@@ -161,9 +200,9 @@ public class AfiliadosTikTokTests
         var c = GeradorConteudoTikTok.Gerar(p);
         Assert.True(c.Editado);
         Assert.Equal("Para de comprar regata que deforma na primeira lavada!", c.Gancho);
-        Assert.Contains("\"Para de comprar regata que deforma na primeira lavada!\"", c.PromptCenaA);
-        Assert.Contains("Corre no carrinho laranja", c.PromptCenaB);
-        Assert.Equal("Não marca, não amassa e vai com tudo. Sai por menos de R$ 19.", c.Desenvolvimento); // o resto segue a sugestão
+        Assert.Contains("\"Para de comprar regata que deforma na primeira lavada! ", c.Prompt);
+        Assert.Contains("Corre no carrinho laranja", c.Prompt);
+        Assert.Equal("Não marca, não amassa e vai com tudo.", c.Desenvolvimento); // o resto segue a sugestão
     }
 
     [Fact]
@@ -172,11 +211,11 @@ public class AfiliadosTikTokTests
         var c = GeradorConteudoTikTok.Gerar(Blusinha(false));
         Assert.Equal("essa blusinha de suplex", c.Campos.OQueE);
         Assert.Equal("Cansada de abrir o guarda-roupa e não ter o que vestir? Então olha essa blusinha de suplex.", c.Gancho);
-        Assert.Equal("Combina com calça, short e saia. Tá saindo por R$ 18,90.", c.Desenvolvimento);
+        Assert.Equal("Combina com calça, short e saia.", c.Desenvolvimento);
         Assert.Contains("carrinho laranja", c.Cta);
         Assert.All(c.Estilos, e => Assert.True(e.Disponivel, e.Chave));
         Assert.Contains(c.Avisos, a => a.Contains("Preenchi sozinho"));
-        Assert.Contains(c.Gancho, c.PromptCenaA);
+        Assert.Contains(c.Gancho, c.Prompt);
 
         // O que ela escreveu vale mais que o automático.
         var p = Blusinha(false);
@@ -365,8 +404,8 @@ public class AfiliadosTikTokTests
         Assert.IsType<NotFoundObjectResult>(await Tela(db, "outra").MudarStatus(2, id, new("Postado")));
         Assert.IsType<ForbidResult>(await Tela(db, "sem").Listar(3, null, null)); // Afiliados desligado
 
-        var conteudo = Assert.IsType<OkObjectResult>(await Tela(db).Conteudo(1, id, "preco"));
-        Assert.Equal("preco", Json(conteudo.Value).GetProperty("Sugestao").GetProperty("Estilo").GetString());
+        var conteudo = Assert.IsType<OkObjectResult>(await Tela(db).Conteudo(1, id, "prova"));
+        Assert.Equal("prova", Json(conteudo.Value).GetProperty("Sugestao").GetProperty("Estilo").GetString());
         Assert.IsType<NotFoundObjectResult>(await Tela(db, "outra").SalvarRoteiro(2, id, new("x", null, null, null, null, null, null, null)));
         Assert.IsType<NotFoundObjectResult>(await Tela(db, "outra").Sugerir(2, id, new("x", null, null, null, null, null)));
         Assert.IsType<NoContentResult>(await Tela(db).Excluir(1, id));

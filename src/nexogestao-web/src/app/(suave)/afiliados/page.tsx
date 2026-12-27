@@ -33,7 +33,7 @@ type Form = typeof formVazio;
 const numeroParaCampo = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
 
 // Afiliada do TikTok Shop: guarda os produtos por nicho, mostra os campeões (mais vendas, mais ganho por venda)
-// e entrega o roteiro (gancho, desenvolvimento e carrinho laranja) com os prompts prontos para colar no Flow.
+// e entrega o roteiro (gancho, desenvolvimento e carrinho laranja) com o prompt pronto para colar no Flow.
 export default function AfiliadosPage() {
   const { empresa, api } = useEmpresa();
   const [produtos, setProdutos] = useState<Produto[]>([]);

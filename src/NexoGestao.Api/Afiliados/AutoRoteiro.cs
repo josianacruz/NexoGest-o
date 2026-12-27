@@ -14,7 +14,7 @@ public record TipoDeProduto(string[] Palavras, string Nicho, string Falado, stri
 // avisa para conferir antes de postar.
 public static partial class AutoRoteiro
 {
-    private static readonly TipoDeProduto[] Tipos =
+    public static readonly IReadOnlyList<TipoDeProduto> Tipos = new TipoDeProduto[]
     {
         // Moda
         new(new[] { "regata" }, "Moda feminina", "essa regata", "quer um básico que combina com tudo", "não ter o que vestir no calor", "é leve e vai com tudo"),
@@ -113,7 +113,7 @@ public static partial class AutoRoteiro
         var noNome = $" {SemAcento(nome)} ";
         var nasCaracteristicas = $" {SemAcento(caracteristicas)} ";
         var achados = new List<(int Indice, TipoDeProduto Tipo, bool NoNome, int Inicio, int Fim)>();
-        for (var i = 0; i < Tipos.Length; i++)
+        for (var i = 0; i < Tipos.Count; i++)
             foreach (var palavra in Tipos[i].Palavras.Select(SemAcento))
                 foreach (var (texto, ehNome) in new[] { (noNome, true), (nasCaracteristicas, false) })
                 {
@@ -150,14 +150,12 @@ public static partial class AutoRoteiro
             oque = material is null ? tipo.Falado : $"{tipo.Falado} de {material}";
         }
 
-        var preco = p.Preco is > 0 ? p.Preco.Value.ToString("C", new CultureInfo("pt-BR")).Replace("\u00A0", " ") : null;
-
         return new CamposRoteiro(
             Tem(dela.OQueE) ? dela.OQueE : oque ?? "esse achadinho",
             Tem(dela.ParaQuem) ? dela.ParaQuem : tipo?.ParaQuem ?? nicho.ParaQuem,
             Tem(dela.Problema) ? dela.Problema : tipo?.Problema ?? nicho.Problema,
             Tem(dela.Beneficio) ? dela.Beneficio : tipo?.Beneficio ?? nicho.Beneficio,
-            Tem(dela.Oferta) ? dela.Oferta : preco is null ? null : $"tá saindo por {preco}");
+            Tem(dela.Oferta) ? dela.Oferta : null); // nunca o preço na fala: ele muda no TikTok
     }
 
     // O que dá para tirar do texto que o app do TikTok copia ao compartilhar: o nome (o que sobra tirando o link,

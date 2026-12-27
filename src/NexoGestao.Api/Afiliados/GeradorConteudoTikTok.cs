@@ -20,8 +20,7 @@ public record ConteudoTikTok(
     string Desenvolvimento,
     string Cta,
     bool Editado,
-    string PromptCenaA,
-    string PromptCenaB,
+    string Prompt,
     string Legenda,
     string Hashtags,
     List<string> Avisos,
@@ -30,15 +29,17 @@ public record ConteudoTikTok(
     SugestaoRoteiro Sugestao);
 
 // Roteiro de vídeo curto do TikTok Shop em 3 partes, do jeito que os vídeos que vendem fazem:
-//  1. Gancho (cena A, 8 s): para o dedo com uma dor, um benefício, prova de venda, o público ou o preço. Nunca o título
-//     do anúncio ("Blusinha 1 unidade") nem uma lista de características.
-//  2. Desenvolvimento (cena B): o benefício em palavras de gente e a oferta.
-//  3. CTA: aponta para o produto vinculado (carrinho laranja), sem escassez inventada.
-// A fala usa só o que a afiliada escreveu (e o preço/vendas que ela cadastrou). As características do anúncio vão para
-// a descrição visual do prompt, para a IA desenhar o produto certo, e não para a fala.
+//  1. Gancho (0 a 3 s): para o dedo com uma dor, um benefício, prova de venda ou o público. Nunca o título do anúncio
+//     ("Blusinha 1 unidade") nem uma lista de características.
+//  2. Desenvolvimento (3 a 8 s): o benefício em palavras de gente.
+//  3. CTA (8 a 10 s): aponta para o produto vinculado (carrinho laranja), sem escassez inventada.
+// Tudo num prompt só de 10 segundos (o Flow gera de 3 a 10 s sem plano pago, no Omni Flash).
+// Nunca fala o preço: ele muda no TikTok e o vídeo fica errado. Quem quiser ver o preço vai no carrinho laranja.
+// As características do anúncio vão para a descrição visual do prompt, para a IA desenhar o produto certo, e não para a fala.
 public static class GeradorConteudoTikTok
 {
-    private const int MaxPalavrasCenaB = 24; // ~8 s de fala em português
+    public const int Segundos = 10;
+    public const int MaxPalavras = 30; // ~10 s de fala animada em português
 
     public static readonly NichoTikTok[] Nichos =
     {
@@ -71,7 +72,6 @@ public static class GeradorConteudoTikTok
         new("beneficio", "Benefício", Tem(c.Beneficio), Tem(c.Beneficio) ? null : "o principal benefício"),
         new("prova", "Mais vendido", p.Vendas is >= 100, p.Vendas is >= 100 ? null : "as vendas (100 ou mais)"),
         new("publico", "Para quem", Tem(c.ParaQuem), Tem(c.ParaQuem) ? null : "para quem é"),
-        new("preco", "Preço", p.Preco is > 0, p.Preco is > 0 ? null : "o preço"),
     };
 
     public static SugestaoRoteiro Sugerir(ProdutoAfiliado p, CamposRoteiro c, string? estilo)
@@ -82,26 +82,24 @@ public static class GeradorConteudoTikTok
 
         var oque = Limpar(c.OQueE);              // "essa regata básica de suplex"
         var oqueOuIsso = oque ?? "isso aqui";
-        var preco = p.Preco is > 0 ? p.Preco.Value.ToString("C", PtBr).Replace("\u00A0", " ") : null;
 
         var gancho = chave switch
         {
             "dor" => $"Cansada de {Minuscula(Limpar(c.Problema)!)}? Então olha {oqueOuIsso}.",
             "beneficio" => oque is null ? $"Achei uma coisa que {Minuscula(Limpar(c.Beneficio)!)}." : $"Achei {oque} que {Minuscula(Limpar(c.Beneficio)!)}.",
-            "prova" => $"{Maiuscula(oque ?? "Isso aqui")} já tem {Vendas(p.Vendas!.Value)} vendas no TikTok Shop, e eu entendi o porquê.",
+            "prova" => $"{Maiuscula(oque ?? "Isso aqui")} já vendeu {Vendas(p.Vendas!.Value)}, e eu entendi o porquê.",
             "publico" => $"Se você {Minuscula(Limpar(c.ParaQuem)!)}, para tudo e olha {oqueOuIsso}.",
-            "preco" => $"{Maiuscula(oque ?? "Isso aqui")} por {preco}? Eu precisava te mostrar.",
             _ => $"Olha o que eu achei no TikTok Shop.",
         };
 
         var cta = chave switch
         {
-            "dor" or "publico" => "Deixei o link no carrinho laranja aqui embaixo.",
-            "prova" or "preco" => "Toca no carrinho laranja e confere o preço de hoje.",
-            _ => "O link tá no carrinho laranja, corre lá.",
+            "dor" or "publico" => "O link tá no carrinho laranja.",
+            "prova" => "Confere o preço no carrinho laranja.",
+            _ => "Corre no carrinho laranja.",
         };
 
-        // Desenvolvimento: o benefício (se o gancho não foi ele) e a oferta, sem passar de ~8 s com o CTA.
+        // Desenvolvimento: o benefício (se o gancho não foi ele) e a oferta, sem passar de ~10 s com gancho e CTA.
         var partes = new List<string>();
         if (Tem(c.Beneficio) && chave != "beneficio")
             partes.Add(Frase(c.Beneficio!));
@@ -109,12 +107,12 @@ public static class GeradorConteudoTikTok
             partes.Add($"Chega de {Minuscula(Limpar(c.Problema)!)}.");
         if (Tem(c.Oferta))
             partes.Add(Frase(c.Oferta!));
-        else if (preco is not null && chave != "preco")
-            partes.Add($"E sai por {preco}.");
         if (partes.Count == 0)
             partes.Add("Repara no acabamento de perto.");
 
-        while (partes.Count > 1 && Palavras(string.Join(' ', partes) + " " + cta) > MaxPalavrasCenaB)
+        if (Palavras($"{gancho} {string.Join(' ', partes)} {cta}") > MaxPalavras)
+            cta = "Link no carrinho laranja."; // CTA curto para caber nos 10 s
+        while (partes.Count > 1 && Palavras($"{gancho} {string.Join(' ', partes)} {cta}") > MaxPalavras)
             partes.RemoveAt(partes.Count - 1);
 
         return new SugestaoRoteiro(chave, gancho, string.Join(' ', partes), cta);
@@ -136,18 +134,16 @@ public static class GeradorConteudoTikTok
         var produtoVisual = detalhes.Count > 0
             ? $"Product details to keep exactly as in the reference image: {string.Join(", ", detalhes)}."
             : "Keep the product exactly as in the reference image.";
-        var falaB = $"{desenvolvimento} {cta}";
+        var fala = $"{gancho} {desenvolvimento} {cta}";
 
-        var promptA =
-            $"Vertical 9:16 video, 8 seconds. {nicho.Cenario}. A Brazilian woman in her late 20s, {nicho.Acao}, looks straight at the camera " +
-            $"in the first second. {produtoVisual} Do not change the product's shape, colors, print or details, and do not add anything to it. " +
-            $"She says in Brazilian Portuguese, with energy, as if telling a friend: \"{gancho}\" " +
-            "Realistic smartphone UGC style, slight handheld shake. No on-screen text, no subtitles, no logos, no music.";
-        var promptB =
-            $"Vertical 9:16 video, 8 seconds. Same setting and same woman as the previous scene. She shows the product up close and in use, " +
-            $"turning it slowly so the details are visible. {produtoVisual} " +
-            $"She says in Brazilian Portuguese, warm and confident: \"{falaB}\" At the end she points down toward the bottom of the screen. " +
-            "Realistic smartphone UGC style. No on-screen text, no subtitles, no logos, no music.";
+        var prompt =
+            $"Vertical 9:16 video, {Segundos} seconds, one continuous shot. {nicho.Cenario}. A Brazilian woman in her late 20s, {nicho.Acao}. " +
+            $"{produtoVisual} Do not change the product's shape, colors, print or details, and do not add anything to it. " +
+            "0-3 s: she looks straight at the camera and says the first sentence with energy, as if telling a friend. " +
+            "3-8 s: she shows the product up close and in use, turning it slowly so the details are visible. " +
+            "8-10 s: she smiles and points down toward the bottom of the screen. " +
+            $"She speaks Brazilian Portuguese the whole time, natural and warm, and says exactly: \"{fala}\" " +
+            "Realistic smartphone UGC style, slight handheld shake. No on-screen text, no subtitles, no logos, no music, no prices.";
 
         var legendaBase = Tem(campos.Beneficio) ? Frase(campos.Beneficio!).TrimEnd('.') : Maiuscula(Limpar(campos.OQueE) ?? "Achadinho do dia");
         var legenda = $"{legendaBase} 🧡 Link no carrinho laranja!";
@@ -157,15 +153,17 @@ public static class GeradorConteudoTikTok
         if (!Tem(dela.OQueE) || !Tem(dela.Problema) || !Tem(dela.Beneficio))
             avisos.Add("Preenchi sozinho pelo nome do anúncio. Confira se o problema e o benefício combinam com o produto antes de postar.");
         avisos.Add("Na hora de postar, marque o vídeo como conteúdo feito com IA.");
-        avisos.Add("No Flow, use a opção que aceita imagem e mande a foto do produto junto. Gere a cena A e a B e junte no CapCut.");
+        avisos.Add("No Flow, escolha o Omni Flash, 10 segundos e mande a foto do produto junto. Sem plano pago, o de 360p gasta menos crédito.");
         avisos.Add("Confira se o produto no vídeo está igual ao real (cor, formato e detalhes). Se mudou, gere de novo.");
         var textoTodo = $"{gancho} {desenvolvimento} {cta}".ToLowerInvariant() + " ";
         foreach (var palavra in PalavrasArriscadas.Where(w => textoTodo.Contains(w)).Take(3))
             avisos.Add($"O TikTok barra promessa de saúde, resultado garantido ou urgência falsa. Tire \"{palavra.Trim()}\" da fala antes de postar.");
-        if (Palavras(falaB) > 28)
-            avisos.Add("A fala da cena B passou de 8 segundos. Encurte o desenvolvimento para a IA não cortar no meio.");
+        if (FalaPreco(fala))
+            avisos.Add("Tire o preço da fala: ele muda no TikTok e o vídeo fica errado. Quem quiser saber vai no carrinho laranja.");
+        if (Palavras(fala) > MaxPalavras)
+            avisos.Add("A fala passou de 10 segundos. Encurte o desenvolvimento para a IA não cortar no meio.");
 
-        return new ConteudoTikTok(gancho, desenvolvimento, cta, editado, promptA, promptB, legenda, hashtags, avisos, campos, Estilos(p, campos), sugestao);
+        return new ConteudoTikTok(gancho, desenvolvimento, cta, editado, prompt, legenda, hashtags, avisos, campos, Estilos(p, campos), sugestao);
     }
 
     public static List<string> Pontos(string? caracteristicas) =>
@@ -177,6 +175,10 @@ public static class GeradorConteudoTikTok
             .ToList();
 
     private static bool Tem(string? s) => !string.IsNullOrWhiteSpace(s);
+
+    // "R$ 19", "19,90", "19 reais", "por 19".
+    public static bool FalaPreco(string texto) =>
+        System.Text.RegularExpressions.Regex.IsMatch(texto, @"R\$|\d+[.,]\d{2}\b|\d+\s*(reais|real|conto)\b|\bpor\s+\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static string? Limpar(string? s)
     {
