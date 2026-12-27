@@ -27,7 +27,7 @@ interface Produto {
 
 const SELO: Record<StatusAfiliado, string> = { Ideia: SUAVE.seloNeutro, VideoFeito: SUAVE.seloInfo, Postado: SUAVE.seloOk };
 
-const formVazio = { link: "", nome: "", nicho: "Moda feminina", preco: "", comissao: "", vendas: "", imagemUrl: "", caracteristicas: "" };
+const formVazio = { link: "", nome: "", nicho: "", preco: "", comissao: "", vendas: "", imagemUrl: "", caracteristicas: "" };
 type Form = typeof formVazio;
 
 const numeroParaCampo = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
@@ -104,7 +104,6 @@ export default function AfiliadosPage() {
     e.preventDefault();
     if (salvando || !editando) return;
     if (!temLinkDoTikTok(form.link)) return setErroForm("Cole o link do produto do TikTok Shop (botão Compartilhar > Copiar link).");
-    if (!form.nome.trim()) return setErroForm("Escreva o nome do produto.");
     const preco = numeroDigitado(form.preco);
     const comissao = numeroDigitado(form.comissao);
     const vendas = vendasDigitadas(form.vendas);
@@ -117,8 +116,8 @@ export default function AfiliadosPage() {
     try {
       const corpo = JSON.stringify({
         link: form.link.trim(),
-        nome: form.nome.trim(),
-        nicho: form.nicho,
+        nome: form.nome.trim() || null,
+        nicho: form.nicho || null,
         preco,
         comissaoPercentual: comissao,
         vendas,
@@ -133,8 +132,12 @@ export default function AfiliadosPage() {
         const d = await res.json().catch(() => null);
         return setErroForm(d?.mensagem ?? "Não consegui salvar. Tente de novo.");
       }
+      const eraNovo = editando === "novo";
+      const criado = eraNovo ? await res.json().catch(() => null) : null;
       setEditando(null);
       await carregar();
+      // Produto novo: já abre o roteiro pronto, sem ela precisar preencher nada.
+      if (eraNovo && criado?.id) abrirRoteiro({ id: criado.id, nome: form.nome.trim() || "Produto novo" } as Produto);
     } catch (err) {
       setErroForm(textoDoErro(err, "Não consegui salvar. Tente de novo."));
     } finally {
@@ -315,21 +318,23 @@ export default function AfiliadosPage() {
           <form onSubmit={salvar} className="grid gap-4">
             <div>
               <label htmlFor="af-link" className={SUAVE.rotulo}>
-                Link do produto (Compartilhar &gt; Copiar link)
+                Cole aqui o link do produto (Compartilhar &gt; Copiar link)
               </label>
-              <input id="af-link" className={SUAVE.campo} {...campo("link")} placeholder="https://vt.tiktok.com/..." autoComplete="off" inputMode="url" />
+              <textarea id="af-link" className={`${SUAVE.campo} h-20 py-3`} {...campo("link")} placeholder="https://vt.tiktok.com/..." autoComplete="off" />
+              <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>Pode colar o texto inteiro que o TikTok copia. O nome e o preço que vierem nele eu já aproveito.</p>
             </div>
             <div>
               <label htmlFor="af-nome" className={SUAVE.rotulo}>
-                Nome do produto
+                Nome do produto (se não veio no texto)
               </label>
-              <input id="af-nome" className={SUAVE.campo} {...campo("nome")} maxLength={200} placeholder="Calça jeans wide leg cintura alta" />
+              <input id="af-nome" className={SUAVE.campo} {...campo("nome")} maxLength={200} placeholder="Regata feminina básica suplex" />
             </div>
             <div>
               <label htmlFor="af-nicho" className={SUAVE.rotulo}>
                 Nicho
               </label>
               <select id="af-nicho" className={SUAVE.campo} {...campo("nicho")}>
+                <option value="">Descobrir pelo nome</option>
                 {nichos.map((n) => (
                   <option key={n} value={n}>
                     {n}

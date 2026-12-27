@@ -167,18 +167,54 @@ public class AfiliadosTikTokTests
     }
 
     [Fact]
-    public void Sem_campos_preenchidos_avisa_e_so_libera_os_estilos_que_tem_dado()
+    public void Sem_preencher_nada_o_roteiro_sai_pronto_pelo_nome_do_anuncio()
     {
         var c = GeradorConteudoTikTok.Gerar(Blusinha(false));
-        Assert.Contains(c.Avisos, a => a.Contains("O que é"));
-        Assert.Contains(c.Avisos, a => a.Contains("problema que ele resolve"));
-        Assert.Equal(new[] { "prova", "preco" }, c.Estilos.Where(e => e.Disponivel).Select(e => e.Chave));
-        Assert.Equal("Isso aqui já tem mais de 3 mil vendas no TikTok Shop, e eu entendi o porquê.", c.Gancho);
-        Assert.Equal("E sai por R$ 18,90.", c.Desenvolvimento);
+        Assert.Equal("essa blusinha de suplex", c.Campos.OQueE);
+        Assert.Equal("Cansada de abrir o guarda-roupa e não ter o que vestir? Então olha essa blusinha de suplex.", c.Gancho);
+        Assert.Equal("Combina com calça, short e saia. Tá saindo por R$ 18,90.", c.Desenvolvimento);
+        Assert.Contains("carrinho laranja", c.Cta);
+        Assert.All(c.Estilos, e => Assert.True(e.Disponivel, e.Chave));
+        Assert.Contains(c.Avisos, a => a.Contains("Preenchi sozinho"));
+        Assert.Contains(c.Gancho, c.PromptCenaA);
 
-        var vazio = GeradorConteudoTikTok.Gerar(new ProdutoAfiliado { Nome = "Garrafa", Nicho = "xyz" });
-        Assert.Equal("generico", vazio.Sugestao.Estilo);
+        // O que ela escreveu vale mais que o automático.
+        var p = Blusinha(false);
+        p.Problema = "blusa que marca";
+        Assert.StartsWith("Cansada de blusa que marca?", GeradorConteudoTikTok.Gerar(p).Gancho);
+
+        var vazio = GeradorConteudoTikTok.Gerar(new ProdutoAfiliado { Nome = "Kit 3 unidades", Nicho = "xyz" });
+        Assert.Equal("esse achadinho", vazio.Campos.OQueE);
         Assert.Contains("#achadinhos #utilidades", vazio.Hashtags);
+    }
+
+    [Theory]
+    [InlineData("Calça Legging Fitness Cintura Alta", null, "essa legging", "Fitness")]
+    [InlineData("Garrafa Térmica Inox 1L", null, "essa garrafa de inox", "Casa e cozinha")]
+    [InlineData("Fone de Ouvido Bluetooth TWS", null, "esse fone", "Eletrônicos")]
+    [InlineData("Kit Organizador de Gaveta 6 peças", null, "esse organizador", "Casa e cozinha")]
+    [InlineData("Brinco Argola Banhado a Ouro", null, "esse brinco", "Acessórios")]
+    [InlineData("Peça básica", "Regata feminina\nAlgodão", "essa regata de algodão", "Moda feminina")]
+    [InlineData("Protetor Solar Facial FPS 50", null, "esse protetor solar", "Beleza e cuidados")]
+    [InlineData("Coleira Peitoral para Cachorro", null, "essa coleira", "Pet")]
+    [InlineData("Body Splash Morango 200ml", null, "esse perfume", "Beleza e cuidados")]
+    [InlineData("Blusinha Regata Canelada", null, "essa regata", "Moda feminina")]
+    public void Reconhece_o_tipo_de_produto_pelo_nome(string nome, string? pontos, string falado, string nicho)
+    {
+        var p = new ProdutoAfiliado { Nome = nome, Caracteristicas = pontos, Nicho = AutoRoteiro.DetectarNicho(nome, pontos, null) };
+        Assert.Equal(nicho, p.Nicho);
+        Assert.Equal(falado, AutoRoteiro.Completar(p, CamposRoteiro.De(p)).OQueE);
+    }
+
+    [Theory]
+    [InlineData("Dê uma olhada em Regata Feminina Básica Suplex por R$18,90 no TikTok Shop! https://vt.tiktok.com/ZS9apUtjau3hq-w8sHQ/", "Regata Feminina Básica Suplex", 18.90)]
+    [InlineData("Confira este produto: Garrafa Térmica 1L R$ 1.234,50 https://vt.tiktok.com/x/", "Garrafa Térmica 1L", 1234.50)]
+    [InlineData("https://vt.tiktok.com/ZS9apUtjau3hq-w8sHQ/", null, null)]
+    public void Le_nome_e_preco_do_texto_que_o_TikTok_copia(string texto, string? nome, double? preco)
+    {
+        var (n, p) = AutoRoteiro.LerTextoColado(texto);
+        Assert.Equal(nome, n);
+        Assert.Equal(preco is null ? null : (decimal)preco.Value, p);
     }
 
     [Fact]
@@ -236,6 +272,21 @@ public class AfiliadosTikTokTests
         new(link, nome, null, "Moda feminina", preco, comissao, vendas, "Cintura alta");
 
     private static JsonElement Json(object? v) => JsonSerializer.SerializeToElement(v);
+
+    [Fact]
+    public async Task So_colar_o_texto_do_TikTok_cadastra_com_nome_preco_e_nicho()
+    {
+        var db = await Banco();
+        var r = Assert.IsType<OkObjectResult>(await Tela(db).Criar(1, new("Dê uma olhada em Regata Feminina Básica Suplex por R$18,90 no TikTok Shop! " + LinkCurto, null, null, null, null, null, null, null), default));
+        var p = await db.ProdutosAfiliados.IgnoreQueryFilters().SingleAsync(x => x.Id == Json(r.Value).GetProperty("Id").GetInt32());
+        Assert.Equal("Regata Feminina Básica Suplex", p.Nome);
+        Assert.Equal(18.90m, p.Preco);
+        Assert.Equal("Moda feminina", p.Nicho);
+        Assert.Equal(LinkCurto, p.Link);
+
+        var c = Json(Assert.IsType<OkObjectResult>(await Tela(db).Conteudo(1, p.Id)).Value);
+        Assert.Equal("Cansada de não ter o que vestir no calor? Então olha essa regata de suplex.", c.GetProperty("Gancho").GetString());
+    }
 
     [Fact]
     public async Task Link_curto_do_TikTok_e_aceito_e_o_mesmo_produto_nao_entra_duas_vezes()

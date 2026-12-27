@@ -235,7 +235,7 @@ public class AfiliadosController : TenantControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
 
-        var campos = new CamposRoteiro(Corta(r.OQueE), Corta(r.ParaQuem), Corta(r.Problema), Corta(r.Beneficio), Corta(r.Oferta));
+        var campos = AutoRoteiro.Completar(produto, new CamposRoteiro(Corta(r.OQueE), Corta(r.ParaQuem), Corta(r.Problema), Corta(r.Beneficio), Corta(r.Oferta)));
         return Ok(new
         {
             Sugestao = GeradorConteudoTikTok.Sugerir(produto, campos, r.Estilo),
@@ -288,9 +288,9 @@ public class AfiliadosController : TenantControllerBase
             return ("Cole o link do produto do TikTok Shop (o do botão Compartilhar, que começa com https://vt.tiktok.com/ ou https://www.tiktok.com/).", null);
         if (link.ToString().Length > 500)
             return ("Esse link é comprido demais. Use o link curto do botão Compartilhar.", null);
-        if (string.IsNullOrWhiteSpace(r.Nome))
-            return ("Escreva o nome do produto (o TikTok não deixa o sistema ler a página, então o nome vem de você).", null);
-        if (r.Nome.Trim().Length > 200)
+        if (string.IsNullOrWhiteSpace(r.Nome) && AutoRoteiro.LerTextoColado(r.Link).Nome is null)
+            return ("Escreva o nome do produto. O TikTok não deixa o sistema abrir a página, e o texto colado veio só com o link.", null);
+        if ((r.Nome?.Trim().Length ?? 0) > 200)
             return ("O nome pode ter até 200 letras.", null);
         if (!string.IsNullOrWhiteSpace(r.ImagemUrl))
         {
@@ -310,13 +310,15 @@ public class AfiliadosController : TenantControllerBase
 
     private static void Aplicar(ProdutoAfiliado p, SalvarProdutoAfiliadoRequest r)
     {
-        p.Nome = r.Nome!.Trim();
+        var (nomeColado, precoColado) = AutoRoteiro.LerTextoColado(r.Link);
+        p.Nome = string.IsNullOrWhiteSpace(r.Nome) ? nomeColado! : r.Nome.Trim();
         p.ImagemUrl = string.IsNullOrWhiteSpace(r.ImagemUrl) ? null : r.ImagemUrl.Trim();
-        p.Nicho = GeradorConteudoTikTok.NormalizarNicho(r.Nicho);
-        p.Preco = r.Preco;
+        p.Preco = r.Preco ?? precoColado;
+        p.Caracteristicas = string.IsNullOrWhiteSpace(r.Caracteristicas) ? null : r.Caracteristicas.Trim();
+        // Nicho em branco ou "Outros": descobre pelo nome ("regata" vira Moda feminina).
+        p.Nicho = AutoRoteiro.DetectarNicho(p.Nome, p.Caracteristicas, r.Nicho);
         p.ComissaoPercentual = r.ComissaoPercentual;
         p.Vendas = r.Vendas;
-        p.Caracteristicas = string.IsNullOrWhiteSpace(r.Caracteristicas) ? null : r.Caracteristicas.Trim();
         p.DataUltimaAtualizacao = DateTime.UtcNow;
     }
 }
