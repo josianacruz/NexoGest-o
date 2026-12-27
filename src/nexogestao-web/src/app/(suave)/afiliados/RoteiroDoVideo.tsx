@@ -9,6 +9,7 @@ interface Campos {
   paraQuem: string | null;
   problema: string | null;
   beneficio: string | null;
+  experiencia: string | null;
   oferta: string | null;
 }
 
@@ -42,9 +43,9 @@ export interface ConteudoDoVideo {
 
 const CAMPOS: { chave: keyof Campos; rotulo: string; exemplo: string }[] = [
   { chave: "oQueE", rotulo: "O que é (do jeito que você falaria)", exemplo: "essa regata básica de suplex" },
-  { chave: "problema", rotulo: "Qual problema ele resolve", exemplo: "blusa que marca e perde a forma" },
-  { chave: "beneficio", rotulo: "Principal benefício", exemplo: "não marca, não amassa e vai com tudo" },
-  { chave: "paraQuem", rotulo: "Para quem é (complete: “Se você…”)", exemplo: "quer um básico que combina com tudo" },
+  { chave: "problema", rotulo: "Dor (complete: “Cansada de…”)", exemplo: "blusa que marca e perde a forma" },
+  { chave: "beneficio", rotulo: "Conveniência (como facilita a vida)", exemplo: "não amassa e vai com tudo" },
+  { chave: "experiencia", rotulo: "Experiência (como é usar)", exemplo: "o tecido é fresquinho no corpo" },
   { chave: "oferta", rotulo: "Oferta, sem preço (só se for verdade)", exemplo: "tem frete grátis" },
 ];
 
@@ -84,7 +85,7 @@ function Bloco({ titulo, texto }: { titulo: string; texto: string }) {
 
 function mexeu(i: ConteudoDoVideo, c: Record<keyof Campos, string>, g: string, d: string, t: string) {
   const igual = (a: string | null, b: string) => (a ?? "").trim() === b.trim();
-  return !(igual(i.campos.oQueE, c.oQueE) && igual(i.campos.paraQuem, c.paraQuem) && igual(i.campos.problema, c.problema) && igual(i.campos.beneficio, c.beneficio) && igual(i.campos.oferta, c.oferta) && igual(i.gancho, g) && igual(i.desenvolvimento, d) && igual(i.cta, t));
+  return !(igual(i.campos.oQueE, c.oQueE) && igual(i.campos.paraQuem, c.paraQuem) && igual(i.campos.problema, c.problema) && igual(i.campos.beneficio, c.beneficio) && igual(i.campos.experiencia, c.experiencia) && igual(i.campos.oferta, c.oferta) && igual(i.gancho, g) && igual(i.desenvolvimento, d) && igual(i.cta, t));
 }
 
 const palavras = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
@@ -106,6 +107,7 @@ export default function RoteiroDoVideo({
     paraQuem: inicial.campos.paraQuem ?? "",
     problema: inicial.campos.problema ?? "",
     beneficio: inicial.campos.beneficio ?? "",
+    experiencia: inicial.campos.experiencia ?? "",
     oferta: inicial.campos.oferta ?? "",
   });
   const [gancho, setGancho] = useState(inicial.gancho);
@@ -169,7 +171,7 @@ export default function RoteiroDoVideo({
   }
 
   const fala = `${gancho} ${desenvolvimento} ${cta}`.trim();
-  const longo = palavras(fala) > 30;
+  const longo = palavras(fala) > 32;
   const temPreco = /R\$|\d+[.,]\d{2}\b|\d+\s*(reais|real|conto)\b|\bpor\s+\d/i.test(fala);
 
   return (
@@ -196,7 +198,7 @@ export default function RoteiroDoVideo({
 
       <section className="grid gap-2">
         <h3 className="text-sm font-bold">2. Escolha o gancho</h3>
-        <p className={`text-xs ${SUAVE.textoFraco}`}>O gancho é a frase dos 3 primeiros segundos, que faz a pessoa parar de rolar.</p>
+        <p className={`text-xs ${SUAVE.textoFraco}`}>O gancho é a dor, nos 3 primeiros segundos, para a pessoa parar de rolar. Depois vem a conveniência e a experiência.</p>
         <div className="flex flex-wrap gap-2">
           {estilos.map((e) => (
             <button
@@ -219,7 +221,7 @@ export default function RoteiroDoVideo({
         <textarea id="rt-gancho" className={`${SUAVE.campo} h-20 py-3`} maxLength={400} value={gancho} onChange={(e) => setGancho(e.target.value)} />
 
         <label htmlFor="rt-desenv" className={SUAVE.rotulo}>
-          Desenvolvimento
+          Desenvolvimento (conveniência e experiência)
         </label>
         <textarea id="rt-desenv" className={`${SUAVE.campo} h-20 py-3`} maxLength={400} value={desenvolvimento} onChange={(e) => setDesenvolvimento(e.target.value)} />
 
@@ -227,7 +229,7 @@ export default function RoteiroDoVideo({
           CTA (chamada para o carrinho)
         </label>
         <input id="rt-cta" className={SUAVE.campo} maxLength={200} value={cta} onChange={(e) => setCta(e.target.value)} />
-        {longo && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>A fala passou de 10 segundos (umas 30 palavras). Encurte o desenvolvimento.</p>}
+        {longo && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>A fala passou de 10 segundos (umas 32 palavras). Encurte o desenvolvimento.</p>}
         {temPreco && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>Tire o preço da fala: ele muda no TikTok e o vídeo fica errado.</p>}
 
         {erro && (

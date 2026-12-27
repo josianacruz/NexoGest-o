@@ -2104,6 +2104,10 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Experiencia")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("ImagemUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
