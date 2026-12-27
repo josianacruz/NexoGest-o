@@ -37,8 +37,9 @@ public class ProdutoAfiliado
     public string? OQueE { get; set; }        // "essa regata básica de suplex"
     public string? ParaQuem { get; set; }     // "quer um básico que combina com tudo"
     public string? Problema { get; set; }     // "blusa que marca e perde a forma"
-    public string? Beneficio { get; set; }    // "não marca, não amassa e vai com tudo"
-    public string? Oferta { get; set; }       // "sai por menos de R$ 19"
+    public string? Beneficio { get; set; }    // conveniência: "não amassa e vai com tudo"
+    public string? Experiencia { get; set; }  // experiência: "o tecido é fresquinho no corpo"
+    public string? Oferta { get; set; }       // "tem frete grátis" (nunca o preço)
     public string? RoteiroGancho { get; set; }
     public string? RoteiroDesenvolvimento { get; set; }
     public string? RoteiroCta { get; set; }

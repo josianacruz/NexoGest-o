@@ -27,9 +27,10 @@ public record SalvarRoteiroRequest(
     string? Oferta,
     string? Gancho,
     string? Desenvolvimento,
-    string? Cta);
+    string? Cta,
+    string? Experiencia = null);
 
-public record SugerirRoteiroRequest(string? OQueE, string? ParaQuem, string? Problema, string? Beneficio, string? Oferta, string? Estilo);
+public record SugerirRoteiroRequest(string? OQueE, string? ParaQuem, string? Problema, string? Beneficio, string? Oferta, string? Estilo, string? Experiencia = null);
 
 // Afiliada do TikTok Shop: lista de produtos por nicho (o que ela vê na Central de Afiliados do TikTok), o roteiro
 // de cada vídeo (gancho, desenvolvimento e chamada para o carrinho) e os prompts prontos para o Flow.
@@ -235,7 +236,7 @@ public class AfiliadosController : TenantControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
 
-        var campos = AutoRoteiro.Completar(produto, new CamposRoteiro(Corta(r.OQueE), Corta(r.ParaQuem), Corta(r.Problema), Corta(r.Beneficio), Corta(r.Oferta)));
+        var campos = AutoRoteiro.Completar(produto, new CamposRoteiro(Corta(r.OQueE), Corta(r.ParaQuem), Corta(r.Problema), Corta(r.Beneficio), Corta(r.Oferta), Corta(r.Experiencia)));
         return Ok(new
         {
             Sugestao = GeradorConteudoTikTok.Sugerir(produto, campos, r.Estilo),
@@ -256,8 +257,8 @@ public class AfiliadosController : TenantControllerBase
 
         foreach (var (texto, max, nome) in new[]
         {
-            (r.OQueE, GeradorLimites.Campo, "O que é"), (r.ParaQuem, GeradorLimites.Campo, "Para quem"), (r.Problema, GeradorLimites.Campo, "Problema"),
-            (r.Beneficio, GeradorLimites.Campo, "Benefício"), (r.Oferta, GeradorLimites.Campo, "Oferta"), (r.Cta, GeradorLimites.Campo, "CTA"),
+            (r.OQueE, GeradorLimites.Campo, "O que é"), (r.ParaQuem, GeradorLimites.Campo, "Para quem"), (r.Problema, GeradorLimites.Campo, "Dor"),
+            (r.Beneficio, GeradorLimites.Campo, "Conveniência"), (r.Experiencia, GeradorLimites.Campo, "Experiência"), (r.Oferta, GeradorLimites.Campo, "Oferta"), (r.Cta, GeradorLimites.Campo, "CTA"),
             (r.Gancho, GeradorLimites.Fala, "Gancho"), (r.Desenvolvimento, GeradorLimites.Fala, "Desenvolvimento"),
         })
         {
@@ -269,6 +270,7 @@ public class AfiliadosController : TenantControllerBase
         produto.ParaQuem = Corta(r.ParaQuem);
         produto.Problema = Corta(r.Problema);
         produto.Beneficio = Corta(r.Beneficio);
+        produto.Experiencia = Corta(r.Experiencia);
         produto.Oferta = Corta(r.Oferta);
         produto.RoteiroGancho = Corta(r.Gancho);
         produto.RoteiroDesenvolvimento = Corta(r.Desenvolvimento);
