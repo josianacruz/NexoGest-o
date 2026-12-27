@@ -115,13 +115,13 @@ const FORMAS_RECEBIMENTO = [
   { valor: "Outros", label: "Outros" },
 ];
 
-// Botões de pagamento do modo balcão, com a tecla de atalho de cada um (Fiado pede cliente, então não tem atalho).
+// Botões de pagamento do modo balcão, com as teclas de atalho de cada um.
 const FORMAS_DO_BALCAO = [
   { valor: "PIX", rotulo: "Pix", tecla: "F4 · Alt+1" },
   { valor: "Dinheiro", rotulo: "Dinheiro", tecla: "F6 · Alt+2" },
   { valor: "Débito", rotulo: "Débito", tecla: "F7 · Alt+3" },
   { valor: "Crédito", rotulo: "Crédito", tecla: "F8 · Alt+4" },
-  { valor: "Fiado", rotulo: "Fiado", tecla: "" },
+  { valor: "Fiado", rotulo: "Fiado", tecla: "F9 · Alt+5" },
 ];
 
 // A lista de sugestões do balcão procura sem o "3*" da frente.
@@ -414,6 +414,8 @@ function VendasConteudo() {
     setFormaPagamento(forma);
     // Dinheiro: o cursor já vai para o valor recebido, para calcular o troco.
     if (forma === "Dinheiro") setTimeout(() => document.getElementById("venda-valor-recebido")?.focus(), 50);
+    // Fiado: o cursor já vai para a escolha do cliente, que o fiado pede.
+    if (forma === "Fiado") setTimeout(() => (document.querySelector("[data-faixa-entrega] select") as HTMLSelectElement | null)?.focus(), 50);
   }
 
   function escolherModo(modo: "balcao" | "simples") {

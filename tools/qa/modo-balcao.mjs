@@ -142,6 +142,13 @@ async function contarTela(page, rotulo) {
     await page.keyboard.press("Alt+Digit1");
     await page.waitForTimeout(300);
     check("computador: Alt+1 volta para Pix", /Pix/.test(await pressionado()), await pressionado());
+    await busca(page).focus();
+    await page.keyboard.press("F9");
+    await page.waitForTimeout(300);
+    check("computador: F9 escolhe Fiado e leva o cursor ao cliente", /Fiado/.test(await pressionado()) && (await page.evaluate(() => document.activeElement?.tagName)) === "SELECT", await pressionado());
+    await busca(page).focus();
+    await page.keyboard.press("F4");
+    await page.waitForTimeout(300);
     // Desconto com retirada: o desconto é da venda, a venda sai como retirada (sem virar entrega).
     await page.getByText("Desconto na venda").first().click();
     await page.locator("#venda-desconto").fill("1");
