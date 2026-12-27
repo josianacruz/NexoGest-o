@@ -19,6 +19,18 @@ public record SalvarProdutoAfiliadoRequest(
 
 public record MudarStatusAfiliadoRequest(string? Status);
 
+public record SalvarRoteiroRequest(
+    string? OQueE,
+    string? ParaQuem,
+    string? Problema,
+    string? Beneficio,
+    string? Oferta,
+    string? Gancho,
+    string? Desenvolvimento,
+    string? Cta);
+
+public record SugerirRoteiroRequest(string? OQueE, string? ParaQuem, string? Problema, string? Beneficio, string? Oferta, string? Estilo);
+
 // Afiliada do TikTok Shop: lista de produtos por nicho (o que ela vê na Central de Afiliados do TikTok), o roteiro
 // de cada vídeo (gancho, desenvolvimento e chamada para o carrinho) e os prompts prontos para o Flow.
 // O sistema não lê a página do TikTok: só o número do produto que vem no próprio link.
@@ -198,9 +210,9 @@ public class AfiliadosController : TenantControllerBase
         return NoContent();
     }
 
-    // Roteiro e prompts do vídeo. "versao" troca o gancho e a chamada (0 a 3) para testar qual abertura funciona melhor.
+    // Roteiro e prompts do vídeo: a fala salva (ou a sugestão do estilo pedido) e os prompts do Flow que seguem a fala.
     [HttpGet("produtos/{produtoId:int}/conteudo")]
-    public async Task<IActionResult> Conteudo(int empresaId, int produtoId, [FromQuery] int versao = 0)
+    public async Task<IActionResult> Conteudo(int empresaId, int produtoId, [FromQuery] string? estilo = null)
     {
         if (await ObterEmpresaDonoAsync(empresaId, Modulo.Afiliados) is null)
             return Forbid();
@@ -209,8 +221,65 @@ public class AfiliadosController : TenantControllerBase
         if (produto is null)
             return NotFound(new { mensagem = "Produto não encontrado." });
 
-        return Ok(GeradorConteudoTikTok.Gerar(produto, versao));
+        return Ok(GeradorConteudoTikTok.Gerar(produto, estilo));
     }
+
+    // Sugestão de gancho, desenvolvimento e CTA a partir do que ela digitou (sem salvar), no estilo escolhido.
+    [HttpPost("produtos/{produtoId:int}/roteiro/sugestao")]
+    public async Task<IActionResult> Sugerir(int empresaId, int produtoId, SugerirRoteiroRequest r)
+    {
+        if (await ObterEmpresaDonoAsync(empresaId, Modulo.Afiliados) is null)
+            return Forbid();
+
+        var produto = await Context.ProdutosAfiliados.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
+        if (produto is null)
+            return NotFound(new { mensagem = "Produto não encontrado." });
+
+        var campos = new CamposRoteiro(Corta(r.OQueE), Corta(r.ParaQuem), Corta(r.Problema), Corta(r.Beneficio), Corta(r.Oferta));
+        return Ok(new
+        {
+            Sugestao = GeradorConteudoTikTok.Sugerir(produto, campos, r.Estilo),
+            Estilos = GeradorConteudoTikTok.Estilos(produto, campos),
+        });
+    }
+
+    // Salva os campos e a fala final (o que ela editou). Fala em branco volta a seguir a sugestão.
+    [HttpPut("produtos/{produtoId:int}/roteiro")]
+    public async Task<IActionResult> SalvarRoteiro(int empresaId, int produtoId, SalvarRoteiroRequest r)
+    {
+        if (await ObterEmpresaDonoAsync(empresaId, Modulo.Afiliados) is null)
+            return Forbid();
+
+        var produto = await Context.ProdutosAfiliados.FirstOrDefaultAsync(p => p.Id == produtoId);
+        if (produto is null)
+            return NotFound(new { mensagem = "Produto não encontrado." });
+
+        foreach (var (texto, max, nome) in new[]
+        {
+            (r.OQueE, GeradorLimites.Campo, "O que é"), (r.ParaQuem, GeradorLimites.Campo, "Para quem"), (r.Problema, GeradorLimites.Campo, "Problema"),
+            (r.Beneficio, GeradorLimites.Campo, "Benefício"), (r.Oferta, GeradorLimites.Campo, "Oferta"), (r.Cta, GeradorLimites.Campo, "CTA"),
+            (r.Gancho, GeradorLimites.Fala, "Gancho"), (r.Desenvolvimento, GeradorLimites.Fala, "Desenvolvimento"),
+        })
+        {
+            if ((texto?.Trim().Length ?? 0) > max)
+                return BadRequest(new { mensagem = $"{nome}: até {max} letras." });
+        }
+
+        produto.OQueE = Corta(r.OQueE);
+        produto.ParaQuem = Corta(r.ParaQuem);
+        produto.Problema = Corta(r.Problema);
+        produto.Beneficio = Corta(r.Beneficio);
+        produto.Oferta = Corta(r.Oferta);
+        produto.RoteiroGancho = Corta(r.Gancho);
+        produto.RoteiroDesenvolvimento = Corta(r.Desenvolvimento);
+        produto.RoteiroCta = Corta(r.Cta);
+        produto.DataUltimaAtualizacao = DateTime.UtcNow;
+        await Context.SaveChangesAsync();
+
+        return Ok(GeradorConteudoTikTok.Gerar(produto));
+    }
+
+    private static string? Corta(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim()[..Math.Min(s.Trim().Length, GeradorLimites.Fala)];
 
     private static (string? Erro, Uri? Link) Validar(SalvarProdutoAfiliadoRequest r)
     {

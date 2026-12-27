@@ -5,6 +5,7 @@ import { MODULO_INDISPONIVEL_MSG, moduloIndisponivel, textoDoErro } from "../../
 import { ROTULO_STATUS, type StatusAfiliado, ganhoPorVenda, numeroDigitado, temLinkDoTikTok, vendasDigitadas } from "../../../lib/afiliadosTikTok";
 import { useEmpresa } from "../../_suave/EmpresaContext";
 import Folha from "../../_suave/Folha";
+import RoteiroDoVideo, { type ConteudoDoVideo } from "./RoteiroDoVideo";
 import { SUAVE, brl } from "../../_suave/tokens";
 
 interface Produto {
@@ -23,18 +24,6 @@ interface Produto {
   ganhoPorVenda: number | null;
 }
 
-interface Conteudo {
-  versao: number;
-  totalVersoes: number;
-  gancho: string;
-  desenvolvimento: string;
-  cta: string;
-  promptCenaA: string;
-  promptCenaB: string;
-  legenda: string;
-  hashtags: string;
-  avisos: string[];
-}
 
 const SELO: Record<StatusAfiliado, string> = { Ideia: SUAVE.seloNeutro, VideoFeito: SUAVE.seloInfo, Postado: SUAVE.seloOk };
 
@@ -42,40 +31,6 @@ const formVazio = { link: "", nome: "", nicho: "Moda feminina", preco: "", comis
 type Form = typeof formVazio;
 
 const numeroParaCampo = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
-
-function Copiar({ texto, rotulo }: { texto: string; rotulo: string }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <button
-      type="button"
-      className={`${SUAVE.botaoPequeno} ${SUAVE.botaoSecundario}`}
-      onClick={() => {
-        navigator.clipboard?.writeText(texto).then(
-          () => {
-            setOk(true);
-            setTimeout(() => setOk(false), 1500);
-          },
-          () => {}
-        );
-      }}
-      aria-label={`Copiar ${rotulo}`}
-    >
-      {ok ? "Copiado ✓" : "Copiar"}
-    </button>
-  );
-}
-
-function Bloco({ titulo, texto, copiar = true }: { titulo: string; texto: string; copiar?: boolean }) {
-  return (
-    <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-900/40">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{titulo}</p>
-        {copiar && <Copiar texto={texto} rotulo={titulo} />}
-      </div>
-      <p className="whitespace-pre-wrap break-words text-sm">{texto}</p>
-    </div>
-  );
-}
 
 // Afiliada do TikTok Shop: guarda os produtos por nicho, mostra os campeões (mais vendas, mais ganho por venda)
 // e entrega o roteiro (gancho, desenvolvimento e carrinho laranja) com os prompts prontos para colar no Flow.
@@ -96,7 +51,7 @@ export default function AfiliadosPage() {
   const [salvando, setSalvando] = useState(false);
 
   const [roteiroDe, setRoteiroDe] = useState<Produto | null>(null);
-  const [conteudo, setConteudo] = useState<Conteudo | null>(null);
+  const [conteudo, setConteudo] = useState<ConteudoDoVideo | null>(null);
   const [erroRoteiro, setErroRoteiro] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
@@ -208,18 +163,19 @@ export default function AfiliadosPage() {
     }
   }
 
-  async function abrirRoteiro(p: Produto, versao = 0) {
+  async function abrirRoteiro(p: Produto) {
     setRoteiroDe(p);
     setErroRoteiro(null);
-    if (versao === 0) setConteudo(null);
+    setConteudo(null);
     try {
-      const res = await api(`/afiliados/produtos/${p.id}/conteudo?versao=${versao}`);
-      if (!res.ok) return setErroRoteiro("Não consegui montar o roteiro. Tente de novo.");
+      const res = await api(`/afiliados/produtos/${p.id}/conteudo`);
+      if (!res.ok) return setErroRoteiro("Não consegui abrir o roteiro. Tente de novo.");
       setConteudo(await res.json());
     } catch (e) {
-      setErroRoteiro(textoDoErro(e, "Não consegui montar o roteiro."));
+      setErroRoteiro(textoDoErro(e, "Não consegui abrir o roteiro."));
     }
   }
+
 
   if (!empresa) return null;
 
@@ -403,7 +359,7 @@ export default function AfiliadosPage() {
             </div>
             <div>
               <label htmlFor="af-pontos" className={SUAVE.rotulo}>
-                O que o anúncio mostra (um por linha)
+                Detalhes do produto, um por linha (para a IA desenhar certo)
               </label>
               <textarea
                 id="af-pontos"
@@ -412,7 +368,7 @@ export default function AfiliadosPage() {
                 maxLength={2000}
                 placeholder={"Cintura alta\nPerna larga\nTecido com elastano"}
               />
-              <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>Só o que o anúncio diz de verdade. Isso vira a fala do vídeo.</p>
+              <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>Cor, tecido, formato… Isso não vai na fala: serve para o vídeo mostrar o produto igual ao real.</p>
             </div>
             <div>
               <label htmlFor="af-foto" className={SUAVE.rotulo}>
@@ -439,31 +395,7 @@ export default function AfiliadosPage() {
               {erroRoteiro}
             </p>
           )}
-          {!conteudo ? (
-            !erroRoteiro && <p className={SUAVE.textoSuave}>Montando…</p>
-          ) : (
-            <div className="grid gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className={`text-sm ${SUAVE.textoSuave}`}>
-                  Versão {conteudo.versao + 1} de {conteudo.totalVersoes}
-                </p>
-                <button type="button" onClick={() => abrirRoteiro(roteiroDe, conteudo.versao + 1)} className={`${SUAVE.botaoPequeno} ${SUAVE.botaoSecundario}`}>
-                  Outro gancho ↻
-                </button>
-              </div>
-              <Bloco titulo="Gancho (cena A)" texto={conteudo.gancho} copiar={false} />
-              <Bloco titulo="Desenvolvimento e CTA (cena B)" texto={`${conteudo.desenvolvimento} ${conteudo.cta}`} copiar={false} />
-              <Bloco titulo="Prompt da cena A para o Flow" texto={conteudo.promptCenaA} />
-              <Bloco titulo="Prompt da cena B para o Flow" texto={conteudo.promptCenaB} />
-              <Bloco titulo="Legenda" texto={conteudo.legenda} />
-              <Bloco titulo="Hashtags" texto={conteudo.hashtags} />
-              <ul className={`list-disc space-y-1 pl-5 text-xs ${SUAVE.textoSuave}`}>
-                {conteudo.avisos.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {!conteudo ? !erroRoteiro && <p className={SUAVE.textoSuave}>Abrindo…</p> : <RoteiroDoVideo key={roteiroDe.id} inicial={conteudo} api={api} produtoId={roteiroDe.id} />}
         </Folha>
       )}
     </main>

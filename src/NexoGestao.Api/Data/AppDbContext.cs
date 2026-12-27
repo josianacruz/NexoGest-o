@@ -249,6 +249,10 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ProdutoAfiliado>().Property(p => p.ImagemUrl).HasMaxLength(500);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Nicho).HasMaxLength(40);
         builder.Entity<ProdutoAfiliado>().Property(p => p.Caracteristicas).HasMaxLength(2000);
+        foreach (var campo in new[] { nameof(ProdutoAfiliado.OQueE), nameof(ProdutoAfiliado.ParaQuem), nameof(ProdutoAfiliado.Problema), nameof(ProdutoAfiliado.Beneficio), nameof(ProdutoAfiliado.Oferta), nameof(ProdutoAfiliado.RoteiroCta) })
+            builder.Entity<ProdutoAfiliado>().Property(campo).HasMaxLength(GeradorLimites.Campo);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.RoteiroGancho).HasMaxLength(GeradorLimites.Fala);
+        builder.Entity<ProdutoAfiliado>().Property(p => p.RoteiroDesenvolvimento).HasMaxLength(GeradorLimites.Fala);
         // O mesmo produto do TikTok (pelo número) nunca duas vezes na mesma empresa; empresas diferentes podem divulgar o mesmo.
         builder.Entity<ProdutoAfiliado>()
             .HasIndex(p => new { p.EmpresaId, p.ProdutoTikTokId })
