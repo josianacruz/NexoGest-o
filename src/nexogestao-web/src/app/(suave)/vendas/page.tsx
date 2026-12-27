@@ -1,7 +1,7 @@
 "use client";
 
 import { reais } from "../../../lib/dinheiro";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent as TeclaDoReact } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
@@ -216,6 +216,8 @@ function VendasConteudo() {
   // Código lido (câmera, leitor USB ou digitado) que ainda não está em nenhum produto: abre o cadastro rápido.
   const [codigoNovo, setCodigoNovo] = useState<string | null>(null);
   const campoCodigo = useRef<CampoCodigoBarrasRef>(null);
+  const [qtdBalcao, setQtdBalcao] = useState("1");
+  const ultimaTeclaNaQtd = useRef(0);
 
   // Modo balcão: no computador (tela grande) a Nova venda vira um caixa de balcão, com busca sempre pronta,
   // total grande e atalhos. No celular só abre pelo botão. A escolha do botão fica guardada neste aparelho.
@@ -358,10 +360,43 @@ function VendasConteudo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodoSemEstoque]);
 
+  // Campo "Qtd" do balcão: vale para o próximo produto, quando não tem "3*" na frente. Depois volta para 1.
+  function comQtdDoCampo<T extends { ok: boolean }>(q: T, texto: string): T {
+    if (!q.ok || /^\s*\d+\s*\*/.test(texto)) return q;
+    const n = Number(qtdBalcao);
+    return Number.isInteger(n) && n > 1 ? { ...q, quantidade: n } : q;
+  }
+
+  // Teclas no campo "Qtd": Enter, Tab ou * levam para a busca. O leitor USB digita muito rápido;
+  // se ele começar a "digitar" aqui, o código vai para a busca e a quantidade fica.
+  function teclaNaQtd(e: TeclaDoReact<HTMLInputElement>) {
+    const agora = performance.now();
+    const rapido = agora - ultimaTeclaNaQtd.current < 35;
+    ultimaTeclaNaQtd.current = agora;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter" || e.key === "*" || (e.key === "Tab" && !e.shiftKey)) {
+      e.preventDefault();
+      if (!qtdBalcao) setQtdBalcao("1");
+      campoCodigo.current?.focar();
+      return;
+    }
+    if (e.key.length !== 1) return;
+    const valor = e.currentTarget.value;
+    const ehDigito = /\d/.test(e.key);
+    if (!ehDigito || (valor && rapido) || (ehDigito && valor.length >= 4 && e.currentTarget.selectionStart === e.currentTarget.selectionEnd)) {
+      e.preventDefault();
+      // Tecla rápida: a anterior também era do leitor, então volta para a busca junto.
+      const levar = valor && rapido && ehDigito ? valor.slice(-1) : "";
+      if (levar) setQtdBalcao(valor.slice(0, -1) || "1");
+      campoCodigo.current?.escrever(levar + e.key);
+    }
+  }
+
   // ── Pôr produto na venda ─────────────────────────────────────────────────────
   // Nos dois jeitos (tela simples e balcão): Enter com código ou nome, leitura da câmera ou toque na sugestão
   // já põem o produto na lista. "3*" na frente põe 3. Mais unidades depois: + e − na linha.
   function porNoCarrinhoDoBalcao(produto: Produto, quantidade: number): AvisoDaLeitura {
+    setQtdBalcao("1");
     const qtdAntes = carrinho.find((i) => i.produtoId === produto.id)?.quantidade ?? 0;
     setCarrinho((atual) => somarNoCarrinho(atual, produto, quantidade));
     leiturasDoBalcao.current = [...leiturasDoBalcao.current, { produtoId: produto.id, quantidade }];
@@ -372,7 +407,7 @@ function VendasConteudo() {
 
   // No balcão, Enter já põe o produto na venda (código, leitor USB ou nome). "3*" na frente põe 3.
   function lerNoBalcao(codigo: string, digitado?: string): AvisoDaLeitura {
-    const q = lerQuantidadeRapida(digitado ?? codigo);
+    const q = comQtdDoCampo(lerQuantidadeRapida(digitado ?? codigo), digitado ?? codigo);
     if (!q.ok) return { texto: q.erro, tipo: "erro" };
     const busca: ResultadoDaBusca<Produto> =
       digitado === undefined
@@ -397,7 +432,7 @@ function VendasConteudo() {
   function escolherNoBalcao(produtoId: number, digitado?: string): AvisoDaLeitura {
     const produto = produtos.find((p) => p.id === produtoId);
     if (!produto) return { texto: "Esse produto não está mais na lista. Atualize a tela.", tipo: "erro" };
-    const q = lerQuantidadeRapida(digitado);
+    const q = comQtdDoCampo(lerQuantidadeRapida(digitado), digitado ?? "");
     return porNoCarrinhoDoBalcao(produto, q.ok ? q.quantidade : 1);
   }
 
@@ -1555,10 +1590,27 @@ function VendasConteudo() {
                 cameraContinua
                 autoFocus
                 grande
-                placeholder="Bipe o código ou digite o nome e aperte Enter · 3*código põe 3"
+                placeholder="Bipe o código ou digite o nome e aperte Enter"
                 tituloDaCamera="Passe os produtos da venda"
                 sugestoes={(t) => linhasDeProduto(produtos, textoSemQuantidade(t))}
                 aoEscolher={escolherNoBalcao}
+                antes={
+                  <label className={`relative flex h-16 w-24 shrink-0 flex-col justify-center rounded-2xl border bg-white px-3 dark:bg-slate-900 ${Number(qtdBalcao) > 1 ? "border-amber-500 ring-2 ring-amber-400/60" : "border-slate-300 dark:border-slate-600"}`}>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Qtd</span>
+                    <input
+                      data-qtd-balcao
+                      aria-label="Quantidade do próximo produto"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={qtdBalcao}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setQtdBalcao(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      onBlur={() => { if (!qtdBalcao || Number(qtdBalcao) < 1) setQtdBalcao("1"); }}
+                      onKeyDown={teclaNaQtd}
+                      className="w-full bg-transparent text-2xl font-bold leading-none outline-none"
+                    />
+                  </label>
+                }
                 aoEnterVazio={() => {
                   if (carrinho.length === 0) return false;
                   zonaPagamento.current?.focus();
@@ -1575,8 +1627,9 @@ function VendasConteudo() {
 
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_420px]">
               <section className="flex min-h-[40vh] min-w-0 flex-col overflow-hidden rounded-2xl md:col-start-1 md:row-start-1 md:min-h-0 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-                <div className="grid shrink-0 grid-cols-[2rem_minmax(0,1fr)_7rem_5.5rem_2rem] lg:grid-cols-[2.5rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <div className="grid shrink-0 grid-cols-[2rem_minmax(0,1fr)_7rem_5.5rem_2rem] lg:grid-cols-[2.5rem_9rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <span>#</span>
+                  <span className="hidden lg:block">Código</span>
                   <span>Produto</span>
                   <span className="text-center">Qtd.</span>
                   <span className="hidden text-right lg:block">Unit.</span>
@@ -1589,14 +1642,25 @@ function VendasConteudo() {
                       Bipe ou digite o primeiro produto. O cursor já está na busca.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <ul data-cupom-balcao className="divide-y divide-dashed divide-slate-200 tabular-nums dark:divide-slate-700">
                       {carrinho.map((item, i) => (
                         <li
                           key={item.produtoId}
-                          className={`grid grid-cols-[2rem_minmax(0,1fr)_7rem_5.5rem_2rem] lg:grid-cols-[2.5rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 px-3 py-2.5 ${i === 0 ? "bg-slate-50 dark:bg-slate-800/60" : ""}`}
+                          className={`grid grid-cols-[2rem_minmax(0,1fr)_7rem_5.5rem_2rem] lg:grid-cols-[2.5rem_9rem_minmax(0,1fr)_7.5rem_6rem_6.5rem_2.5rem] items-center gap-2 px-3 py-2.5 ${i === 0 ? "bg-slate-50 dark:bg-slate-800/60" : ""}`}
                         >
-                          <span className="text-sm text-slate-400">{carrinho.length - i}</span>
-                          <span className="min-w-0 truncate text-base font-semibold">{item.nome}</span>
+                          <span className="text-sm text-slate-400">{String(carrinho.length - i).padStart(3, "0")}</span>
+                          <span data-codigo-item className="hidden min-w-0 truncate font-mono text-sm text-slate-600 lg:block dark:text-slate-300">
+                            {produtos.find((p) => p.id === item.produtoId)?.codigoBarras || "—"}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-base font-semibold">{item.nome}</span>
+                            {/* No tablet o código fica embaixo do nome (não cabe uma coluna só para ele). */}
+                            {produtos.find((p) => p.id === item.produtoId)?.codigoBarras && (
+                              <span className="block truncate font-mono text-xs text-slate-500 lg:hidden dark:text-slate-400">
+                                {produtos.find((p) => p.id === item.produtoId)?.codigoBarras}
+                              </span>
+                            )}
+                          </span>
                           <span className="flex items-center justify-center gap-1">
                             <button
                               type="button"

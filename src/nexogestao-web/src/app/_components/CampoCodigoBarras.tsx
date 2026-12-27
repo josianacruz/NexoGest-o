@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { inputStyle } from "./ui";
 import LeitorDeCodigo, { type AvisoDaLeitura } from "./LeitorDeCodigo";
 import { normalizarCodigo } from "../../lib/codigoBarras";
@@ -8,7 +8,14 @@ import { normalizarCodigo } from "../../lib/codigoBarras";
 // Campo único para o código de barras: aceita leitor USB/Bluetooth (que "digita" o código e aperta Enter),
 // digitação à mão + Enter, e o botão 📷 que abre a câmera do celular.
 // Com `sugestoes`, a cada letra ou número digitado aparece a lista do que combina, para tocar e escolher.
-export type CampoCodigoBarrasRef = { focar: () => void; abrirCamera: () => void; fecharCamera: () => void; limparAviso: () => void };
+export type CampoCodigoBarrasRef = {
+  focar: () => void;
+  abrirCamera: () => void;
+  fecharCamera: () => void;
+  limparAviso: () => void;
+  /** Põe texto no campo e o cursor nele (o balcão usa quando o leitor começa a "digitar" no campo da quantidade). */
+  escrever: (texto: string) => void;
+};
 export type SugestaoDoCampo = { id: number; titulo: string; detalhe?: string };
 
 const CampoCodigoBarras = forwardRef<
@@ -29,9 +36,11 @@ const CampoCodigoBarras = forwardRef<
     grande?: boolean;
     /** Enter com o campo vazio. Devolve true quando cuidou dele (o balcão leva o cursor para o pagamento). */
     aoEnterVazio?: () => boolean;
+    /** Algo na mesma linha, antes da busca (o balcão põe o campo da quantidade). */
+    antes?: ReactNode;
   }
 >(function CampoCodigoBarras(
-  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher, grande = false, aoEnterVazio },
+  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher, grande = false, aoEnterVazio, antes },
   ref,
 ) {
   const [texto, setTexto] = useState("");
@@ -46,6 +55,11 @@ const CampoCodigoBarras = forwardRef<
     abrirCamera: () => setCamera(true),
     fecharCamera: () => setCamera(false),
     limparAviso: () => setAviso(null),
+    escrever: (t: string) => {
+      setTexto((atual) => atual + t);
+      setListaAberta(true);
+      input.current?.focus();
+    },
   }));
 
   const lista = sugestoes && aoEscolher && texto.trim() ? sugestoes(texto) : [];
@@ -85,6 +99,7 @@ const CampoCodigoBarras = forwardRef<
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
+        {antes}
         <div className="relative min-w-0 flex-1">
         <input
           ref={input}
