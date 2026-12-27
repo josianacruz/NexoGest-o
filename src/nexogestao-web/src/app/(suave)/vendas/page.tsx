@@ -26,9 +26,9 @@ import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import { conferirPagamentoFiado } from "../../../lib/pagamentoFiado";
 import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../../lib/campos";
 import {
-  ATALHOS,
   CHAVE_MODO_BALCAO,
   FORMA_DO_ATALHO,
+  LETRA_DA_FORMA,
   atalhoDaTecla,
   desfazerUltimo,
   lerQuantidadeRapida,
@@ -117,11 +117,11 @@ const FORMAS_RECEBIMENTO = [
 
 // Botões de pagamento do modo balcão, com as teclas de atalho de cada um.
 const FORMAS_DO_BALCAO = [
-  { valor: "PIX", rotulo: "Pix", tecla: "F4 · Alt+1" },
-  { valor: "Dinheiro", rotulo: "Dinheiro", tecla: "F6 · Alt+2" },
-  { valor: "Débito", rotulo: "Débito", tecla: "F7 · Alt+3" },
-  { valor: "Crédito", rotulo: "Crédito", tecla: "F8 · Alt+4" },
-  { valor: "Fiado", rotulo: "Fiado", tecla: "F9 · Alt+5" },
+  { valor: "PIX", rotulo: "Pix", tecla: "F4" },
+  { valor: "Dinheiro", rotulo: "Dinheiro", tecla: "F6" },
+  { valor: "Débito", rotulo: "Débito", tecla: "F7" },
+  { valor: "Crédito", rotulo: "Crédito", tecla: "F8" },
+  { valor: "Fiado", rotulo: "Fiado", tecla: "F9" },
 ];
 
 // A lista de sugestões do balcão procura sem o "3*" da frente.
@@ -227,6 +227,9 @@ function VendasConteudo() {
   // O que cada leitura pôs no carrinho, para o Esc desfazer na ordem certa.
   const leiturasDoBalcao = useRef<LinhaDoBalcao[]>([]);
   const caixaDaBusca = useRef<HTMLDivElement>(null);
+  // Lugar do pagamento: Enter com a busca vazia traz o cursor para cá; aqui uma letra escolhe e Enter fecha.
+  const zonaPagamento = useRef<HTMLElement>(null);
+  const [noPagamento, setNoPagamento] = useState(false);
   const teclaDoBalcao = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     const medir = () => setTela({ largura: window.innerWidth, altura: window.innerHeight });
@@ -730,7 +733,14 @@ function VendasConteudo() {
       const alvo = e.target instanceof HTMLElement ? e.target : null;
       const naBusca = !!alvo && !!caixaDaBusca.current?.contains(alvo);
       const editavel = !!alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA" || alvo.tagName === "SELECT" || alvo.isContentEditable);
-      const acao = atalhoDaTecla(e, editavel && !naBusca);
+      // No lugar do pagamento (sem campo nem botão com o cursor), Enter fecha a venda.
+      if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && alvo === zonaPagamento.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        void fecharNoBalcao();
+        return;
+      }
+      const acao = atalhoDaTecla(e, editavel && !naBusca, !editavel);
       if (!acao) {
         // Letra ou número com o cursor fora dos campos (ex.: depois de clicar num botão): volta para a busca,
         // para o leitor USB nunca "digitar no nada".
@@ -1502,6 +1512,11 @@ function VendasConteudo() {
                 tituloDaCamera="Passe os produtos da venda"
                 sugestoes={(t) => linhasDeProduto(produtos, textoSemQuantidade(t))}
                 aoEscolher={escolherNoBalcao}
+                aoEnterVazio={() => {
+                  if (carrinho.length === 0) return false;
+                  zonaPagamento.current?.focus();
+                  return true;
+                }}
               />
               {avisoBalcao && <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">{avisoBalcao}</p>}
               {mensagemSucesso && (
@@ -1576,20 +1591,8 @@ function VendasConteudo() {
                       Limpar a venda
                     </button>
                   )}
-                  <span className="ml-auto hidden flex-wrap gap-x-3 gap-y-1 md:flex">
-                    {ATALHOS.map((a) => (
-                      <span key={a.tecla}>
-                        <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.tecla}</kbd>
-                        {a.outra && (
-                          <>
-                            {" ou "}
-                            <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">{a.outra}</kbd>
-                          </>
-                        )}{" "}
-                        {a.rotulo}
-                      </span>
-                    ))}
-                    <span className="w-full text-[11px]">No notebook, se F2 mudar o brilho ou o volume, segure Fn junto, ou use Ctrl e Alt.</span>
+                  <span className="ml-auto hidden md:inline">
+                    Enter com a busca vazia vai para o pagamento · Esc tira o último
                   </span>
                 </div>
               </section>
@@ -1601,7 +1604,16 @@ function VendasConteudo() {
                 {comandasHabilitadas && <div className="min-w-0 flex-1 basis-[28rem]">{parteEntrega}</div>}
               </section>
 
-              <aside className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:col-start-2 md:row-span-2 md:row-start-1 [&>*]:shrink-0">
+              <aside
+                ref={zonaPagamento}
+                tabIndex={-1}
+                data-zona-pagamento
+                onFocus={() => setNoPagamento(true)}
+                onBlur={() => setNoPagamento(false)}
+                className={`flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-2xl border bg-white p-4 outline-none dark:bg-slate-900 md:col-start-2 md:row-span-2 md:row-start-1 [&>*]:shrink-0 ${
+                  noPagamento ? "border-emerald-500 ring-4 ring-emerald-200 dark:ring-emerald-500/30" : "border-slate-200 dark:border-slate-800"
+                }`}
+              >
                 <div className="rounded-2xl bg-slate-900 px-5 py-3 text-white dark:bg-slate-800">
                   <div className="text-sm font-semibold text-slate-300">Total a pagar</div>
                   <div data-total-balcao className="whitespace-nowrap text-4xl font-bold tracking-tight lg:text-5xl">{reais(totalCarrinho)}</div>
@@ -1623,7 +1635,7 @@ function VendasConteudo() {
                 >
                   <span className="flex flex-col items-center leading-tight">
                     {salvando ? "Salvando..." : "Finalizar venda"}
-                    {!salvando && <span className="text-xs font-medium opacity-80">F2 ou Ctrl+Enter</span>}
+                    {!salvando && <span className="text-xs font-medium opacity-80">{noPagamento ? "Enter ou F2" : "F2"}</span>}
                   </span>
                 </button>
                 {motivoParaNaoFinalizar && carrinho.length > 0 && (
@@ -1645,10 +1657,9 @@ function VendasConteudo() {
                             : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                         }`}
                       >
-                        <span className="flex flex-col items-center leading-tight">
-                          {f.rotulo}
-                          {f.tecla && <span className="text-[10px] font-medium opacity-60">{f.tecla}</span>}
-                        </span>
+                        {f.rotulo}
+                        <span className="ml-1.5 rounded border border-current px-1 font-mono text-[10px] font-bold leading-4 opacity-60">{LETRA_DA_FORMA[f.valor]}</span>
+                        <span className="ml-1 text-[10px] opacity-50">{f.tecla}</span>
                       </button>
                     ))}
                   </div>

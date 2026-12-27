@@ -27,9 +27,11 @@ const CampoCodigoBarras = forwardRef<
     aoEscolher?: (id: number, digitado?: string) => AvisoDaLeitura | void | Promise<AvisoDaLeitura | void>;
     /** Campo maior, para o balcão do computador. */
     grande?: boolean;
+    /** Enter com o campo vazio. Devolve true quando cuidou dele (o balcão leva o cursor para o pagamento). */
+    aoEnterVazio?: () => boolean;
   }
 >(function CampoCodigoBarras(
-  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher, grande = false },
+  { aoLer, cameraContinua = false, autoFocus = false, placeholder = "Bipe o código ou escreva o nome", tituloDaCamera, sugestoes, aoEscolher, grande = false, aoEnterVazio },
   ref,
 ) {
   const [texto, setTexto] = useState("");
@@ -61,6 +63,10 @@ const CampoCodigoBarras = forwardRef<
   async function enviar() {
     const digitado = texto.trim();
     if (!digitado) {
+      if (aoEnterVazio?.()) {
+        setAviso(null);
+        return;
+      }
       setAviso({ texto: "Bipe o código ou escreva o nome do produto.", tipo: "erro" });
       return;
     }
