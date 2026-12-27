@@ -176,7 +176,8 @@ export default function RoteiroDoVideo({
   return (
     <div className="grid gap-4">
       <section className="grid gap-3">
-        <h3 className="text-sm font-bold">1. Conte o produto com as suas palavras</h3>
+        <h3 className="text-sm font-bold">1. Sobre o produto</h3>
+        <p className={`text-xs ${SUAVE.textoFraco}`}>Já preenchi pelo nome do anúncio. Mude o que não combinar e toque em Salvar.</p>
         {CAMPOS.map((c) => (
           <div key={c.chave}>
             <label htmlFor={`rt-${c.chave}`} className={SUAVE.rotulo}>

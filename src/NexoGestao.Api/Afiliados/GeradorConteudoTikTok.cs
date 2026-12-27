@@ -122,7 +122,8 @@ public static class GeradorConteudoTikTok
 
     public static ConteudoTikTok Gerar(ProdutoAfiliado p, string? estilo = null)
     {
-        var campos = CamposRoteiro.De(p);
+        var dela = CamposRoteiro.De(p);
+        var campos = AutoRoteiro.Completar(p, dela);
         var sugestao = Sugerir(p, campos, estilo);
         var editado = Tem(p.RoteiroGancho) || Tem(p.RoteiroDesenvolvimento) || Tem(p.RoteiroCta);
         // O que ela escreveu vai como está (só tira espaços sobrando), pontuação dela incluída.
@@ -153,10 +154,8 @@ public static class GeradorConteudoTikTok
         var hashtags = $"#tiktokshop #achadinhos #achadosdotiktok {nicho.Hashtags}";
 
         var avisos = new List<string>();
-        if (!Tem(campos.OQueE))
-            avisos.Add("Preencha \"O que é\" do jeito que você falaria (ex.: essa regata básica de suplex), para a fala não usar o título do anúncio.");
-        if (!Tem(campos.Problema) && !Tem(campos.Beneficio))
-            avisos.Add("Preencha o problema que ele resolve ou o principal benefício: é isso que faz o gancho prender.");
+        if (!Tem(dela.OQueE) || !Tem(dela.Problema) || !Tem(dela.Beneficio))
+            avisos.Add("Preenchi sozinho pelo nome do anúncio. Confira se o problema e o benefício combinam com o produto antes de postar.");
         avisos.Add("Na hora de postar, marque o vídeo como conteúdo feito com IA.");
         avisos.Add("No Flow, use a opção que aceita imagem e mande a foto do produto junto. Gere a cena A e a B e junte no CapCut.");
         avisos.Add("Confira se o produto no vídeo está igual ao real (cor, formato e detalhes). Se mudou, gere de novo.");
