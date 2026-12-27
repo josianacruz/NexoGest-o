@@ -31,8 +31,7 @@ export interface ConteudoDoVideo {
   desenvolvimento: string;
   cta: string;
   editado: boolean;
-  promptCenaA: string;
-  promptCenaB: string;
+  prompt: string;
   legenda: string;
   hashtags: string;
   avisos: string[];
@@ -46,7 +45,7 @@ const CAMPOS: { chave: keyof Campos; rotulo: string; exemplo: string }[] = [
   { chave: "problema", rotulo: "Qual problema ele resolve", exemplo: "blusa que marca e perde a forma" },
   { chave: "beneficio", rotulo: "Principal benefício", exemplo: "não marca, não amassa e vai com tudo" },
   { chave: "paraQuem", rotulo: "Para quem é (complete: “Se você…”)", exemplo: "quer um básico que combina com tudo" },
-  { chave: "oferta", rotulo: "Oferta (só se for verdade)", exemplo: "sai por menos de R$ 19" },
+  { chave: "oferta", rotulo: "Oferta, sem preço (só se for verdade)", exemplo: "tem frete grátis" },
 ];
 
 function Copiar({ texto, rotulo }: { texto: string; rotulo: string }) {
@@ -91,7 +90,7 @@ function mexeu(i: ConteudoDoVideo, c: Record<keyof Campos, string>, g: string, d
 const palavras = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
 // Roteiro do vídeo em 3 passos: 1) ela conta o produto com as palavras dela; 2) escolhe o estilo do gancho e ajusta
-// gancho, desenvolvimento e CTA; 3) copia os prompts do Flow, que seguem exatamente a fala salva.
+// gancho, desenvolvimento e CTA; 3) copia o prompt único do Flow (10 segundos), que segue exatamente a fala salva.
 export default function RoteiroDoVideo({
   inicial,
   api,
@@ -121,7 +120,7 @@ export default function RoteiroDoVideo({
   const [aviso, setAviso] = useState<string | null>(null);
 
   const atual = fotografia(campos, gancho, desenvolvimento, cta);
-  // Na abertura, o que está na tela é o que está salvo (a fala salva ou a sugestão que os prompts já usam).
+  // Na abertura, o que está na tela é o que está salvo (a fala salva ou a sugestão que o prompt já usa).
   const salvo = ultimoSalvo === "" ? !mexeu(inicial, campos, gancho, desenvolvimento, cta) : ultimoSalvo === atual;
 
   async function sugerir(chave: string) {
@@ -138,7 +137,7 @@ export default function RoteiroDoVideo({
       setGancho(d.sugestao.gancho);
       setDesenvolvimento(d.sugestao.desenvolvimento);
       setCta(d.sugestao.cta);
-      setAviso("Sugestão pronta. Ajuste o que quiser e toque em Salvar para atualizar os prompts.");
+      setAviso("Sugestão pronta. Ajuste o que quiser e toque em Salvar para atualizar o prompt.");
     } catch (e) {
       setErro(textoDoErro(e, "Não consegui montar a sugestão."));
     } finally {
@@ -161,7 +160,7 @@ export default function RoteiroDoVideo({
       setConteudo(novo);
       setEstilos(novo.estilos);
       setUltimoSalvo(atual);
-      setAviso("Salvo. Os prompts abaixo já usam essa fala.");
+      setAviso("Salvo. O prompt abaixo já usa essa fala.");
     } catch (e) {
       setErro(textoDoErro(e, "Não consegui salvar."));
     } finally {
@@ -169,9 +168,9 @@ export default function RoteiroDoVideo({
     }
   }
 
-  const falaB = `${desenvolvimento} ${cta}`.trim();
-  const longoB = palavras(falaB) > 24;
-  const longoA = palavras(gancho) > 22;
+  const fala = `${gancho} ${desenvolvimento} ${cta}`.trim();
+  const longo = palavras(fala) > 30;
+  const temPreco = /R\$|\d+[.,]\d{2}\b|\d+\s*(reais|real|conto)\b|\bpor\s+\d/i.test(fala);
 
   return (
     <div className="grid gap-4">
@@ -215,13 +214,12 @@ export default function RoteiroDoVideo({
         <p className={`text-xs ${SUAVE.textoFraco}`}>Tocar num estilo troca o texto abaixo por uma sugestão nova. Estilo sem dado usa o primeiro que tiver.</p>
 
         <label htmlFor="rt-gancho" className={SUAVE.rotulo}>
-          Gancho (cena A, 8 segundos)
+          Gancho (3 primeiros segundos)
         </label>
         <textarea id="rt-gancho" className={`${SUAVE.campo} h-20 py-3`} maxLength={400} value={gancho} onChange={(e) => setGancho(e.target.value)} />
-        {longoA && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>Gancho comprido: até umas 20 palavras cabe em 8 segundos.</p>}
 
         <label htmlFor="rt-desenv" className={SUAVE.rotulo}>
-          Desenvolvimento (cena B)
+          Desenvolvimento
         </label>
         <textarea id="rt-desenv" className={`${SUAVE.campo} h-20 py-3`} maxLength={400} value={desenvolvimento} onChange={(e) => setDesenvolvimento(e.target.value)} />
 
@@ -229,7 +227,8 @@ export default function RoteiroDoVideo({
           CTA (chamada para o carrinho)
         </label>
         <input id="rt-cta" className={SUAVE.campo} maxLength={200} value={cta} onChange={(e) => setCta(e.target.value)} />
-        {longoB && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>A cena B passou de 8 segundos. Encurte o desenvolvimento.</p>}
+        {longo && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>A fala passou de 10 segundos (umas 30 palavras). Encurte o desenvolvimento.</p>}
+        {temPreco && <p className={`text-xs ${SUAVE.seloAviso} rounded-xl p-2`}>Tire o preço da fala: ele muda no TikTok e o vídeo fica errado.</p>}
 
         {erro && (
           <p role="alert" className={`rounded-2xl p-3 text-sm ${SUAVE.seloErro}`}>
@@ -238,15 +237,14 @@ export default function RoteiroDoVideo({
         )}
         {aviso && <p className={`rounded-2xl p-3 text-sm ${SUAVE.seloInfo}`}>{aviso}</p>}
         <button type="button" onClick={salvar} disabled={ocupado} className={SUAVE.botaoPrimario}>
-          {ocupado ? "Salvando…" : salvo ? "Salvo ✓" : "Salvar e atualizar os prompts"}
+          {ocupado ? "Salvando…" : salvo ? "Salvo ✓" : "Salvar e atualizar o prompt"}
         </button>
       </section>
 
       <section className="grid gap-3">
         <h3 className="text-sm font-bold">3. Copie para o Flow</h3>
-        {!salvo && <p className={`rounded-2xl p-3 text-xs ${SUAVE.seloAviso}`}>Você mudou o texto. Toque em Salvar para os prompts usarem a fala nova.</p>}
-        <Bloco titulo="Prompt da cena A" texto={conteudo.promptCenaA} />
-        <Bloco titulo="Prompt da cena B" texto={conteudo.promptCenaB} />
+        {!salvo && <p className={`rounded-2xl p-3 text-xs ${SUAVE.seloAviso}`}>Você mudou o texto. Toque em Salvar para o prompt usar a fala nova.</p>}
+        <Bloco titulo="Prompt do vídeo (10 segundos)" texto={conteudo.prompt} />
         <Bloco titulo="Legenda" texto={conteudo.legenda} />
         <Bloco titulo="Hashtags" texto={conteudo.hashtags} />
         <ul className={`list-disc space-y-1 pl-5 text-xs ${SUAVE.textoSuave}`}>
