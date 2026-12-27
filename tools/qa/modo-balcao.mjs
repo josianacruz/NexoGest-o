@@ -193,6 +193,68 @@ async function contarTela(page, rotulo) {
     check("computador: a venda com desconto foi gravada (R$ 7,50, desconto R$ 1)", !!v3 && Number(v3.desconto) === 1, v3);
     const comandasDepois = (await req("GET", P + "/comandas", undefined, loja.token)).j;
     check("computador: retirada com desconto não vira entrega", JSON.stringify(comandasAntes) === JSON.stringify(comandasDepois), [comandasAntes?.length, comandasDepois?.length]);
+    // Dinheiro rápido: D e Enter fecham a venda com o valor exato (campo vazio = pagou certinho, sem troco).
+    const contarVendas = async () => { const j = (await req("GET", P + "/vendas", undefined, loja.token)).j; return Array.isArray(j) ? j.length : -1; };
+    await busca(page).fill("AGUA-01");
+    await page.keyboard.press("Enter");
+    await busca(page).fill("7894900011517");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    check("dinheiro: venda de R$ 11,50 na tela", /11,50/.test(await total(page)), await total(page));
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("d");
+    await page.waitForTimeout(300);
+    const noRecebido = await page.evaluate(() => document.activeElement?.id);
+    check("dinheiro: a letra D leva o cursor ao valor recebido", noRecebido === "venda-valor-recebido", noRecebido);
+    const textoD = await balcao(page).innerText();
+    check("dinheiro: com o campo vazio não pede cliente nem fala que falta", !/Escolha o cliente|Falta|faltam|alto demais/i.test(textoD), textoD.slice(0, 400));
+    await print(page, "15-balcao-dinheiro-exato");
+    const antesD = await contarVendas();
+    await page.keyboard.press("Enter");
+    await page.getByText("Venda finalizada").first().waitFor({ timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    const vendasD = (await req("GET", P + "/vendas", undefined, loja.token)).j;
+    const vD = Array.isArray(vendasD) ? vendasD[0] : null;
+    check("dinheiro: D e Enter gravam a venda no valor exato, sem troco e sem fiado",
+      (await contarVendas()) === antesD + 1 && !!vD && Number(vD.total) === 11.5 && vD.formaPagamento === "Dinheiro" && !Number(vD.troco) && !Number(vD.saldoDevedor), vD);
+    // Valor menor que o total: avisa com clareza e não fecha (nem vira fiado sozinho).
+    await busca(page).fill("AGUA-01");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("d");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("1");
+    await page.waitForTimeout(300);
+    const textoMenos = await balcao(page).innerText();
+    check("dinheiro: R$ 1 de R$ 3 avisa quanto falta e pede para corrigir", /Recebeu R\$\s?1,00, faltam R\$\s?2,00/.test(textoMenos), textoMenos.slice(0, 500));
+    check("dinheiro: não aparece o aviso de valor alto demais", !/alto demais/.test(textoMenos), null);
+    await print(page, "16-balcao-dinheiro-menos");
+    const antesMenos = await contarVendas();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(800);
+    check("dinheiro: com valor menor e sem cliente, Enter não grava a venda", (await contarVendas()) === antesMenos, null);
+    // Código bipado com o cursor no dinheiro: o produto entra na lista e o campo fica limpo.
+    await page.locator("#venda-valor-recebido").fill("");
+    await page.locator("#venda-valor-recebido").focus();
+    await page.keyboard.type("7894900011517");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check("dinheiro: código bipado no valor recebido põe o produto na lista", /11,50/.test(await total(page)), await total(page));
+    check("dinheiro: o valor recebido fica vazio e o cursor volta para a busca",
+      (await page.locator("#venda-valor-recebido").inputValue()) === "" && (await focoNaBusca(page)), await page.locator("#venda-valor-recebido").inputValue());
+    // Troco só quando digita mais: 20 de 11,50 dá R$ 8,50.
+    await page.locator("#venda-valor-recebido").focus();
+    await page.keyboard.type("20");
+    await page.waitForTimeout(300);
+    check("dinheiro: 20 em 11,50 mostra troco de R$ 8,50", /Troco: R\$\s?8,50/.test(await balcao(page).innerText()), null);
+    await page.keyboard.press("Enter");
+    await page.getByText("Venda finalizada").first().waitFor({ timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    const vendasT = (await req("GET", P + "/vendas", undefined, loja.token)).j;
+    const vT = Array.isArray(vendasT) ? vendasT[0] : null;
+    check("dinheiro: a venda com troco foi gravada (recebeu 20, troco 8,50)", !!vT && Number(vT.total) === 11.5 && Number(vT.troco) === 8.5, vT);
     // Sair: com item na venda, pergunta antes; depois volta para a tela de Vendas.
     await busca(page).fill("AGUA-01");
     await page.keyboard.press("Enter");
