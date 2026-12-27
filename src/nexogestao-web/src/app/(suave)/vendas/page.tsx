@@ -750,7 +750,7 @@ function VendasConteudo() {
       setValorRecebido("");
       setErro(null);
       const aviso = lerNoBalcao(codigo);
-      setAvisoBalcao(aviso.texto);
+      setAvisoBalcao(aviso?.texto ?? null);
       campoCodigo.current?.focar();
       return;
     }
