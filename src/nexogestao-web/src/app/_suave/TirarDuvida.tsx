@@ -7,16 +7,32 @@ import { useEmpresa } from "./EmpresaContext";
 import { useTour } from "./TourGuiado";
 import { SUAVE } from "./tokens";
 import { AJUDA_DAS_TELAS } from "../../lib/ajuda";
-import { rotuloNoMenu } from "../../lib/tour";
-import { buscaDeDuvidasLigada, buscarDuvida, PERGUNTAS_DO_SALAO, respostasDaLoja, SUGESTOES_DO_SALAO, type RespostaDaDuvida } from "../../lib/buscaDeDuvidas";
+import { gruposVisiveis } from "../../lib/menuDoSistema";
+import {
+  acharConsulta,
+  buscarDuvida,
+  consultasDaLoja,
+  enderecoDaConsulta,
+  lerConsulta,
+  ramoDaLoja,
+  respostasDaLoja,
+  sugestoesDaLoja,
+  type Consulta,
+  type Ramo,
+  type RespostaDaDuvida,
+  type ResultadoDaConsulta,
+} from "../../lib/buscaDeDuvidas";
 
-// Botão "Tirar dúvida" do cabeçalho: a dona escreve a dúvida do jeito dela e o sistema procura no próprio manual
-// (perguntas frequentes, tour e dicas do "?"), sem IA. A pergunta não sai do aparelho e não fica guardada.
+// Botão "Tirar dúvida" do cabeçalho, em todos os ramos.
+//  - Dúvida de como usar: o sistema procura no próprio manual (perguntas frequentes, tour e dicas do "?"), sem IA.
+//    A pergunta não sai do aparelho e não fica guardada.
+//  - Consulta dos dados da loja (quanto vendi, quem me deve...): só quando a pessoa toca em Consultar, pela API da
+//    própria loja, com o login dela. A API confere a empresa e o módulo; o resultado só aparece na tela.
 export function BotaoTirarDuvida() {
   const { empresa } = useEmpresa();
   const { aberto: tourAberto } = useTour();
   const [aberta, setAberta] = useState(false);
-  if (!empresa || !buscaDeDuvidasLigada(empresa.tipoNegocio)) return null;
+  if (!empresa) return null;
   return (
     <>
       <button type="button" onClick={() => setAberta(true)} disabled={tourAberto} aria-label="Tirar dúvida" title="Tirar dúvida" className={`${SUAVE.botaoSecundario} min-h-11 min-w-11 !px-3 !py-2 text-sm font-semibold`}>
@@ -28,18 +44,23 @@ export function BotaoTirarDuvida() {
   );
 }
 
+function hojeNoAparelho(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
-  const { empresa } = useEmpresa();
+  const { empresa, api } = useEmpresa();
   const { passos } = useTour();
   const [texto, setTexto] = useState("");
-  const tipo = empresa?.tipoNegocio ?? null;
 
-  const respostas = useMemo(() => respostasDaLoja(passos, tipo, AJUDA_DAS_TELAS, rotuloNoMenu), [passos, tipo]);
+  const ramo: Ramo = empresa ? ramoDaLoja(empresa.tipoNegocio, empresa.modulos) : "outro";
+  const menu = useMemo(() => (empresa ? gruposVisiveis(empresa).flatMap((g) => g.itens.map((i) => ({ href: i.href, rotulo: i.rotulo }))) : []), [empresa]);
+  const respostas = useMemo(() => respostasDaLoja(menu, passos, ramo, AJUDA_DAS_TELAS), [menu, passos, ramo]);
+  const consultas = useMemo(() => consultasDaLoja(menu), [menu]);
   const achadas = useMemo(() => buscarDuvida(texto, respostas), [texto, respostas]);
-  const sugestoes = useMemo(() => {
-    const telas = new Set(respostas.map((r) => r.href));
-    return PERGUNTAS_DO_SALAO.filter((f) => SUGESTOES_DO_SALAO.includes(f.id) && telas.has(f.href));
-  }, [respostas]);
+  const consultaPedida = useMemo(() => acharConsulta(texto, consultas), [texto, consultas]);
+  const sugestoes = useMemo(() => sugestoesDaLoja(ramo, respostas), [ramo, respostas]);
 
   const digitou = texto.trim().length > 0;
 
@@ -56,35 +77,122 @@ function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
         enterKeyHint="search"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
-        placeholder="Ex.: como fecho a conta?"
+        placeholder={ramo === "salao" ? "Ex.: como fecho a conta?" : "Ex.: como cadastro um produto?"}
         className={SUAVE.campo}
       />
 
-      {!digitou && sugestoes.length > 0 && (
-        <div className="mt-4">
-          <p className={`mb-2 text-xs font-semibold ${SUAVE.textoFraco}`}>Perguntas mais comuns</p>
-          <div className="flex flex-wrap gap-2">
-            {sugestoes.map((s) => (
-              <button key={s.id} type="button" className={SUAVE.chip} onClick={() => setTexto(s.pergunta)}>
-                {s.pergunta}
-              </button>
-            ))}
-          </div>
-        </div>
+      {!digitou && (
+        <>
+          {consultas.length > 0 && (
+            <div className="mt-4">
+              <p className={`mb-2 text-xs font-semibold ${SUAVE.textoFraco}`}>Consultar minha loja</p>
+              <div className="flex flex-wrap gap-2">
+                {consultas.map((c) => (
+                  <button key={c.id} type="button" className={SUAVE.chip} onClick={() => setTexto(c.titulo)}>
+                    {c.titulo}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {sugestoes.length > 0 && (
+            <div className="mt-4">
+              <p className={`mb-2 text-xs font-semibold ${SUAVE.textoFraco}`}>Perguntas mais comuns</p>
+              <div className="flex flex-wrap gap-2">
+                {sugestoes.map((s) => (
+                  <button key={s.id} type="button" className={SUAVE.chip} onClick={() => setTexto(s.pergunta)}>
+                    {s.pergunta}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {digitou && (
         <div className="mt-4 space-y-3" aria-live="polite">
-          {achadas.length === 0 ? (
+          {consultaPedida && (
+            <CartaoDeConsulta key={consultaPedida.id} consulta={consultaPedida} rotuloDaTela={menu.find((t) => t.href === consultaPedida.tela)?.rotulo ?? "a tela"} aoAbrir={aoFechar} api={api} ramo={ramo} />
+          )}
+          {achadas.length === 0 && !consultaPedida ? (
             <p className={`rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-700/60 ${SUAVE.textoSuave}`}>
               Não achei isso no manual. Tente com outras palavras, como o nome da tela ou do botão. Você também pode tocar em Tutorial, lá em cima, para ver o passo a passo.
             </p>
           ) : (
-            achadas.map((r, i) => <CartaoDeResposta key={r.id} resposta={r} principal={i === 0} aoAbrir={aoFechar} />)
+            achadas.map((r, i) => <CartaoDeResposta key={r.id} resposta={r} principal={i === 0 && !consultaPedida} aoAbrir={aoFechar} />)
           )}
         </div>
       )}
     </Folha>
+  );
+}
+
+type EstadoDaConsulta = { tipo: "parada" } | { tipo: "consultando" } | { tipo: "pronta"; resultado: ResultadoDaConsulta } | { tipo: "erro"; mensagem: string };
+
+function CartaoDeConsulta({
+  consulta,
+  rotuloDaTela,
+  aoAbrir,
+  api,
+  ramo,
+}: {
+  consulta: Consulta;
+  rotuloDaTela: string;
+  aoAbrir: () => void;
+  api: (caminho: string, init?: RequestInit) => Promise<Response>;
+  ramo: Ramo;
+}) {
+  const [estado, setEstado] = useState<EstadoDaConsulta>({ tipo: "parada" });
+
+  async function consultar() {
+    setEstado({ tipo: "consultando" });
+    try {
+      const r = await api(enderecoDaConsulta(consulta.id, hojeNoAparelho()));
+      if (r.status === 401 || r.status === 403) {
+        setEstado({ tipo: "erro", mensagem: "Esta consulta não está liberada para o seu acesso. Peça para a dona da loja." });
+        return;
+      }
+      if (!r.ok) throw new Error(String(r.status));
+      setEstado({ tipo: "pronta", resultado: lerConsulta(consulta.id, await r.json(), ramo) });
+    } catch {
+      setEstado({ tipo: "erro", mensagem: "Não consegui consultar agora. Tente de novo daqui a pouco." });
+    }
+  }
+
+  return (
+    <article className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-300/40 dark:bg-emerald-400/10">
+      <p className={`mb-1 text-xs font-semibold ${SUAVE.textoFraco}`}>Consulta dos dados da sua loja</p>
+      <h3 className="font-bold leading-snug">{consulta.titulo}</h3>
+      {estado.tipo === "parada" && (
+        <button type="button" onClick={consultar} className={`${SUAVE.botaoSucesso} mt-3 min-h-11 !py-2 text-sm`}>
+          Consultar
+        </button>
+      )}
+      {estado.tipo === "consultando" && <p className={`mt-2 text-sm ${SUAVE.textoSuave}`}>Consultando… A primeira consulta do dia pode levar até 1 minuto.</p>}
+      {estado.tipo === "erro" && (
+        <>
+          <p role="alert" className={`mt-2 text-sm ${SUAVE.textoSuave}`}>
+            {estado.mensagem}
+          </p>
+          <button type="button" onClick={consultar} className={`${SUAVE.botaoSecundario} mt-3 min-h-11 !py-2 text-sm`}>
+            Tentar de novo
+          </button>
+        </>
+      )}
+      {estado.tipo === "pronta" && (
+        <>
+          <ul className={`mt-2 space-y-1 text-[15px] leading-relaxed ${SUAVE.textoSuave}`}>
+            {estado.resultado.linhas.map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+          <Link href={consulta.tela} onClick={aoAbrir} className={`${SUAVE.botaoSecundario} mt-3 min-h-11 !py-2 text-sm`}>
+            Ver em {rotuloDaTela}
+          </Link>
+        </>
+      )}
+    </article>
   );
 }
 
