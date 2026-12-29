@@ -77,7 +77,7 @@ function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
   const respostaDaIa = ia.resposta && ia.pergunta === texto.trim() ? ia.resposta : null;
   const consultaDaIa = respostaDaIa?.consulta ? consultas.find((c) => c.id === respostaDaIa.consulta) ?? null : null;
   const consultaMostrada = consultaDaIa ?? consultaPedida;
-  const cartoesDaIa = respostaDaIa?.texto ? (respostaDaIa.ids ?? []).map((id) => respostas.find((r) => r.id === id)).filter((r): r is RespostaDaDuvida => !!r) : [];
+  const cartoesDaIa = respostaDaIa?.texto ? (respostaDaIa.ids ?? []).map((id) => respostas.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r) : [];
 
   async function perguntarAIa(e: React.FormEvent) {
     e.preventDefault();
