@@ -14,11 +14,13 @@ import {
   consultasDaLoja,
   enderecoDaConsulta,
   lerConsulta,
+  manualParaIa,
   ramoDaLoja,
   respostasDaLoja,
   sugestoesDaLoja,
   type Consulta,
   type Ramo,
+  type RespostaDaAjudaIa,
   type RespostaDaDuvida,
   type ResultadoDaConsulta,
 } from "../../lib/buscaDeDuvidas";
@@ -28,6 +30,8 @@ import {
 //    A pergunta não sai do aparelho e não fica guardada.
 //  - Consulta dos dados da loja (quanto vendi, quem me deve...): só quando a pessoa toca em Consultar, pela API da
 //    própria loja, com o login dela. A API confere a empresa e o módulo; o resultado só aparece na tela.
+//  - Com IA (quando existe DeepSeek__ApiKey no servidor): ao tocar em Perguntar, a pergunta vai para o servidor,
+//    que tira CPF, telefone, e-mail e nomes de clientes e pergunta à IA usando só este manual. Sem a chave, nada muda.
 export function BotaoTirarDuvida() {
   const { empresa } = useEmpresa();
   const { aberto: tourAberto } = useTour();
@@ -53,6 +57,13 @@ function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
   const { empresa, api } = useEmpresa();
   const { passos } = useTour();
   const [texto, setTexto] = useState("");
+  const [ia, setIa] = useState<{ ligada: boolean | null; pensando: boolean; pergunta: string; resposta: RespostaDaAjudaIa | null; historico: { pergunta: string; resposta: string }[] }>({
+    ligada: null,
+    pensando: false,
+    pergunta: "",
+    resposta: null,
+    historico: [],
+  });
 
   const ramo: Ramo = empresa ? ramoDaLoja(empresa.tipoNegocio, empresa.modulos) : "outro";
   const menu = useMemo(() => (empresa ? gruposVisiveis(empresa).flatMap((g) => g.itens.map((i) => ({ href: i.href, rotulo: i.rotulo }))) : []), [empresa]);
@@ -63,12 +74,42 @@ function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
   const sugestoes = useMemo(() => sugestoesDaLoja(ramo, respostas), [ramo, respostas]);
 
   const digitou = texto.trim().length > 0;
+  const respostaDaIa = ia.resposta && ia.pergunta === texto.trim() ? ia.resposta : null;
+  const consultaDaIa = respostaDaIa?.consulta ? consultas.find((c) => c.id === respostaDaIa.consulta) ?? null : null;
+  const consultaMostrada = consultaDaIa ?? consultaPedida;
+  const cartoesDaIa = respostaDaIa?.texto ? (respostaDaIa.ids ?? []).map((id) => respostas.find((r) => r.id === id)).filter((r): r is RespostaDaDuvida => !!r) : [];
+
+  async function perguntarAIa(e: React.FormEvent) {
+    e.preventDefault();
+    const pergunta = texto.trim();
+    if (!pergunta || ia.ligada === false || ia.pensando) return;
+    setIa((atual) => ({ ...atual, pensando: true, pergunta, resposta: null }));
+    try {
+      const r = await api("/ajuda/perguntar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pergunta, manual: manualParaIa(respostas), consultas: consultas.map((c) => c.id), historico: ia.historico }),
+      });
+      const dados: RespostaDaAjudaIa = r.ok ? await r.json() : { ligada: true, erro: true };
+      setIa((atual) => ({
+        ligada: dados.ligada,
+        pensando: false,
+        pergunta,
+        resposta: dados.ligada ? dados : null,
+        historico: dados.texto ? [...atual.historico, { pergunta, resposta: dados.texto }].slice(-2) : atual.historico,
+      }));
+    } catch {
+      setIa((atual) => ({ ...atual, pensando: false, pergunta, resposta: { ligada: true, erro: true } }));
+    }
+  }
 
   return (
     <Folha titulo="Tirar dúvida" subtitulo="Escreva do seu jeito. A resposta vem do manual do sistema." aoFechar={aoFechar}>
+      <form onSubmit={perguntarAIa}>
       <label htmlFor="campo-duvida" className={SUAVE.rotulo}>
         Qual é a sua dúvida?
       </label>
+      <div className="flex gap-2">
       <input
         id="campo-duvida"
         type="search"
@@ -80,6 +121,14 @@ function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
         placeholder={ramo === "salao" ? "Ex.: como fecho a conta?" : "Ex.: como cadastro um produto?"}
         className={SUAVE.campo}
       />
+      {ia.ligada !== false && (
+        <button type="submit" disabled={!digitou || ia.pensando} className={`${SUAVE.botaoPrimario} min-h-11 shrink-0 !px-4 text-sm`}>
+          {ia.pensando ? "Pensando…" : "Perguntar"}
+        </button>
+      )}
+      </div>
+      {ia.ligada === true && <p className={`mt-1 text-xs ${SUAVE.textoFraco}`}>Respostas com IA. A pergunta vai sem dados dos seus clientes.</p>}
+      </form>
 
       {!digitou && (
         <>
@@ -112,15 +161,24 @@ function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
 
       {digitou && (
         <div className="mt-4 space-y-3" aria-live="polite">
-          {consultaPedida && (
-            <CartaoDeConsulta key={consultaPedida.id} consulta={consultaPedida} rotuloDaTela={menu.find((t) => t.href === consultaPedida.tela)?.rotulo ?? "a tela"} aoAbrir={aoFechar} api={api} ramo={ramo} />
+          {respostaDaIa?.texto && (
+            <article className="rounded-2xl border border-violet-300 bg-violet-50 p-4 dark:border-violet-300/40 dark:bg-violet-300/10">
+              <p className={`mb-1 text-xs font-semibold ${SUAVE.textoFraco}`}>Resposta</p>
+              <p className="text-[15px] leading-relaxed">{respostaDaIa.texto}</p>
+            </article>
           )}
-          {achadas.length === 0 && !consultaPedida ? (
+          {respostaDaIa?.limite && <p className={`rounded-2xl bg-slate-100 p-3 text-sm dark:bg-slate-700/60 ${SUAVE.textoSuave}`}>As perguntas com IA de hoje acabaram. A busca no manual continua funcionando aqui embaixo.</p>}
+          {respostaDaIa?.erro && <p className={`rounded-2xl bg-slate-100 p-3 text-sm dark:bg-slate-700/60 ${SUAVE.textoSuave}`}>A IA não respondeu agora. Veja as respostas do manual aqui embaixo.</p>}
+          {consultaMostrada && (
+            <CartaoDeConsulta key={consultaMostrada.id} consulta={consultaMostrada} rotuloDaTela={menu.find((t) => t.href === consultaMostrada.tela)?.rotulo ?? "a tela"} aoAbrir={aoFechar} api={api} ramo={ramo} />
+          )}
+          {cartoesDaIa.map((r) => <CartaoDeResposta key={`ia-${r.id}`} resposta={r} principal={false} aoAbrir={aoFechar} />)}
+          {respostaDaIa?.texto ? null : achadas.length === 0 && !consultaMostrada ? (
             <p className={`rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-700/60 ${SUAVE.textoSuave}`}>
               Não achei isso no manual. Tente com outras palavras, como o nome da tela ou do botão. Você também pode tocar em Tutorial, lá em cima, para ver o passo a passo.
             </p>
           ) : (
-            achadas.map((r, i) => <CartaoDeResposta key={r.id} resposta={r} principal={i === 0 && !consultaPedida} aoAbrir={aoFechar} />)
+            achadas.map((r, i) => <CartaoDeResposta key={r.id} resposta={r} principal={i === 0 && !consultaMostrada} aoAbrir={aoFechar} />)
           )}
         </div>
       )}

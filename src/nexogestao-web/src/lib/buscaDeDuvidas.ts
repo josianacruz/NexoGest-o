@@ -457,3 +457,35 @@ export function lerConsulta(id: IdDaConsulta, dados: unknown, ramo: Ramo): Resul
   if (marcados.length > 8) linhas.push(`E mais ${marcados.length - 8} na Agenda.`);
   return { titulo, linhas };
 }
+
+// ---------- Ajuda com IA (quando a loja tem a chave da DeepSeek no servidor) ----------
+// O site manda para o servidor só a pergunta e este manual (como usar o sistema). O servidor tira da pergunta
+// CPF, telefone, e-mail e nomes de clientes antes de mandar para a IA. Os dados da loja nunca vão para a IA.
+
+export interface TrechoParaIa {
+  id: string;
+  pergunta: string;
+  resposta: string;
+  caminho: string;
+}
+
+export function manualParaIa(respostas: RespostaDaDuvida[]): TrechoParaIa[] {
+  const vistos = new Set<string>();
+  const saida: TrechoParaIa[] = [];
+  for (const r of respostas) {
+    if (vistos.has(r.id)) continue;
+    vistos.add(r.id);
+    saida.push({ id: r.id, pergunta: r.pergunta, resposta: r.resposta, caminho: r.caminho.join(" > ") });
+  }
+  return saida.slice(0, 150);
+}
+
+export interface RespostaDaAjudaIa {
+  ligada: boolean;
+  limite?: boolean;
+  erro?: boolean;
+  texto?: string;
+  ids?: string[];
+  consulta?: string | null;
+  restantes?: number;
+}
