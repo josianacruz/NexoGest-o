@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Folha from "./Folha";
 import { useEmpresa } from "./EmpresaContext";
 import { useTour } from "./TourGuiado";
+import { useGuia } from "./GuiaNaTela";
 import { SUAVE } from "./tokens";
 import { AJUDA_DAS_TELAS } from "../../lib/ajuda";
 import { gruposVisiveis } from "../../lib/menuDoSistema";
@@ -20,11 +22,15 @@ import {
   lerConsulta,
   manualParaIa,
   mensagemParaOSuporte,
+  perguntaSobreEstaTela,
   ramoDaLoja,
+  respostasDaTela,
   respostasDaLoja,
   saudacao,
   sugestoesDaLoja,
   type Consulta,
+  type PassoGuiado,
+  type RespostaDaDuvida,
   type Ramo,
   type RespostaDaAjudaIa,
 } from "../../lib/buscaDeDuvidas";
@@ -38,6 +44,9 @@ import {
 //    está usando, e a resposta só aparece na tela. Esses dados nunca vão para a IA.
 //  - Jeito de falar: como uma atendente simpática, variando as palavras. Ela é a assistente do NexoGestão e nunca diz
 //    que é uma pessoa. Quando não sabe, diz que não sabe (nunca inventa botão) e oferece o WhatsApp do suporte.
+//  - Abre por cima da tela em que a pessoa está e sabe qual é ("como faço aqui?"). O botão "Me mostra na tela" fecha a
+//    conversa e aponta os botões de verdade, um passo de cada vez (GuiaNaTela), para ela não precisar decorar.
+//  - A conversa fica guardada na memória do aparelho enquanto o sistema está aberto (não vai para o servidor).
 export function BotaoTirarDuvida() {
   const { empresa } = useEmpresa();
   const { aberto: tourAberto } = useTour();
@@ -68,34 +77,70 @@ interface Mensagem {
   ir?: { href: string; rotulo: string }; // botão para abrir a tela
   suporte?: string; // link do WhatsApp do suporte, com a pergunta escrita
   sugestoes?: string[]; // perguntas que a pessoa pode tocar para mandar
+  guia?: { href: string; titulo: string; passos: PassoGuiado[] }; // "Me mostra na tela"
 }
+
+// Conversa guardada só na memória (por loja), para continuar de onde parou ao abrir de novo.
+interface ConversaGuardada {
+  mensagens: Mensagem[];
+  historico: { pergunta: string; resposta: string }[];
+  proximoId: number;
+  tela: string;
+}
+const conversas = new Map<number, ConversaGuardada>();
 
 function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
   const { empresa, api } = useEmpresa();
   const { passos } = useTour();
+  const { guiar } = useGuia();
+  const tela = usePathname() ?? "";
 
   const ramo: Ramo = empresa ? ramoDaLoja(empresa.tipoNegocio, empresa.modulos) : "outro";
   const menu = useMemo(() => (empresa ? gruposVisiveis(empresa).flatMap((g) => g.itens.map((i) => ({ href: i.href, rotulo: i.rotulo }))) : []), [empresa]);
   const respostas = useMemo(() => respostasDaLoja(menu, passos, ramo, AJUDA_DAS_TELAS), [menu, passos, ramo]);
   const consultas = useMemo(() => consultasDaLoja(menu), [menu]);
   const rotuloDe = (href: string) => menu.find((t) => t.href === href)?.rotulo ?? "a tela";
+  const daTela = useMemo(() => respostasDaTela(tela, respostas), [tela, respostas]);
+  const nomeDaTela = menu.find((t) => t.href === tela)?.rotulo ?? null;
 
   const comeco = useMemo<Mensagem>(() => {
+    const ola = saudacao(obterNomeDoUsuario(), new Date().getHours());
+    // Numa tela com ajuda, as primeiras sugestões são dela.
+    if (daTela.length > 0 && nomeDaTela)
+      return { id: 0, quem: "ajuda", texto: `${ola}\n\nVocê está em ${nomeDaTela}. Quer que eu te mostre como fazer alguma destas coisas aqui?`, sugestoes: [...daTela.slice(0, 3).map((r) => r.pergunta), ...consultas.slice(0, 1).map((c) => c.titulo)] };
     const exemplos = [...consultas.slice(0, 2).map((c) => c.titulo), ...sugestoesDaLoja(ramo, respostas).slice(0, 2).map((s) => s.pergunta)];
-    return { id: 0, quem: "ajuda", texto: saudacao(obterNomeDoUsuario(), new Date().getHours()), sugestoes: exemplos };
-  }, [consultas, respostas, ramo]);
+    return { id: 0, quem: "ajuda", texto: ola, sugestoes: exemplos };
+  }, [consultas, respostas, ramo, daTela, nomeDaTela]);
   const linkDoSuporte = (pergunta: string) => criarLinkWhatsAppComTexto(empresa?.acesso?.whatsAppSuporte, mensagemParaOSuporte(empresa?.nome, pergunta)) ?? undefined;
 
-  const [mensagens, setMensagens] = useState<Mensagem[]>([]);
+  const guardada = empresa ? conversas.get(empresa.id) : undefined;
+  const [mensagens, setMensagens] = useState<Mensagem[]>(() => {
+    const antigas = guardada?.mensagens ?? [];
+    // Voltou para a conversa em outra tela: avisa onde está e o que dá para fazer nela.
+    if (antigas.length > 0 && guardada!.tela !== tela && daTela.length > 0 && nomeDaTela)
+      return [...antigas, { id: guardada!.proximoId++, quem: "ajuda", texto: `Agora você está em ${nomeDaTela}. Posso te mostrar:`, sugestoes: daTela.slice(0, 3).map((r) => r.pergunta) }];
+    return antigas;
+  });
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
   const [iaLigada, setIaLigada] = useState<boolean | null>(null);
-  const historico = useRef<{ pergunta: string; resposta: string }[]>([]);
-  const proximoId = useRef(1);
+  const historico = useRef<{ pergunta: string; resposta: string }[]>(guardada?.historico ?? []);
+  const proximoId = useRef(guardada?.proximoId ?? 1);
   const fim = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLInputElement>(null);
 
   const todas = [comeco, ...mensagens];
+
+  // Guarda a conversa a cada mensagem, para continuar ao abrir de novo.
+  useEffect(() => {
+    if (empresa) conversas.set(empresa.id, { mensagens, historico: historico.current, proximoId: proximoId.current, tela });
+  }, [empresa, mensagens, tela]);
+
+  const guiaDe = (r: RespostaDaDuvida | undefined) => (r && r.passos && r.passos.length > 0 ? { href: r.href, titulo: r.pergunta, passos: r.passos } : undefined);
+  const mostrarNaTela = (g: NonNullable<Mensagem["guia"]>) => {
+    aoFechar();
+    guiar(g);
+  };
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [mensagens.length, pensando]);
@@ -119,16 +164,20 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
   async function responderSemIa(pergunta: string, aviso?: string): Promise<Mensagem> {
     const consulta = acharConsulta(pergunta, consultas);
     if (consulta) return responderComConsulta(consulta);
-    const achadas = buscarDuvida(pergunta, respostas);
+    const achadas = buscarDuvida(pergunta, respostas, 3, tela);
     const antes = aviso ? `${aviso} ` : "";
     const n = proximoId.current;
+    if (achadas.length === 0 && perguntaSobreEstaTela(pergunta) && daTela.length > 0)
+      return novo({ quem: "ajuda", texto: `${antes}Aqui em ${nomeDaTela ?? "esta tela"} eu posso te mostrar o passo a passo destas coisas. Qual delas?`, sugestoes: daTela.map((r) => r.pergunta) });
     if (achadas.length === 0) return naoSei(pergunta, `${antes}${fala.naoAchei(n)}`);
     const [melhor, ...outras] = achadas;
+    const guia = guiaDe(melhor);
     return novo({
       quem: "ajuda",
-      texto: `${antes}${fala.abertura(n)} ${melhor.resposta} ${fala.convite(n)}`,
+      texto: guia ? `${antes}${fala.abertura(n)} ${melhor.resposta} Se quiser, eu te mostro na tela, um passo de cada vez.` : `${antes}${fala.abertura(n)} ${melhor.resposta} ${fala.convite(n)}`,
       caminho: melhor.caminho,
-      ir: { href: melhor.href, rotulo: "Me leva lá" },
+      ir: guia ? undefined : { href: melhor.href, rotulo: "Me leva lá" },
+      guia,
       sugestoes: outras.map((o) => o.pergunta),
     });
   }
@@ -155,7 +204,8 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
       if (consulta) return responderComConsulta(consulta, dados.texto);
       if (dados.naoSei) return naoSei(pergunta, dados.texto);
       const usado = (dados.ids ?? []).map((id) => respostas.find((x) => x.id === id)).find((x): x is NonNullable<typeof x> => !!x);
-      return novo({ quem: "ajuda", texto: dados.texto, caminho: usado?.caminho, ir: usado ? { href: usado.href, rotulo: "Me leva lá" } : undefined });
+      const guia = guiaDe(usado);
+      return novo({ quem: "ajuda", texto: dados.texto, caminho: usado?.caminho, ir: usado && !guia ? { href: usado.href, rotulo: "Me leva lá" } : undefined, guia });
     } catch {
       return null;
     }
@@ -169,7 +219,9 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
     setPensando(true);
     const inicio = Date.now();
     const social = conversaSocial(limpa, proximoId.current);
-    const resposta = social ? novo({ quem: "ajuda", texto: social }) : ((iaLigada !== false ? await responderComIa(limpa) : null) ?? (await responderSemIa(limpa)));
+    // "Como faço aqui?" é sobre a tela aberta: quem sabe qual é a tela é o aparelho, então responde sem IA.
+    const sobreATela = perguntaSobreEstaTela(limpa) && daTela.length > 0;
+    const resposta = social ? novo({ quem: "ajuda", texto: social }) : ((iaLigada !== false && !sobreATela ? await responderComIa(limpa) : null) ?? (await responderSemIa(limpa)));
     // Um instante de "digitando…", como numa conversa de verdade.
     const espera = 700 - (Date.now() - inicio);
     if (espera > 0) await new Promise((ok) => setTimeout(ok, espera));
@@ -183,7 +235,7 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
       <div className="flex h-[min(70vh,560px)] flex-col">
         <div className="flex-1 space-y-3 overflow-y-auto pb-2" aria-live="polite">
           {todas.map((m) => (
-            <Balao key={m.id} mensagem={m} aoTocarSugestao={mandar} aoAbrir={aoFechar} />
+            <Balao key={m.id} mensagem={m} aoTocarSugestao={mandar} aoAbrir={aoFechar} aoMostrar={mostrarNaTela} />
           ))}
           {pensando && (
             <div className="flex">
@@ -223,7 +275,7 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
   );
 }
 
-function Balao({ mensagem: m, aoTocarSugestao, aoAbrir }: { mensagem: Mensagem; aoTocarSugestao: (p: string) => void; aoAbrir: () => void }) {
+function Balao({ mensagem: m, aoTocarSugestao, aoAbrir, aoMostrar }: { mensagem: Mensagem; aoTocarSugestao: (p: string) => void; aoAbrir: () => void; aoMostrar: (g: NonNullable<Mensagem["guia"]>) => void }) {
   if (m.quem === "voce")
     return (
       <div className="flex justify-end">
@@ -251,8 +303,13 @@ function Balao({ mensagem: m, aoTocarSugestao, aoAbrir }: { mensagem: Mensagem; 
             ))}
           </p>
         )}
-        {(m.ir || m.suporte) && (
+        {(m.ir || m.suporte || m.guia) && (
           <div className="mt-3 flex flex-wrap gap-2">
+            {m.guia && (
+              <button type="button" onClick={() => aoMostrar(m.guia!)} className={`${SUAVE.botaoPrimario} min-h-11 !py-2 text-sm`}>
+                <span aria-hidden="true">👆</span> Me mostra na tela
+              </button>
+            )}
             {m.ir && (
               <Link href={m.ir.href} onClick={aoAbrir} className={`${SUAVE.botaoSecundario} min-h-11 !bg-white !py-2 text-sm dark:!bg-slate-800`}>
                 {m.ir.rotulo}

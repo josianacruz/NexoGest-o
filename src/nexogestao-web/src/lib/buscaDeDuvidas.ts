@@ -39,6 +39,20 @@ export interface PerguntaFrequente {
   palavras: string[]; // outras palavras que a pessoa pode usar
   ramos?: Ramo[]; // só estes ramos (sem = todos que têm a tela)
   precisa?: string[]; // outras telas que a loja precisa ter no menu
+  guia?: PassoGuiado[]; // passo a passo na tela, quando é mais que tocar nos botões (ex.: campos para preencher)
+}
+
+// Um passo do "Me mostra na tela": o balão aponta o botão ou campo de verdade e espera a pessoa fazer.
+export interface PassoGuiado {
+  rotulo: string; // texto do botão ou do rótulo do campo na tela ("A|B" = A, ou B se não achar A)
+  texto: string; // o que o balão diz
+  alvo?: string; // data-ajuda do elemento, quando a tela marca ele
+  campo?: boolean; // campo para preencher (passa quando a pessoa digita e sai do campo, ou toca em Pronto)
+}
+
+// Sem guia escrito à mão, o passo a passo é tocar nos botões da resposta, na ordem.
+export function passosDosBotoes(botoes: string[]): PassoGuiado[] {
+  return botoes.map((b, i) => ({ rotulo: b, texto: i === 0 ? `Toque em ${b}.` : `Agora toque em ${b}.` }));
 }
 
 export interface RespostaDaDuvida {
@@ -47,11 +61,32 @@ export interface RespostaDaDuvida {
   resposta: string;
   href: string;
   caminho: string[]; // ex.: ["Menu", "Contas", "Fechar conta"]
+  passos?: PassoGuiado[]; // para o "Me mostra na tela"
 }
 
 const SALAO: Ramo[] = ["salao"];
 const COM_PRODUTOS: Ramo[] = ["loja", "deposito", "comida", "outro"];
 const FORA_DO_SALAO: Ramo[] = ["loja", "deposito", "comida", "servicos", "outro"];
+
+// Passo a passo com os campos, nos cadastros mais pedidos. Os nomes são os da tela de hoje.
+const GUIA_CLIENTE: PassoGuiado[] = [
+  { rotulo: "Novo cliente", texto: "Toque em + Novo cliente." },
+  { rotulo: "Nome", campo: true, texto: "Digite o nome. É o único campo obrigatório." },
+  { rotulo: "Celular (opcional)|Celular|Telefone", campo: true, texto: "Se quiser, ponha o celular: depois dá para chamar no WhatsApp com um toque." },
+  { rotulo: "Salvar cliente|Salvar e agendar|Salvar", texto: "Agora toque em Salvar. Pronto!" },
+];
+const GUIA_PRODUTO: PassoGuiado[] = [
+  { rotulo: "Novo produto", texto: "Toque em + Novo produto." },
+  { rotulo: "Nome", campo: true, texto: "Digite o nome do produto." },
+  { rotulo: "Preço de venda (R$)|Venda do copão (R$)|Venda da garrafa (R$)|Preço", campo: true, texto: "Ponha o preço que você cobra." },
+  { rotulo: "Salvar produto", texto: "Agora toque em Salvar produto. Pronto!" },
+];
+const GUIA_SERVICO: PassoGuiado[] = [
+  { rotulo: "Novo serviço", texto: "Toque em + Novo serviço." },
+  { rotulo: "Nome do serviço", campo: true, texto: "Digite o nome do serviço." },
+  { rotulo: "Preço (R$)", campo: true, texto: "Ponha o preço. Escolha também quanto tempo leva, logo acima." },
+  { rotulo: "Salvar serviço", texto: "Agora toque em Salvar serviço. Pronto!" },
+];
 
 export const PERGUNTAS: PerguntaFrequente[] = [
   // ----- Salão -----
@@ -62,7 +97,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   { id: "link-agendamento", ramos: SALAO, href: "/agenda", pergunta: "Como a cliente marca horário sozinha?", resposta: "Nas configurações da agenda fica o link de agendamento. Mande esse link para as clientes: elas marcam sozinhas, sem senha, nos serviços liberados para o link.", botoes: ["Configurações da agenda", "Link de agendamento"], palavras: ["link", "sozinha", "online", "site", "endereco", "pagina", "internet"] },
   { id: "lembrete", ramos: ["salao", "servicos"], href: "/agenda", pergunta: "Como funciona o lembrete de confirmação?", resposta: "Nas configurações da agenda, em Horas antes para lembrar confirmação, você escolhe com quantas horas de antecedência vem o lembrete.", botoes: ["Configurações da agenda"], palavras: ["lembrete", "lembrar", "confirmar", "confirmacao", "avisar", "aviso"] },
   { id: "cancelamento", ramos: ["salao", "servicos"], href: "/agenda", pergunta: "Como defino o prazo para cancelar sem cobrança?", resposta: "Nas configurações da agenda, em Horas mínimas para cancelamento sem cobrança, você diz até quantas horas antes dá para cancelar sem pagar.", botoes: ["Configurações da agenda"], palavras: ["cancelar", "cancelamento", "desmarcar", "prazo", "multa", "taxa"] },
-  { id: "cadastrar-servico", ramos: ["salao", "servicos"], href: "/servicos", pergunta: "Como cadastro um serviço e o preço?", resposta: "Em Meus serviços e preços, toque em Novo serviço e ponha o nome, o preço e quanto tempo ele leva. A agenda usa esse tempo para achar os horários livres.", botoes: ["Novo serviço"], palavras: ["servico", "preco", "valor", "procedimento", "tempo", "duracao", "cadastrar", "mudar preco"] },
+  { id: "cadastrar-servico", guia: GUIA_SERVICO, ramos: ["salao", "servicos"], href: "/servicos", pergunta: "Como cadastro um serviço e o preço?", resposta: "Em Meus serviços e preços, toque em Novo serviço e ponha o nome, o preço e quanto tempo ele leva. A agenda usa esse tempo para achar os horários livres.", botoes: ["Novo serviço"], palavras: ["servico", "preco", "valor", "procedimento", "tempo", "duracao", "cadastrar", "mudar preco"] },
   { id: "servico-no-link", ramos: ["salao", "servicos"], href: "/servicos", pergunta: "Como escolho quais serviços aparecem no link?", resposta: "Em Meus serviços e preços, deixe Agendar pelo link marcado nos serviços que podem ser marcados pelo link. Desmarque nos que só você marca.", botoes: ["Agendar pelo link"], palavras: ["link", "aparecer", "esconder", "tirar", "online", "servico"] },
   { id: "foto-antes", ramos: SALAO, href: "/servicos", pergunta: "Como peço foto do cabelo antes de passar o preço?", resposta: "Em Meus serviços e preços, marque Foto antes no serviço. A cliente manda a foto antes de marcar, e você vê e responde o preço em Avaliações.", botoes: ["Foto antes"], palavras: ["foto", "cabelo", "avaliacao", "imagem", "orcamento", "antes"] },
   { id: "responder-avaliacao", ramos: SALAO, href: "/avaliacoes", pergunta: "Onde vejo as fotos que as clientes mandaram?", resposta: "Em Avaliações. Toque em Responder, veja as fotos e diga o valor. Enviar o valor abre o WhatsApp com a mensagem pronta para a cliente.", botoes: ["Responder", "Enviar o valor"], palavras: ["foto", "fotos", "avaliacao", "responder", "orcamento", "cabelo", "valor"] },
@@ -70,7 +105,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   { id: "comidas-no-salao", ramos: SALAO, href: "/cardapio", pergunta: "Como ponho café, água e lanchinhos no cardápio?", resposta: "Em Comidas e bebidas você monta as comidas e bebidas que oferece no salão. Elas entram na conta da cliente.", palavras: ["cafe", "agua", "bebida", "lanchinho", "comida", "oferecer"] },
   { id: "registrar-fiado", ramos: SALAO, href: "/cobrancas", pergunta: "A cliente pagou o que devia. Como registro?", resposta: "Em Quem me deve, toque em Registrar pagamento e diga quanto e como foi pago.", botoes: ["Registrar pagamento"], palavras: ["fiado", "deve", "devendo", "pagou", "divida", "receber", "quitar"] },
   { id: "cobrar-whatsapp", ramos: SALAO, href: "/cobrancas", pergunta: "Como cobro uma cliente pelo WhatsApp?", resposta: "Em Quem me deve, toque em Cobrar no WhatsApp. Ele abre o WhatsApp com a mensagem de cobrança pronta. As vencidas ficam em vermelho.", botoes: ["Cobrar no WhatsApp"], palavras: ["cobrar", "cobranca", "devendo", "vencida", "atrasada", "mensagem"] },
-  { id: "cadastrar-cliente", ramos: SALAO, href: "/clientes", pergunta: "Como cadastro uma cliente?", resposta: "Em Clientes, toque em Novo cliente. Só o nome é obrigatório. Com o telefone, dá para chamar no WhatsApp com um toque.", botoes: ["Novo cliente"], palavras: ["cadastrar", "cliente", "nova", "adicionar", "telefone"] },
+  { id: "cadastrar-cliente", guia: GUIA_CLIENTE, ramos: SALAO, href: "/clientes", pergunta: "Como cadastro uma cliente?", resposta: "Em Clientes, toque em Novo cliente. Só o nome é obrigatório. Com o telefone, dá para chamar no WhatsApp com um toque.", botoes: ["Novo cliente"], palavras: ["cadastrar", "cliente", "nova", "adicionar", "telefone"] },
   { id: "achar-cliente", ramos: SALAO, href: "/clientes", pergunta: "Como acho uma cliente na lista?", resposta: "Em Clientes, use o campo Buscar: digite parte do nome, do telefone ou do e-mail.", botoes: ["Buscar"], palavras: ["achar", "procurar", "encontrar", "buscar", "lista", "cliente"] },
   { id: "aniversariantes", ramos: SALAO, href: "/marketing", pergunta: "Como vejo as aniversariantes do mês?", resposta: "Em Divulgação, toque em Aniversariantes. Aparece quem faz aniversário no mês, com a mensagem pronta no WhatsApp.", botoes: ["Aniversariantes"], palavras: ["aniversario", "aniversariante", "parabens", "mes"] },
   { id: "divulgar-servico", ramos: ["salao", "servicos"], href: "/marketing", pergunta: "Como faço uma arte para divulgar um serviço?", resposta: "Em Divulgação, toque em Divulgar. Ele monta a arte de um serviço ou de um horário que vagou, pronta para mandar.", botoes: ["Divulgar"], palavras: ["promocao", "arte", "divulgar", "post", "instagram", "desconto", "propaganda", "horario vago"] },
@@ -81,7 +116,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   { id: "link-servicos", ramos: ["servicos"], href: "/agenda", pergunta: "Como o cliente marca horário sozinho?", resposta: "Nas configurações da agenda fica o link de agendamento. Mande esse link para os clientes: eles marcam sozinhos, sem senha, nos serviços liberados para o link.", botoes: ["Configurações da agenda", "Link de agendamento"], palavras: ["link", "sozinho", "online", "site", "endereco", "pagina", "internet"] },
 
   // ----- Produtos e estoque (loja, depósito, lanchonete) -----
-  { id: "cadastrar-produto", ramos: COM_PRODUTOS, href: "/produtos", pergunta: "Como cadastro um produto?", resposta: "Em Produtos, toque em Novo produto. Ponha o nome e o preço, e se quiser a foto, o código de barras e quanto tem em estoque. Depois toque em Salvar produto.", botoes: ["Novo produto", "Salvar produto"], palavras: ["cadastrar", "produto", "novo", "item", "mercadoria", "adicionar", "colocar"] },
+  { id: "cadastrar-produto", guia: GUIA_PRODUTO, ramos: COM_PRODUTOS, href: "/produtos", pergunta: "Como cadastro um produto?", resposta: "Em Produtos, toque em Novo produto. Ponha o nome e o preço, e se quiser a foto, o código de barras e quanto tem em estoque. Depois toque em Salvar produto.", botoes: ["Novo produto", "Salvar produto"], palavras: ["cadastrar", "produto", "novo", "item", "mercadoria", "adicionar", "colocar"] },
   { id: "produto-pelo-codigo", ramos: COM_PRODUTOS, href: "/produtos", pergunta: "Como cadastro um produto pelo código de barras?", resposta: "Em Produtos, toque em Ler código e aponte a câmera para o código. Produto novo abre o cadastro; o que já existe abre para editar.", botoes: ["Ler código"], palavras: ["codigo", "barras", "bipar", "camera", "ler", "leitor", "scanner"] },
   { id: "mudar-preco-produto", ramos: COM_PRODUTOS, href: "/produtos", pergunta: "Como mudo o preço de um produto?", resposta: "Em Produtos, toque em Editar no produto, mude o preço e toque em Salvar produto.", botoes: ["Editar", "Salvar produto"], palavras: ["mudar", "preco", "valor", "editar", "alterar", "produto"] },
   { id: "excluir-produto", ramos: COM_PRODUTOS, href: "/produtos", pergunta: "Como apago um produto?", resposta: "Em Produtos, toque em Editar no produto e, embaixo, em Excluir produto. Ele some da lista, da venda e do link. As vendas antigas continuam no histórico.", botoes: ["Editar", "Excluir produto"], palavras: ["apagar", "excluir", "tirar", "remover", "deletar", "produto"] },
@@ -128,7 +163,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   // ----- Quem me deve e clientes (fora do salão) -----
   { id: "registrar-pagamento-fiado", ramos: FORA_DO_SALAO, href: "/cobrancas", pergunta: "O cliente pagou o fiado. Como registro?", resposta: "Em Quem me deve, toque em Registrar pagamento e diga quanto e como foi pago. No Pix aparece o QR Code com o valor.", botoes: ["Registrar pagamento"], palavras: ["fiado", "deve", "devendo", "pagou", "divida", "receber", "quitar", "caderneta"] },
   { id: "cobrar-whatsapp-geral", ramos: FORA_DO_SALAO, href: "/cobrancas", pergunta: "Como cobro um cliente pelo WhatsApp?", resposta: "Em Quem me deve, toque em Cobrar no WhatsApp. Ele abre o WhatsApp com a mensagem de cobrança pronta. As vencidas ficam em vermelho.", botoes: ["Cobrar no WhatsApp"], palavras: ["cobrar", "cobranca", "devendo", "vencida", "atrasada", "mensagem"] },
-  { id: "cadastrar-cliente-geral", ramos: FORA_DO_SALAO, href: "/clientes", pergunta: "Como cadastro um cliente?", resposta: "Em Clientes, toque em Novo cliente. Só o nome é obrigatório. Com o telefone, dá para chamar no WhatsApp com um toque.", botoes: ["Novo cliente"], palavras: ["cadastrar", "cliente", "novo", "adicionar", "telefone"] },
+  { id: "cadastrar-cliente-geral", guia: GUIA_CLIENTE, ramos: FORA_DO_SALAO, href: "/clientes", pergunta: "Como cadastro um cliente?", resposta: "Em Clientes, toque em Novo cliente. Só o nome é obrigatório. Com o telefone, dá para chamar no WhatsApp com um toque.", botoes: ["Novo cliente"], palavras: ["cadastrar", "cliente", "novo", "adicionar", "telefone"] },
   { id: "achar-cliente-geral", ramos: FORA_DO_SALAO, href: "/clientes", pergunta: "Como acho um cliente na lista?", resposta: "Em Clientes, use o campo Buscar: digite parte do nome, do telefone ou do e-mail.", botoes: ["Buscar"], palavras: ["achar", "procurar", "encontrar", "buscar", "lista", "cliente"] },
 
   // ----- Relatórios e configurações (todos) -----
@@ -254,7 +289,7 @@ export function respostasDaLoja(menu: TelaDoMenu[], passos: PassoDoTour[], ramo:
     if (f.ramos && !f.ramos.includes(ramo)) continue;
     const entrada = telas.has(f.href) ? f.href : f.via && telas.has(f.via) ? f.via : null;
     if (!entrada || (f.precisa ?? []).some((h) => !telas.has(h))) continue;
-    lista.push({ id: f.id, pergunta: f.pergunta, resposta: f.resposta, href: f.href, caminho: [...caminhoAte(entrada), ...(f.botoes ?? [])], chaves: [f.pergunta, ...f.palavras] });
+    lista.push({ id: f.id, pergunta: f.pergunta, resposta: f.resposta, href: f.href, caminho: [...caminhoAte(entrada), ...(f.botoes ?? [])], chaves: [f.pergunta, ...f.palavras], passos: f.guia ?? passosDosBotoes(f.botoes ?? []) });
   }
   for (const p of passos) {
     if (p.id === "fim" || !telas.has(p.href)) continue;
@@ -267,7 +302,7 @@ export function respostasDaLoja(menu: TelaDoMenu[], passos: PassoDoTour[], ramo:
     for (const d of dicas) {
       const so = DICA_SO_SE[d.alvo];
       if ((so && !so(ramo, telas)) || !limpo(ramo, `${d.titulo} ${d.texto}`)) continue;
-      lista.push({ id: `dica-${d.alvo}`, pergunta: d.titulo, resposta: d.texto, href, caminho: [...caminhoAte(href), d.titulo], chaves: [d.titulo] });
+      lista.push({ id: `dica-${d.alvo}`, pergunta: d.titulo, resposta: d.texto, href, caminho: [...caminhoAte(href), d.titulo], chaves: [d.titulo], passos: [{ rotulo: d.titulo, alvo: d.alvo, texto: d.texto }] });
     }
   }
   return lista;
@@ -296,7 +331,8 @@ function notaDe(busca: string[], chaves: string[], corpo: string[]): { nota: num
 }
 
 // Procura a pergunta nas respostas da loja e devolve as melhores (até 3). Lista vazia = não achou no manual.
-export function buscarDuvida(pergunta: string, respostas: RespostaComChaves[], maximo = 3): RespostaDaDuvida[] {
+// telaAtual: a tela em que a pessoa está. Respostas dela ganham um empurrãozinho no empate ("como cadastro?" em Produtos).
+export function buscarDuvida(pergunta: string, respostas: RespostaComChaves[], maximo = 3, telaAtual?: string): RespostaDaDuvida[] {
   const busca = [...new Set(palavrasDe(pergunta))];
   if (busca.length === 0) return [];
 
@@ -304,7 +340,8 @@ export function buscarDuvida(pergunta: string, respostas: RespostaComChaves[], m
     const { nota, cobertura } = notaDe(busca, [...new Set(r.chaves.flatMap(palavrasDe))], [...new Set(palavrasDe(r.resposta))]);
     // Pergunta frequente vem antes do texto geral da tela quando empatam.
     const extra = r.id.startsWith("tela-") || r.id.startsWith("dica-") ? 0 : 0.3;
-    return { r, nota: nota > 0 ? nota + extra * cobertura * busca.length : 0, cobertura, ordem };
+    const daTela = telaAtual && r.href === telaAtual ? 0.8 : 0;
+    return { r, nota: nota > 0 ? nota + extra * cobertura * busca.length + daTela : 0, cobertura, ordem };
   });
 
   const boas = notas.filter((n) => n.nota >= 1.6 && n.cobertura >= 0.34).sort((a, b) => b.nota - a.nota || a.ordem - b.ordem);
@@ -316,7 +353,7 @@ export function buscarDuvida(pergunta: string, respostas: RespostaComChaves[], m
     const chave = r.caminho.join(">");
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    saida.push({ id: r.id, pergunta: r.pergunta, resposta: r.resposta, href: r.href, caminho: r.caminho });
+    saida.push({ id: r.id, pergunta: r.pergunta, resposta: r.resposta, href: r.href, caminho: r.caminho, passos: r.passos });
   }
   return saida;
 }
@@ -537,4 +574,26 @@ export function conversaSocial(pergunta: string, n: number): string | null {
   if (/^ (oi|ola|oie|eai|e ai|opa|bom dia|boa tarde|boa noite|hey|alo) ?(tudo bem|td bem|tudo bom)? $/.test(t))
     return escolher(["Oi! Em que posso te ajudar hoje?", "Olá! Me conta, qual é a sua dúvida?", "Oi, tudo bem? Pode perguntar o que precisar."], n);
   return null;
+}
+
+// ---------- A tela em que a pessoa está ----------
+// A conversa abre por cima de qualquer tela e sabe qual é: "como faço aqui?" responde sobre ela.
+
+const SOBRE_ESTA_TELA = / (aqui|nesta tela|nessa tela|esta tela|essa tela|desta tela|dessa tela|nesta pagina|nessa pagina|essa pagina|esta pagina) /;
+
+export function perguntaSobreEstaTela(pergunta: string): boolean {
+  return SOBRE_ESTA_TELA.test(` ${normalizar(pergunta)} `);
+}
+
+// O que dá para fazer na tela aberta: perguntas frequentes primeiro, depois as dicas do "?", e por fim o resumo da tela.
+export function respostasDaTela(telaAtual: string, respostas: RespostaDaDuvida[], maximo = 4): RespostaDaDuvida[] {
+  const peso = (r: RespostaDaDuvida) => (r.id.startsWith("tela-") ? 2 : r.id.startsWith("dica-") ? 1 : 0);
+  const vistas = new Set<string>();
+  return respostas
+    .filter((r) => r.href === telaAtual)
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => peso(a.r) - peso(b.r) || a.i - b.i)
+    .map(({ r }) => r)
+    .filter((r) => (vistas.has(r.pergunta) ? false : (vistas.add(r.pergunta), true)))
+    .slice(0, maximo);
 }

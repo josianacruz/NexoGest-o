@@ -20,6 +20,7 @@ import { SUAVE } from "./tokens";
 import { BotaoTutorial, BotaoTutorialDaTela, ProgressoDoTreino, TourProvider, useTour } from "./TourGuiado";
 import { AjudaProvider, BotaoAjudaDaTela } from "./AjudaDaTela";
 import { BotaoTirarDuvida } from "./TirarDuvida";
+import { GuiaProvider } from "./GuiaNaTela";
 
 function Menu({ recolhido, aoNavegar, aoSair }: { recolhido: boolean; aoNavegar?: () => void; aoSair: () => void }) {
   const pathname = usePathname();
@@ -392,7 +393,9 @@ export default function ShellSuave({ children }: { children: React.ReactNode }) 
     <EmpresaProvider>
       <TourProvider>
         <AjudaProvider>
-          <Estrutura>{children}</Estrutura>
+          <GuiaProvider>
+            <Estrutura>{children}</Estrutura>
+          </GuiaProvider>
         </AjudaProvider>
       </TourProvider>
     </EmpresaProvider>
