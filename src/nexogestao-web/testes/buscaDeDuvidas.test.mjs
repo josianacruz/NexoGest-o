@@ -207,3 +207,20 @@ test("a busca não chama servidor nem IA; a consulta usa só a API da própria l
   const chamadas = tela.match(/api\([^,)]*/g) ?? [];
   assert.deepEqual(chamadas.map((c) => c.replace(/\s/g, "")).sort(), ['api("/ajuda/perguntar"', "api(enderecoDaConsulta(consulta.id"].sort(), "só a consulta da loja e a ajuda com IA do próprio servidor");
 });
+
+import { conversaSocial, fala, saudacao } from "../src/lib/buscaDeDuvidas.ts";
+
+test("assistente fala como gente, mas nunca diz que é uma pessoa", () => {
+  assert.equal(saudacao("Josiana", 15).startsWith("Boa tarde, Josiana! Eu sou a assistente do NexoGestão"), true);
+  assert.equal(saudacao(null, 9).startsWith("Bom dia! "), true);
+  assert.match(conversaSocial("você é humana?", 0), /assistente virtual do NexoGestão, um programa, não uma pessoa/);
+  assert.match(conversaSocial("é robô?", 1), /não uma pessoa/);
+  assert.match(conversaSocial("obrigada!", 2), /nada|Imagina/);
+  assert.match(conversaSocial("oi, tudo bem?", 0), /Oi|Olá/);
+  assert.equal(conversaSocial("como faço uma venda", 0), null);
+  assert.equal(conversaSocial("oi como faço venda no pix", 0), null);
+  // As frases variam para não soar repetidas.
+  assert.notEqual(fala.abertura(0), fala.abertura(1));
+  assert.notEqual(fala.naoAchei(0), fala.naoAchei(1));
+  for (const f of [fala.abertura, fala.convite, fala.antesDaConsulta, fala.naoAchei, fala.talvez]) for (const n of [0, 1, 2, 3, 99]) assert.doesNotMatch(f(n), /sou (uma )?(pessoa|humana)/i);
+});

@@ -24,7 +24,7 @@ namespace NexoGestao.Api.Ajuda;
 public record TrechoDoManual(string Id, string Pergunta, string Resposta, string? Caminho);
 public record TrocaAnterior(string Pergunta, string Resposta);
 public record PerguntaIaRequest(string Pergunta, List<TrechoDoManual>? Manual, List<string>? Consultas, List<TrocaAnterior>? Historico);
-public record RespostaDaIa(string Texto, List<string> Ids, string? Consulta);
+public record RespostaDaIa(string Texto, List<string> Ids, string? Consulta, bool NaoSei = false);
 
 // Contagem de perguntas na memória do servidor, por loja e por dia (horário de Brasília).
 // Reinicia se o servidor reiniciar; o teto de gasto de verdade é o saldo pré-pago na DeepSeek.
@@ -124,14 +124,17 @@ public class AssistenteDeDuvidas
     private static string Cortar(string? s, int max) => string.IsNullOrEmpty(s) ? "" : s.Length <= max ? s : s[..max];
 
     public const string Instrucoes =
-        "Você é a ajuda do NexoGestão, um sistema de gestão para pequenos negócios no Brasil. " +
-        "Responda em português do Brasil, em linguagem simples, como para quem não entende de tecnologia, em no máximo 3 frases curtas. " +
-        "Use SOMENTE o MANUAL abaixo: não invente telas, botões, preços nem funções que não estejam nele. " +
-        "Entenda erros de digitação, gírias e palavras parecidas. Use a CONVERSA para entender perguntas de continuação. " +
+        "Você é a assistente virtual do NexoGestão, um sistema de gestão para pequenos negócios no Brasil. " +
+        "Fale como uma atendente simpática e paciente conversando pelo WhatsApp: português do Brasil, natural e acolhedor, frases curtas, no máximo 3, sem palavras difíceis. " +
+        "Pode começar com algo como 'Claro!' ou 'É bem simples:' e variar o jeito de falar. No máximo um emoji. " +
+        "Você é um programa: nunca diga que é uma pessoa. Se perguntarem, diga que é a assistente virtual do NexoGestão. " +
+        "Use SOMENTE o MANUAL abaixo: nunca invente telas, botões, preços, prazos nem funções que não estejam nele. " +
+        "Entenda erros de digitação, gírias e palavras parecidas. Use a CONVERSA para entender perguntas de continuação, como 'e no cartão?'. " +
         "Quando ensinar, diga o caminho dos botões como está no manual. " +
-        "Se a pergunta for sobre os números da loja (vendas, quem deve, estoque, agenda de hoje), escolha a consulta certa em CONSULTAS e diga que é só tocar em Consultar; você não vê os dados da loja. " +
-        "Se o manual não tiver a resposta, diga que não achou isso no manual e sugira falar com o suporte pelo WhatsApp. " +
-        "Responda só com um JSON assim: {\"texto\": \"...\", \"ids\": [\"id do manual usado\"], \"consulta\": \"id da consulta ou null\"}.";
+        "Se a pergunta for sobre os números da loja (vendas, quem deve, estoque, agenda de hoje), escolha a consulta certa em CONSULTAS e diga algo como 'Vou conferir pra você:'; você não vê os dados da loja. " +
+        "Se o manual não tiver a resposta, diga com sinceridade que não sabe essa, sem inventar, e que o suporte pelo WhatsApp pode ajudar; marque naoSei como true. " +
+        "Se a pergunta não for sobre o NexoGestão nem sobre a loja, diga com gentileza que só consegue ajudar com o NexoGestão; marque naoSei como true. " +
+        "Responda só com um JSON assim: {\"texto\": \"...\", \"ids\": [\"id do manual usado\"], \"consulta\": \"id da consulta ou null\", \"naoSei\": false}.";
 
     public static object MontarPedido(string modelo, PerguntaIaRequest req, string perguntaLimpa)
     {
@@ -179,7 +182,8 @@ public class AssistenteDeDuvidas
                 ? i.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Where(idsDoManual.Contains).Distinct().Take(3).ToList()
                 : new List<string>();
             var consulta = raiz.TryGetProperty("consulta", out var c) && c.ValueKind == JsonValueKind.String && consultas.Contains(c.GetString()!) ? c.GetString() : null;
-            return new RespostaDaIa(Cortar(texto, 700), ids, consulta);
+            var naoSei = raiz.TryGetProperty("naoSei", out var n) && n.ValueKind == JsonValueKind.True;
+            return new RespostaDaIa(Cortar(texto, 700), ids, consulta, naoSei && consulta is null);
         }
         catch (JsonException)
         {

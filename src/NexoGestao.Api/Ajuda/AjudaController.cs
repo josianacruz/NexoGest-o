@@ -52,6 +52,6 @@ public class AjudaController : TenantControllerBase
         var resposta = await _assistente.PerguntarAsync(limpo, pergunta, ct);
         if (resposta is null)
             return Ok(new { ligada = true, erro = true });
-        return Ok(new { ligada = true, texto = resposta.Texto, ids = resposta.Ids, consulta = resposta.Consulta, restantes });
+        return Ok(new { ligada = true, texto = resposta.Texto, ids = resposta.Ids, consulta = resposta.Consulta, naoSei = resposta.NaoSei, restantes });
     }
 }

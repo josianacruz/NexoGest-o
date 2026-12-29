@@ -147,7 +147,17 @@ public class AjudaComIaTests
         Assert.Equal("vendas-hoje", AssistenteDeDuvidas.LerResposta("{\"texto\":\"Toque em Consultar.\",\"ids\":[],\"consulta\":\"vendas-hoje\"}", ids, consultas)!.Consulta);
         Assert.Null(AssistenteDeDuvidas.LerResposta("{\"texto\":\"x\",\"consulta\":\"apagar-tudo\"}", ids, consultas)!.Consulta);
         Assert.Null(AssistenteDeDuvidas.LerResposta("não é json", ids, consultas));
+        Assert.True(AssistenteDeDuvidas.LerResposta("{\"texto\":\"Essa eu não sei.\",\"naoSei\":true}", ids, consultas)!.NaoSei);
+        Assert.False(AssistenteDeDuvidas.LerResposta("{\"texto\":\"Claro!\",\"naoSei\":false}", ids, consultas)!.NaoSei);
         Assert.Null(AssistenteDeDuvidas.LerResposta("{\"texto\":\"\"}", ids, consultas));
+    }
+
+    [Fact]
+    public void Instrucoes_pedem_tom_humano_sem_fingir_ser_pessoa_e_sem_inventar()
+    {
+        Assert.Contains("nunca diga que é uma pessoa", AssistenteDeDuvidas.Instrucoes);
+        Assert.Contains("nunca invente", AssistenteDeDuvidas.Instrucoes);
+        Assert.Contains("só consegue ajudar com o NexoGestão", AssistenteDeDuvidas.Instrucoes);
     }
 
     [Fact]

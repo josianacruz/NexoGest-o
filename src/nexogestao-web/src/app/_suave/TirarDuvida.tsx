@@ -8,15 +8,21 @@ import { useTour } from "./TourGuiado";
 import { SUAVE } from "./tokens";
 import { AJUDA_DAS_TELAS } from "../../lib/ajuda";
 import { gruposVisiveis } from "../../lib/menuDoSistema";
+import { obterNomeDoUsuario } from "../../lib/auth";
+import { criarLinkWhatsAppComTexto } from "../../lib/whatsapp";
 import {
   acharConsulta,
   buscarDuvida,
   consultasDaLoja,
+  conversaSocial,
   enderecoDaConsulta,
+  fala,
   lerConsulta,
   manualParaIa,
+  mensagemParaOSuporte,
   ramoDaLoja,
   respostasDaLoja,
+  saudacao,
   sugestoesDaLoja,
   type Consulta,
   type Ramo,
@@ -30,6 +36,8 @@ import {
 //  - Sem a chave, sem saldo ou fora do ar: a resposta sai do manual, pela busca grátis que roda no aparelho.
 //  - Números da loja (quanto vendi, quem me deve...): a consulta roda pela API da própria loja, com o login de quem
 //    está usando, e a resposta só aparece na tela. Esses dados nunca vão para a IA.
+//  - Jeito de falar: como uma atendente simpática, variando as palavras. Ela é a assistente do NexoGestão e nunca diz
+//    que é uma pessoa. Quando não sabe, diz que não sabe (nunca inventa botão) e oferece o WhatsApp do suporte.
 export function BotaoTirarDuvida() {
   const { empresa } = useEmpresa();
   const { aberto: tourAberto } = useTour();
@@ -58,6 +66,7 @@ interface Mensagem {
   linhas?: string[]; // resultado de uma consulta da loja
   caminho?: string[]; // caminho dos botões
   ir?: { href: string; rotulo: string }; // botão para abrir a tela
+  suporte?: string; // link do WhatsApp do suporte, com a pergunta escrita
   sugestoes?: string[]; // perguntas que a pessoa pode tocar para mandar
 }
 
@@ -73,13 +82,9 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
 
   const comeco = useMemo<Mensagem>(() => {
     const exemplos = [...consultas.slice(0, 2).map((c) => c.titulo), ...sugestoesDaLoja(ramo, respostas).slice(0, 2).map((s) => s.pergunta)];
-    return {
-      id: 0,
-      quem: "ajuda",
-      texto: "Oi! Eu sou a ajuda do NexoGestão. Pode perguntar do seu jeito, que eu te explico como fazer ou busco os números da sua loja.",
-      sugestoes: exemplos,
-    };
+    return { id: 0, quem: "ajuda", texto: saudacao(obterNomeDoUsuario(), new Date().getHours()), sugestoes: exemplos };
   }, [consultas, respostas, ramo]);
+  const linkDoSuporte = (pergunta: string) => criarLinkWhatsAppComTexto(empresa?.acesso?.whatsAppSuporte, mensagemParaOSuporte(empresa?.nome, pergunta)) ?? undefined;
 
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [texto, setTexto] = useState("");
@@ -104,7 +109,7 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
       if (r.status === 401 || r.status === 403) return novo({ quem: "ajuda", texto: "Essa consulta não está liberada para o seu acesso. Peça para a dona da loja." });
       if (!r.ok) throw new Error(String(r.status));
       const resultado = lerConsulta(consulta.id, await r.json(), ramo);
-      return novo({ quem: "ajuda", texto: frase ?? "Olhei aqui na sua loja:", linhas: resultado.linhas, ir: { href: consulta.tela, rotulo: `Ver em ${rotuloDe(consulta.tela)}` } });
+      return novo({ quem: "ajuda", texto: frase ?? fala.antesDaConsulta(proximoId.current), linhas: resultado.linhas, ir: { href: consulta.tela, rotulo: `Ver em ${rotuloDe(consulta.tela)}` } });
     } catch {
       return novo({ quem: "ajuda", texto: "Não consegui buscar os números agora. Tente de novo daqui a pouco." });
     }
@@ -116,20 +121,21 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
     if (consulta) return responderComConsulta(consulta);
     const achadas = buscarDuvida(pergunta, respostas);
     const antes = aviso ? `${aviso} ` : "";
-    if (achadas.length === 0)
-      return novo({
-        quem: "ajuda",
-        texto: `${antes}Não achei isso no manual. Tente com outras palavras, como o nome da tela ou do botão, ou fale com o suporte pelo WhatsApp.`,
-        sugestoes: sugestoesDaLoja(ramo, respostas).slice(0, 3).map((s) => s.pergunta),
-      });
+    const n = proximoId.current;
+    if (achadas.length === 0) return naoSei(pergunta, `${antes}${fala.naoAchei(n)}`);
     const [melhor, ...outras] = achadas;
     return novo({
       quem: "ajuda",
-      texto: `${antes}${melhor.resposta}`,
+      texto: `${antes}${fala.abertura(n)} ${melhor.resposta} ${fala.convite(n)}`,
       caminho: melhor.caminho,
-      ir: { href: melhor.href, rotulo: "Ir para a tela" },
+      ir: { href: melhor.href, rotulo: "Me leva lá" },
       sugestoes: outras.map((o) => o.pergunta),
     });
+  }
+
+  // Quando não sabe: fala com sinceridade, oferece assuntos que sabe e o WhatsApp do suporte com a pergunta escrita.
+  function naoSei(pergunta: string, texto: string): Mensagem {
+    return novo({ quem: "ajuda", texto, suporte: linkDoSuporte(pergunta), sugestoes: sugestoesDaLoja(ramo, respostas).slice(0, 3).map((s) => s.pergunta) });
   }
 
   async function responderComIa(pergunta: string): Promise<Mensagem | null> {
@@ -147,8 +153,9 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
       historico.current = [...historico.current, { pergunta, resposta: dados.texto }].slice(-2);
       const consulta = dados.consulta ? consultas.find((c) => c.id === dados.consulta) : undefined;
       if (consulta) return responderComConsulta(consulta, dados.texto);
+      if (dados.naoSei) return naoSei(pergunta, dados.texto);
       const usado = (dados.ids ?? []).map((id) => respostas.find((x) => x.id === id)).find((x): x is NonNullable<typeof x> => !!x);
-      return novo({ quem: "ajuda", texto: dados.texto, caminho: usado?.caminho, ir: usado ? { href: usado.href, rotulo: "Ir para a tela" } : undefined });
+      return novo({ quem: "ajuda", texto: dados.texto, caminho: usado?.caminho, ir: usado ? { href: usado.href, rotulo: "Me leva lá" } : undefined });
     } catch {
       return null;
     }
@@ -160,14 +167,19 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
     setTexto("");
     setMensagens((m) => [...m, novo({ quem: "voce", texto: limpa })]);
     setPensando(true);
-    const resposta = (iaLigada !== false ? await responderComIa(limpa) : null) ?? (await responderSemIa(limpa));
+    const inicio = Date.now();
+    const social = conversaSocial(limpa, proximoId.current);
+    const resposta = social ? novo({ quem: "ajuda", texto: social }) : ((iaLigada !== false ? await responderComIa(limpa) : null) ?? (await responderSemIa(limpa)));
+    // Um instante de "digitando…", como numa conversa de verdade.
+    const espera = 700 - (Date.now() - inicio);
+    if (espera > 0) await new Promise((ok) => setTimeout(ok, espera));
     setMensagens((m) => [...m, resposta]);
     setPensando(false);
     campo.current?.focus();
   }
 
   return (
-    <Folha titulo="Tirar dúvida" subtitulo={iaLigada ? "Respostas com IA, sem dados dos seus clientes" : "Pergunte do seu jeito"} aoFechar={aoFechar}>
+    <Folha titulo="Assistente do NexoGestão" subtitulo={iaLigada ? "Com IA, sem dados dos seus clientes" : "Pergunte do seu jeito"} aoFechar={aoFechar}>
       <div className="flex h-[min(70vh,560px)] flex-col">
         <div className="flex-1 space-y-3 overflow-y-auto pb-2" aria-live="polite">
           {todas.map((m) => (
@@ -175,7 +187,7 @@ function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
           ))}
           {pensando && (
             <div className="flex">
-              <p className={`rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3 text-sm dark:bg-slate-700/70 ${SUAVE.textoSuave}`}>Digitando…</p>
+              <p className={`rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3 text-sm italic dark:bg-slate-700/70 ${SUAVE.textoSuave}`}>digitando…</p>
             </div>
           )}
           <div ref={fim} />
@@ -239,14 +251,23 @@ function Balao({ mensagem: m, aoTocarSugestao, aoAbrir }: { mensagem: Mensagem; 
             ))}
           </p>
         )}
-        {m.ir && (
-          <Link href={m.ir.href} onClick={aoAbrir} className={`${SUAVE.botaoSecundario} mt-3 min-h-11 !bg-white !py-2 text-sm dark:!bg-slate-800`}>
-            {m.ir.rotulo}
-          </Link>
+        {(m.ir || m.suporte) && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {m.ir && (
+              <Link href={m.ir.href} onClick={aoAbrir} className={`${SUAVE.botaoSecundario} min-h-11 !bg-white !py-2 text-sm dark:!bg-slate-800`}>
+                {m.ir.rotulo}
+              </Link>
+            )}
+            {m.suporte && (
+              <a href={m.suporte} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} min-h-11 !py-2 text-sm`}>
+                Falar com o suporte
+              </a>
+            )}
+          </div>
         )}
       </div>
       {m.sugestoes && m.sugestoes.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" aria-label={m.id === 0 ? "Atalhos" : fala.talvez(m.id)}>
           {m.sugestoes.map((s) => (
             <button key={s} type="button" className={`${SUAVE.chip} !min-h-10 !py-1.5 text-left`} onClick={() => aoTocarSugestao(s)}>
               {s}
