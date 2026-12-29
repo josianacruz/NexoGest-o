@@ -99,6 +99,9 @@ builder.Services.AddSingleton<NexoGestao.Api.Shared.PresencaOnline>();
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.IEnvioDeEmail, NexoGestao.Api.Shared.SmtpEnvioDeEmail>(c => c.Timeout = TimeSpan.FromSeconds(15));
 // Cidade e estado aproximados de cada entrada, pelo IP (ipgeolocation.io): só consulta se existir Geo__IpGeolocationChave.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.GeoLocalizacao>(c => c.Timeout = TimeSpan.FromSeconds(4));
+// Tirar dúvida com IA (DeepSeek): só chama se existir DeepSeek__ApiKey; sem ela, o site fica com a busca grátis.
+builder.Services.AddHttpClient<NexoGestao.Api.Ajuda.AssistenteDeDuvidas>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<NexoGestao.Api.Ajuda.LimiteDaAjudaIa>();
 // Pedido gigante é recusado antes de chegar nas rotas (a maior foto aceita tem bem menos que isso).
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 5 * 1024 * 1024);
 // Consumo do plano grátis do Neon: só consulta se existirem Neon__ApiKey e Neon__ProjetoId.

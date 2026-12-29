@@ -457,3 +457,84 @@ export function lerConsulta(id: IdDaConsulta, dados: unknown, ramo: Ramo): Resul
   if (marcados.length > 8) linhas.push(`E mais ${marcados.length - 8} na Agenda.`);
   return { titulo, linhas };
 }
+
+// ---------- Ajuda com IA (quando a loja tem a chave da DeepSeek no servidor) ----------
+// O site manda para o servidor só a pergunta e este manual (como usar o sistema). O servidor tira da pergunta
+// CPF, telefone, e-mail e nomes de clientes antes de mandar para a IA. Os dados da loja nunca vão para a IA.
+
+export interface TrechoParaIa {
+  id: string;
+  pergunta: string;
+  resposta: string;
+  caminho: string;
+}
+
+export function manualParaIa(respostas: RespostaDaDuvida[]): TrechoParaIa[] {
+  const vistos = new Set<string>();
+  const saida: TrechoParaIa[] = [];
+  for (const r of respostas) {
+    if (vistos.has(r.id)) continue;
+    vistos.add(r.id);
+    saida.push({ id: r.id, pergunta: r.pergunta, resposta: r.resposta, caminho: r.caminho.join(" > ") });
+  }
+  return saida.slice(0, 150);
+}
+
+export interface RespostaDaAjudaIa {
+  ligada: boolean;
+  limite?: boolean;
+  erro?: boolean;
+  texto?: string;
+  ids?: string[];
+  consulta?: string | null;
+  naoSei?: boolean;
+  restantes?: number;
+}
+
+// Mensagem pronta para o suporte do NexoGestão no WhatsApp, quando a assistente não sabe a resposta.
+export function mensagemParaOSuporte(nomeDaLoja: string | null | undefined, pergunta: string): string {
+  const loja = nomeDaLoja ? ` (loja ${nomeDaLoja})` : "";
+  return `Oi! Uso o NexoGestão${loja} e tenho uma dúvida: ${pergunta.trim().slice(0, 300)}`;
+}
+
+// ---------- Jeito de falar da assistente (com ou sem IA) ----------
+// Fala como uma atendente simpática, em frases curtas, variando as palavras para não soar robótica.
+// Ela se apresenta como a assistente do NexoGestão e nunca diz que é uma pessoa.
+
+const escolher = (lista: string[], n: number) => lista[Math.abs(n) % lista.length];
+
+export function saudacao(nome: string | null, hora: number): string {
+  const periodo = hora < 5 ? "Oi" : hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
+  const quem = nome ? `, ${nome}` : "";
+  return `${periodo}${quem}! Eu sou a assistente do NexoGestão 😊 Pode me perguntar do seu jeito: eu te explico como fazer as coisas no sistema ou dou uma olhada nos números da sua loja.`;
+}
+
+const ABERTURAS = ["Claro!", "É bem simples:", "Te explico, é rapidinho:", "Boa pergunta!", "Vamos lá:", "Fácil:"];
+const CONVITES = ["Quer que eu te leve até lá?", "Posso te mostrar onde fica?", "Quer ir direto para essa tela?"];
+const ANTES_DA_CONSULTA = ["Dei uma olhada aqui na sua loja:", "Acabei de conferir pra você:", "Olha só o que eu encontrei:"];
+const NAO_ACHEI = [
+  "Hmm, essa eu não encontrei no manual 😕 Me conta de outro jeito? Pode ser o nome da tela ou do botão.",
+  "Não achei essa resposta aqui. Tenta com outras palavras, ou chama o suporte no WhatsApp que a gente te ajuda.",
+  "Essa eu fiquei devendo 😅 Tenta perguntar de outro jeito, ou fala com o suporte pelo WhatsApp.",
+];
+const TALVEZ = ["Se não for isso, talvez seja uma destas:", "Ou você quis dizer:", "Também pode ser:"];
+
+export const fala = {
+  abertura: (n: number) => escolher(ABERTURAS, n),
+  convite: (n: number) => escolher(CONVITES, n),
+  antesDaConsulta: (n: number) => escolher(ANTES_DA_CONSULTA, n),
+  naoAchei: (n: number) => escolher(NAO_ACHEI, n),
+  talvez: (n: number) => escolher(TALVEZ, n),
+};
+
+// Conversa do dia a dia (oi, obrigada, você é robô?) respondida sem procurar no manual.
+export function conversaSocial(pergunta: string, n: number): string | null {
+  const t = ` ${normalizar(pergunta)} `;
+  if (/ (voce|vc|tu) (e|eh) (humana|humano|gente|pessoa|real|robo|ia|uma ia|maquina)|(e|eh) (robo|uma ia|humana|humano|pessoa de verdade)|quem (e|eh) voce|com quem (eu )?(to|estou) falando/.test(t))
+    return "Eu sou a assistente virtual do NexoGestão, um programa, não uma pessoa. Mas tô aqui pra te ajudar com o sistema, é só perguntar!";
+  if (/^ (obrigad[ao]|obg|valeu|vlw|brigad[ao]|muito obrigad[ao]|show|perfeito|otimo|ok|blz|beleza|entendi|top) ?(viu|mesmo|demais)? $/.test(t))
+    return escolher(["De nada! Se precisar de mais alguma coisa, é só chamar 😊", "Imagina! Tô por aqui se surgir outra dúvida.", "Por nada! Qualquer coisa, me chama."], n);
+  if (/^ (oi|ola|oie|eai|e ai|opa|bom dia|boa tarde|boa noite|hey|alo) ?(tudo bem|td bem|tudo bom)? $/.test(t))
+    return escolher(["Oi! Em que posso te ajudar hoje?", "Olá! Me conta, qual é a sua dúvida?", "Oi, tudo bem? Pode perguntar o que precisar."], n);
+  return null;
+}

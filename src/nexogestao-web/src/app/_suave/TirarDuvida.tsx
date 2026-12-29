@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Folha from "./Folha";
 import { useEmpresa } from "./EmpresaContext";
@@ -8,26 +8,36 @@ import { useTour } from "./TourGuiado";
 import { SUAVE } from "./tokens";
 import { AJUDA_DAS_TELAS } from "../../lib/ajuda";
 import { gruposVisiveis } from "../../lib/menuDoSistema";
+import { obterNomeDoUsuario } from "../../lib/auth";
+import { criarLinkWhatsAppComTexto } from "../../lib/whatsapp";
 import {
   acharConsulta,
   buscarDuvida,
   consultasDaLoja,
+  conversaSocial,
   enderecoDaConsulta,
+  fala,
   lerConsulta,
+  manualParaIa,
+  mensagemParaOSuporte,
   ramoDaLoja,
   respostasDaLoja,
+  saudacao,
   sugestoesDaLoja,
   type Consulta,
   type Ramo,
-  type RespostaDaDuvida,
-  type ResultadoDaConsulta,
+  type RespostaDaAjudaIa,
 } from "../../lib/buscaDeDuvidas";
 
-// Botão "Tirar dúvida" do cabeçalho, em todos os ramos.
-//  - Dúvida de como usar: o sistema procura no próprio manual (perguntas frequentes, tour e dicas do "?"), sem IA.
-//    A pergunta não sai do aparelho e não fica guardada.
-//  - Consulta dos dados da loja (quanto vendi, quem me deve...): só quando a pessoa toca em Consultar, pela API da
-//    própria loja, com o login dela. A API confere a empresa e o módulo; o resultado só aparece na tela.
+// "Tirar dúvida" do cabeçalho, em todos os ramos, como uma conversa: a pessoa escreve e a ajuda responde em balões.
+//  - Com IA (quando existe DeepSeek__ApiKey no servidor): a pergunta vai para o servidor, que tira CPF, telefone,
+//    e-mail e nomes de clientes e pergunta à IA usando só o manual do sistema. As duas últimas trocas vão junto,
+//    para entender "e no Pix?".
+//  - Sem a chave, sem saldo ou fora do ar: a resposta sai do manual, pela busca grátis que roda no aparelho.
+//  - Números da loja (quanto vendi, quem me deve...): a consulta roda pela API da própria loja, com o login de quem
+//    está usando, e a resposta só aparece na tela. Esses dados nunca vão para a IA.
+//  - Jeito de falar: como uma atendente simpática, variando as palavras. Ela é a assistente do NexoGestão e nunca diz
+//    que é uma pessoa. Quando não sabe, diz que não sabe (nunca inventa botão) e oferece o WhatsApp do suporte.
 export function BotaoTirarDuvida() {
   const { empresa } = useEmpresa();
   const { aberto: tourAberto } = useTour();
@@ -36,10 +46,10 @@ export function BotaoTirarDuvida() {
   return (
     <>
       <button type="button" onClick={() => setAberta(true)} disabled={tourAberto} aria-label="Tirar dúvida" title="Tirar dúvida" className={`${SUAVE.botaoSecundario} min-h-11 min-w-11 !px-3 !py-2 text-sm font-semibold`}>
-        <span aria-hidden="true">🔎</span>
+        <span aria-hidden="true">💬</span>
         <span className="hidden sm:inline">Dúvida</span>
       </button>
-      {aberta && <JanelaDeDuvida aoFechar={() => setAberta(false)} />}
+      {aberta && <ConversaDeAjuda aoFechar={() => setAberta(false)} />}
     </>
   );
 }
@@ -49,170 +59,222 @@ function hojeNoAparelho(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function JanelaDeDuvida({ aoFechar }: { aoFechar: () => void }) {
+interface Mensagem {
+  id: number;
+  quem: "voce" | "ajuda";
+  texto: string;
+  linhas?: string[]; // resultado de uma consulta da loja
+  caminho?: string[]; // caminho dos botões
+  ir?: { href: string; rotulo: string }; // botão para abrir a tela
+  suporte?: string; // link do WhatsApp do suporte, com a pergunta escrita
+  sugestoes?: string[]; // perguntas que a pessoa pode tocar para mandar
+}
+
+function ConversaDeAjuda({ aoFechar }: { aoFechar: () => void }) {
   const { empresa, api } = useEmpresa();
   const { passos } = useTour();
-  const [texto, setTexto] = useState("");
 
   const ramo: Ramo = empresa ? ramoDaLoja(empresa.tipoNegocio, empresa.modulos) : "outro";
   const menu = useMemo(() => (empresa ? gruposVisiveis(empresa).flatMap((g) => g.itens.map((i) => ({ href: i.href, rotulo: i.rotulo }))) : []), [empresa]);
   const respostas = useMemo(() => respostasDaLoja(menu, passos, ramo, AJUDA_DAS_TELAS), [menu, passos, ramo]);
   const consultas = useMemo(() => consultasDaLoja(menu), [menu]);
-  const achadas = useMemo(() => buscarDuvida(texto, respostas), [texto, respostas]);
-  const consultaPedida = useMemo(() => acharConsulta(texto, consultas), [texto, consultas]);
-  const sugestoes = useMemo(() => sugestoesDaLoja(ramo, respostas), [ramo, respostas]);
+  const rotuloDe = (href: string) => menu.find((t) => t.href === href)?.rotulo ?? "a tela";
 
-  const digitou = texto.trim().length > 0;
+  const comeco = useMemo<Mensagem>(() => {
+    const exemplos = [...consultas.slice(0, 2).map((c) => c.titulo), ...sugestoesDaLoja(ramo, respostas).slice(0, 2).map((s) => s.pergunta)];
+    return { id: 0, quem: "ajuda", texto: saudacao(obterNomeDoUsuario(), new Date().getHours()), sugestoes: exemplos };
+  }, [consultas, respostas, ramo]);
+  const linkDoSuporte = (pergunta: string) => criarLinkWhatsAppComTexto(empresa?.acesso?.whatsAppSuporte, mensagemParaOSuporte(empresa?.nome, pergunta)) ?? undefined;
+
+  const [mensagens, setMensagens] = useState<Mensagem[]>([]);
+  const [texto, setTexto] = useState("");
+  const [pensando, setPensando] = useState(false);
+  const [iaLigada, setIaLigada] = useState<boolean | null>(null);
+  const historico = useRef<{ pergunta: string; resposta: string }[]>([]);
+  const proximoId = useRef(1);
+  const fim = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+
+  const todas = [comeco, ...mensagens];
+  useEffect(() => {
+    fim.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [mensagens.length, pensando]);
+
+  const novo = (m: Omit<Mensagem, "id">): Mensagem => ({ ...m, id: proximoId.current++ });
+
+  // Roda a consulta pela API da própria loja e devolve a mensagem com o resultado (os números não vão para a IA).
+  async function responderComConsulta(consulta: Consulta, frase?: string): Promise<Mensagem> {
+    try {
+      const r = await api(enderecoDaConsulta(consulta.id, hojeNoAparelho()));
+      if (r.status === 401 || r.status === 403) return novo({ quem: "ajuda", texto: "Essa consulta não está liberada para o seu acesso. Peça para a dona da loja." });
+      if (!r.ok) throw new Error(String(r.status));
+      const resultado = lerConsulta(consulta.id, await r.json(), ramo);
+      return novo({ quem: "ajuda", texto: frase ?? fala.antesDaConsulta(proximoId.current), linhas: resultado.linhas, ir: { href: consulta.tela, rotulo: `Ver em ${rotuloDe(consulta.tela)}` } });
+    } catch {
+      return novo({ quem: "ajuda", texto: "Não consegui buscar os números agora. Tente de novo daqui a pouco." });
+    }
+  }
+
+  // Resposta sem IA: consulta pronta ou o melhor trecho do manual, com outras opções para tocar.
+  async function responderSemIa(pergunta: string, aviso?: string): Promise<Mensagem> {
+    const consulta = acharConsulta(pergunta, consultas);
+    if (consulta) return responderComConsulta(consulta);
+    const achadas = buscarDuvida(pergunta, respostas);
+    const antes = aviso ? `${aviso} ` : "";
+    const n = proximoId.current;
+    if (achadas.length === 0) return naoSei(pergunta, `${antes}${fala.naoAchei(n)}`);
+    const [melhor, ...outras] = achadas;
+    return novo({
+      quem: "ajuda",
+      texto: `${antes}${fala.abertura(n)} ${melhor.resposta} ${fala.convite(n)}`,
+      caminho: melhor.caminho,
+      ir: { href: melhor.href, rotulo: "Me leva lá" },
+      sugestoes: outras.map((o) => o.pergunta),
+    });
+  }
+
+  // Quando não sabe: fala com sinceridade, oferece assuntos que sabe e o WhatsApp do suporte com a pergunta escrita.
+  function naoSei(pergunta: string, texto: string): Mensagem {
+    return novo({ quem: "ajuda", texto, suporte: linkDoSuporte(pergunta), sugestoes: sugestoesDaLoja(ramo, respostas).slice(0, 3).map((s) => s.pergunta) });
+  }
+
+  async function responderComIa(pergunta: string): Promise<Mensagem | null> {
+    try {
+      const r = await api("/ajuda/perguntar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pergunta, manual: manualParaIa(respostas), consultas: consultas.map((c) => c.id), historico: historico.current }),
+      });
+      const dados: RespostaDaAjudaIa = r.ok ? await r.json() : { ligada: true, erro: true };
+      setIaLigada(dados.ligada);
+      if (!dados.ligada) return null;
+      if (dados.limite) return responderSemIa(pergunta, "As perguntas com IA de hoje acabaram, então busquei no manual.");
+      if (dados.erro || !dados.texto) return responderSemIa(pergunta);
+      historico.current = [...historico.current, { pergunta, resposta: dados.texto }].slice(-2);
+      const consulta = dados.consulta ? consultas.find((c) => c.id === dados.consulta) : undefined;
+      if (consulta) return responderComConsulta(consulta, dados.texto);
+      if (dados.naoSei) return naoSei(pergunta, dados.texto);
+      const usado = (dados.ids ?? []).map((id) => respostas.find((x) => x.id === id)).find((x): x is NonNullable<typeof x> => !!x);
+      return novo({ quem: "ajuda", texto: dados.texto, caminho: usado?.caminho, ir: usado ? { href: usado.href, rotulo: "Me leva lá" } : undefined });
+    } catch {
+      return null;
+    }
+  }
+
+  async function mandar(pergunta: string) {
+    const limpa = pergunta.trim();
+    if (!limpa || pensando) return;
+    setTexto("");
+    setMensagens((m) => [...m, novo({ quem: "voce", texto: limpa })]);
+    setPensando(true);
+    const inicio = Date.now();
+    const social = conversaSocial(limpa, proximoId.current);
+    const resposta = social ? novo({ quem: "ajuda", texto: social }) : ((iaLigada !== false ? await responderComIa(limpa) : null) ?? (await responderSemIa(limpa)));
+    // Um instante de "digitando…", como numa conversa de verdade.
+    const espera = 700 - (Date.now() - inicio);
+    if (espera > 0) await new Promise((ok) => setTimeout(ok, espera));
+    setMensagens((m) => [...m, resposta]);
+    setPensando(false);
+    campo.current?.focus();
+  }
 
   return (
-    <Folha titulo="Tirar dúvida" subtitulo="Escreva do seu jeito. A resposta vem do manual do sistema." aoFechar={aoFechar}>
-      <label htmlFor="campo-duvida" className={SUAVE.rotulo}>
-        Qual é a sua dúvida?
-      </label>
-      <input
-        id="campo-duvida"
-        type="search"
-        autoFocus
-        autoComplete="off"
-        enterKeyHint="search"
-        value={texto}
-        onChange={(e) => setTexto(e.target.value)}
-        placeholder={ramo === "salao" ? "Ex.: como fecho a conta?" : "Ex.: como cadastro um produto?"}
-        className={SUAVE.campo}
-      />
-
-      {!digitou && (
-        <>
-          {consultas.length > 0 && (
-            <div className="mt-4">
-              <p className={`mb-2 text-xs font-semibold ${SUAVE.textoFraco}`}>Consultar minha loja</p>
-              <div className="flex flex-wrap gap-2">
-                {consultas.map((c) => (
-                  <button key={c.id} type="button" className={SUAVE.chip} onClick={() => setTexto(c.titulo)}>
-                    {c.titulo}
-                  </button>
-                ))}
-              </div>
+    <Folha titulo="Assistente do NexoGestão" subtitulo={iaLigada ? "Com IA, sem dados dos seus clientes" : "Pergunte do seu jeito"} aoFechar={aoFechar}>
+      <div className="flex h-[min(70vh,560px)] flex-col">
+        <div className="flex-1 space-y-3 overflow-y-auto pb-2" aria-live="polite">
+          {todas.map((m) => (
+            <Balao key={m.id} mensagem={m} aoTocarSugestao={mandar} aoAbrir={aoFechar} />
+          ))}
+          {pensando && (
+            <div className="flex">
+              <p className={`rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3 text-sm italic dark:bg-slate-700/70 ${SUAVE.textoSuave}`}>digitando…</p>
             </div>
           )}
-          {sugestoes.length > 0 && (
-            <div className="mt-4">
-              <p className={`mb-2 text-xs font-semibold ${SUAVE.textoFraco}`}>Perguntas mais comuns</p>
-              <div className="flex flex-wrap gap-2">
-                {sugestoes.map((s) => (
-                  <button key={s.id} type="button" className={SUAVE.chip} onClick={() => setTexto(s.pergunta)}>
-                    {s.pergunta}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {digitou && (
-        <div className="mt-4 space-y-3" aria-live="polite">
-          {consultaPedida && (
-            <CartaoDeConsulta key={consultaPedida.id} consulta={consultaPedida} rotuloDaTela={menu.find((t) => t.href === consultaPedida.tela)?.rotulo ?? "a tela"} aoAbrir={aoFechar} api={api} ramo={ramo} />
-          )}
-          {achadas.length === 0 && !consultaPedida ? (
-            <p className={`rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-700/60 ${SUAVE.textoSuave}`}>
-              Não achei isso no manual. Tente com outras palavras, como o nome da tela ou do botão. Você também pode tocar em Tutorial, lá em cima, para ver o passo a passo.
-            </p>
-          ) : (
-            achadas.map((r, i) => <CartaoDeResposta key={r.id} resposta={r} principal={i === 0 && !consultaPedida} aoAbrir={aoFechar} />)
-          )}
+          <div ref={fim} />
         </div>
-      )}
+        <form
+          className="flex gap-2 border-t border-slate-200 pt-3 dark:border-slate-700"
+          onSubmit={(e) => {
+            e.preventDefault();
+            mandar(texto);
+          }}
+        >
+          <label htmlFor="campo-duvida" className="sr-only">
+            Escreva a sua dúvida
+          </label>
+          <input
+            id="campo-duvida"
+            ref={campo}
+            type="text"
+            autoFocus
+            autoComplete="off"
+            enterKeyHint="send"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            placeholder="Escreva sua pergunta…"
+            className={SUAVE.campo}
+          />
+          <button type="submit" disabled={!texto.trim() || pensando} aria-label="Mandar pergunta" className={`${SUAVE.botaoPrimario} min-h-11 min-w-11 shrink-0 !px-4 text-base`}>
+            ➤
+          </button>
+        </form>
+      </div>
     </Folha>
   );
 }
 
-type EstadoDaConsulta = { tipo: "parada" } | { tipo: "consultando" } | { tipo: "pronta"; resultado: ResultadoDaConsulta } | { tipo: "erro"; mensagem: string };
-
-function CartaoDeConsulta({
-  consulta,
-  rotuloDaTela,
-  aoAbrir,
-  api,
-  ramo,
-}: {
-  consulta: Consulta;
-  rotuloDaTela: string;
-  aoAbrir: () => void;
-  api: (caminho: string, init?: RequestInit) => Promise<Response>;
-  ramo: Ramo;
-}) {
-  const [estado, setEstado] = useState<EstadoDaConsulta>({ tipo: "parada" });
-
-  async function consultar() {
-    setEstado({ tipo: "consultando" });
-    try {
-      const r = await api(enderecoDaConsulta(consulta.id, hojeNoAparelho()));
-      if (r.status === 401 || r.status === 403) {
-        setEstado({ tipo: "erro", mensagem: "Esta consulta não está liberada para o seu acesso. Peça para a dona da loja." });
-        return;
-      }
-      if (!r.ok) throw new Error(String(r.status));
-      setEstado({ tipo: "pronta", resultado: lerConsulta(consulta.id, await r.json(), ramo) });
-    } catch {
-      setEstado({ tipo: "erro", mensagem: "Não consegui consultar agora. Tente de novo daqui a pouco." });
-    }
-  }
-
+function Balao({ mensagem: m, aoTocarSugestao, aoAbrir }: { mensagem: Mensagem; aoTocarSugestao: (p: string) => void; aoAbrir: () => void }) {
+  if (m.quem === "voce")
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-violet-200 px-4 py-2.5 text-[15px] text-violet-950 dark:bg-violet-300/30 dark:text-violet-50">{m.texto}</p>
+      </div>
+    );
   return (
-    <article className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-300/40 dark:bg-emerald-400/10">
-      <p className={`mb-1 text-xs font-semibold ${SUAVE.textoFraco}`}>Consulta dos dados da sua loja</p>
-      <h3 className="font-bold leading-snug">{consulta.titulo}</h3>
-      {estado.tipo === "parada" && (
-        <button type="button" onClick={consultar} className={`${SUAVE.botaoSucesso} mt-3 min-h-11 !py-2 text-sm`}>
-          Consultar
-        </button>
-      )}
-      {estado.tipo === "consultando" && <p className={`mt-2 text-sm ${SUAVE.textoSuave}`}>Consultando… A primeira consulta do dia pode levar até 1 minuto.</p>}
-      {estado.tipo === "erro" && (
-        <>
-          <p role="alert" className={`mt-2 text-sm ${SUAVE.textoSuave}`}>
-            {estado.mensagem}
-          </p>
-          <button type="button" onClick={consultar} className={`${SUAVE.botaoSecundario} mt-3 min-h-11 !py-2 text-sm`}>
-            Tentar de novo
-          </button>
-        </>
-      )}
-      {estado.tipo === "pronta" && (
-        <>
-          <ul className={`mt-2 space-y-1 text-[15px] leading-relaxed ${SUAVE.textoSuave}`}>
-            {estado.resultado.linhas.map((l, i) => (
+    <div className="flex flex-col items-start gap-2">
+      <div className="max-w-[90%] rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3 text-[15px] leading-relaxed dark:bg-slate-700/70">
+        <p className="whitespace-pre-wrap">{m.texto}</p>
+        {m.linhas && (
+          <ul className="mt-2 space-y-1">
+            {m.linhas.map((l, i) => (
               <li key={i}>{l}</li>
             ))}
           </ul>
-          <Link href={consulta.tela} onClick={aoAbrir} className={`${SUAVE.botaoSecundario} mt-3 min-h-11 !py-2 text-sm`}>
-            Ver em {rotuloDaTela}
-          </Link>
-        </>
+        )}
+        {m.caminho && m.caminho.length > 1 && (
+          <p className="mt-2 flex flex-wrap items-center gap-1 text-xs font-semibold text-violet-800 dark:text-violet-200" aria-label={`Caminho: ${m.caminho.join(", depois ")}`}>
+            {m.caminho.map((c, i) => (
+              <span key={`${c}-${i}`} className="flex items-center gap-1">
+                {i > 0 && <span aria-hidden="true">›</span>}
+                <span className="rounded-full bg-white px-2 py-1 dark:bg-slate-800">{c}</span>
+              </span>
+            ))}
+          </p>
+        )}
+        {(m.ir || m.suporte) && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {m.ir && (
+              <Link href={m.ir.href} onClick={aoAbrir} className={`${SUAVE.botaoSecundario} min-h-11 !bg-white !py-2 text-sm dark:!bg-slate-800`}>
+                {m.ir.rotulo}
+              </Link>
+            )}
+            {m.suporte && (
+              <a href={m.suporte} target="_blank" rel="noopener noreferrer" className={`${SUAVE.botaoSucesso} min-h-11 !py-2 text-sm`}>
+                Falar com o suporte
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+      {m.sugestoes && m.sugestoes.length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label={m.id === 0 ? "Atalhos" : fala.talvez(m.id)}>
+          {m.sugestoes.map((s) => (
+            <button key={s} type="button" className={`${SUAVE.chip} !min-h-10 !py-1.5 text-left`} onClick={() => aoTocarSugestao(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
       )}
-    </article>
-  );
-}
-
-function CartaoDeResposta({ resposta, principal, aoAbrir }: { resposta: RespostaDaDuvida; principal: boolean; aoAbrir: () => void }) {
-  return (
-    <article className={`rounded-2xl border p-4 ${principal ? "border-violet-300 bg-violet-50 dark:border-violet-300/40 dark:bg-violet-300/10" : "border-slate-200 dark:border-slate-700"}`}>
-      {!principal && <p className={`mb-1 text-xs font-semibold ${SUAVE.textoFraco}`}>Talvez seja isto:</p>}
-      <h3 className="font-bold leading-snug">{resposta.pergunta}</h3>
-      <p className={`mt-1 text-[15px] leading-relaxed ${SUAVE.textoSuave}`}>{resposta.resposta}</p>
-      <p className="mt-3 flex flex-wrap items-center gap-1 text-xs font-semibold text-violet-800 dark:text-violet-200" aria-label={`Caminho: ${resposta.caminho.join(", depois ")}`}>
-        {resposta.caminho.map((c, i) => (
-          <span key={`${c}-${i}`} className="flex items-center gap-1">
-            {i > 0 && <span aria-hidden="true">›</span>}
-            <span className="rounded-full bg-violet-100 px-2 py-1 dark:bg-violet-300/20">{c}</span>
-          </span>
-        ))}
-      </p>
-      <Link href={resposta.href} onClick={aoAbrir} className={`${principal ? SUAVE.botaoPrimario : SUAVE.botaoSecundario} mt-3 min-h-11 !py-2 text-sm`}>
-        Ir para a tela
-      </Link>
-    </article>
+    </div>
   );
 }

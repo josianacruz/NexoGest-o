@@ -10,6 +10,7 @@ import {
   enderecoDaConsulta,
   FORA_DO_RAMO,
   lerConsulta,
+  manualParaIa,
   PERGUNTAS,
   ramoDaLoja,
   respostasDaLoja,
@@ -161,6 +162,13 @@ test("consultas: endereços só da própria empresa (o caminho começa dentro de
   assert.equal(enderecoDaConsulta("agenda-hoje", "2026-12-29"), "/agendamentos?inicio=2026-12-29&fim=2026-12-29");
 });
 
+test("manual para a IA: só como usar o sistema, sem repetir", () => {
+  const m = manualParaIa(respostasDe("loja"));
+  assert.ok(m.length > 20 && m.length <= 150);
+  assert.equal(new Set(m.map((t) => t.id)).size, m.length);
+  for (const t of m) assert.ok(t.caminho.startsWith("Menu"), t.id);
+});
+
 test("consultas: frases curtas a partir da resposta da API", () => {
   assert.deepEqual(lerConsulta("vendas-hoje", { totalVendido: 150.5, quantidadeVendas: 3, totalRecebido: 100, faltaReceber: 50 }, "loja").linhas, [
     "Você vendeu R$ 150,50 hoje, em 3 vendas.",
@@ -196,5 +204,23 @@ test("a busca não chama servidor nem IA; a consulta usa só a API da própria l
   assert.doesNotMatch(lib, /fetch\(|api\(|localStorage|sessionStorage|XMLHttpRequest|https?:\/\//);
   const tela = fs.readFileSync(new URL("../src/app/_suave/TirarDuvida.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(tela, /fetch\(|localStorage|sessionStorage|XMLHttpRequest|https?:\/\//);
-  assert.equal((tela.match(/api\(/g) ?? []).length, 1, "só uma chamada, a da consulta");
+  const chamadas = tela.match(/api\([^,)]*/g) ?? [];
+  assert.deepEqual(chamadas.map((c) => c.replace(/\s/g, "")).sort(), ['api("/ajuda/perguntar"', "api(enderecoDaConsulta(consulta.id"].sort(), "só a consulta da loja e a ajuda com IA do próprio servidor");
+});
+
+import { conversaSocial, fala, saudacao } from "../src/lib/buscaDeDuvidas.ts";
+
+test("assistente fala como gente, mas nunca diz que é uma pessoa", () => {
+  assert.equal(saudacao("Josiana", 15).startsWith("Boa tarde, Josiana! Eu sou a assistente do NexoGestão"), true);
+  assert.equal(saudacao(null, 9).startsWith("Bom dia! "), true);
+  assert.match(conversaSocial("você é humana?", 0), /assistente virtual do NexoGestão, um programa, não uma pessoa/);
+  assert.match(conversaSocial("é robô?", 1), /não uma pessoa/);
+  assert.match(conversaSocial("obrigada!", 2), /nada|Imagina/);
+  assert.match(conversaSocial("oi, tudo bem?", 0), /Oi|Olá/);
+  assert.equal(conversaSocial("como faço uma venda", 0), null);
+  assert.equal(conversaSocial("oi como faço venda no pix", 0), null);
+  // As frases variam para não soar repetidas.
+  assert.notEqual(fala.abertura(0), fala.abertura(1));
+  assert.notEqual(fala.naoAchei(0), fala.naoAchei(1));
+  for (const f of [fala.abertura, fala.convite, fala.antesDaConsulta, fala.naoAchei, fala.talvez]) for (const n of [0, 1, 2, 3, 99]) assert.doesNotMatch(f(n), /sou (uma )?(pessoa|humana)/i);
 });
