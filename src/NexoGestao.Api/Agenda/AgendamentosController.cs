@@ -167,6 +167,9 @@ public class AgendamentosController : TenantControllerBase
                 a.Valor,
                 a.Observacao,
                 Status = a.Status.ToString(),
+                Origem = a.Origem.ToString(),
+                a.EntrouNoLugarDeId,
+                RespostaCliente = a.RespostaCliente == null ? null : a.RespostaCliente.ToString(),
             })
             .ToListAsync();
 
@@ -281,6 +284,9 @@ public class AgendamentosController : TenantControllerBase
             agendamento.LembreteEnviadoEm = null;
         await Context.SaveChangesAsync();
         if (transacao is not null) await transacao.CommitAsync();
+        // O horário antigo ficou livre: oferece para a próxima da lista de espera.
+        if (novoInicio != dataAntiga)
+            await ListaDeEspera.AoVagarAsync(Context, agendamento, dataAntiga, ContasDoSalao.AgoraBrasilia());
 
         return Ok(new { agendamento.Id, agendamento.DataHora, conflitosIgnorados = conflitos.Count });
     }
@@ -355,6 +361,9 @@ public class AgendamentosController : TenantControllerBase
 
         agendamento.Status = status;
         await Context.SaveChangesAsync();
+        // Cancelou: o horário ficou livre, oferece para a próxima da lista de espera.
+        if (status == StatusAgendamento.Cancelado)
+            await ListaDeEspera.AoVagarAsync(Context, agendamento, agendamento.DataHora, ContasDoSalao.AgoraBrasilia());
 
         return Ok(new { agendamento.Id, Status = agendamento.Status.ToString(), avisoCobranca });
     }

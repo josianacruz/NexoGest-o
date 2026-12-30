@@ -8,6 +8,7 @@ import AgendamentoRapido, { type ClienteResumo } from "../../_suave/AgendamentoR
 import AgendaDia from "../../_suave/AgendaDia";
 import ClientesComSaudade from "../../_suave/ClientesComSaudade";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
+import ListaDeEspera from "../../_suave/ListaDeEspera";
 import MandarParaCliente from "../../_suave/MandarParaCliente";
 import ClientesSuave from "../../_suave/ClientesSuave";
 import ComecePorAqui from "../../_suave/ComecePorAqui";
@@ -159,6 +160,8 @@ export default function InicioPage() {
       {tem("Agenda") && tem("Servicos") && <MandarParaCliente />}
 
       <LembretesDeAmanha />
+
+      <ListaDeEspera soQuandoTiver />
 
       <ClientesComSaudade />
 

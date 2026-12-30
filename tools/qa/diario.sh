@@ -90,6 +90,7 @@ salao-e-isolamento.mjs|critica|Salão e isolamento (roteiro antigo)
 fiado-pagamento-duplo.mjs|alta|Receber fiado com dois toques não duplica o dinheiro
 salao-agenda-e-cobranca.mjs|alta|Salão: link de agendar, horário disputado, cobrança
 salao-lembrete.mjs|alta|Salão: lembrete do dia anterior (confirmar, remarcar, cancelar pelo link)
+salao-lista-espera.mjs|alta|Salão: lista de espera (vaga vai para uma pessoa por vez, aceitar, não poder, sem horário dobrado)
 lanchonete-comandas.mjs|alta|Lanchonete: comandas, estoque e duas mesas ao mesmo tempo
 deposito-ficha-tecnica.mjs|alta|Depósito: copão baixa copo, whisky em ml, energético e gelo em g, kardex e cancelamento
 deposito-modulo.mjs|alta|Depósito: ligar o módulo, estoque atual e PDV sem estoque só com o ok da dona
@@ -124,6 +125,14 @@ LISTA
       registrar REPROVADO alta "Pedido pelo site no navegador: 6 jeitos de receber e pagar, voltar e mudar, setinha de voltar" "$( (grep '^FALHA' "$TMP/pedido-site.txt" || tail -5 "$TMP/pedido-site.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
     fi
     NO_REGISTRO=0; [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] && NO_REGISTRO=1
+    QA_PRINTS="$SAIDA/prints-lista-de-espera" QA_PRINTS_NO_REGISTRO=$NO_REGISTRO timeout 300 node "$REPO/tools/qa/salao-lista-espera-tela.mjs" > "$TMP/lista-espera-tela.txt" 2>&1
+    STATUS_ESPERA=$?
+    [ "$NO_REGISTRO" = "1" ] && sed 's/^/[lista-espera] /' "$TMP/lista-espera-tela.txt" >&2
+    if [ "$STATUS_ESPERA" -eq 0 ] && ! grep -q '^FALHA' "$TMP/lista-espera-tela.txt"; then
+      registrar APROVADO alta "Lista de espera no navegador: pôr na lista, vaga oferecida, cliente aceita, agenda mostra quem entrou" "$(grep -c '^OK' "$TMP/lista-espera-tela.txt") verificações OK"
+    else
+      registrar REPROVADO alta "Lista de espera no navegador: pôr na lista, vaga oferecida, cliente aceita, agenda mostra quem entrou" "$( (grep '^FALHA' "$TMP/lista-espera-tela.txt" || tail -5 "$TMP/lista-espera-tela.txt") | head -8 | cut -c1-300 | tr '\n' ' ')"
+    fi
     QA_PRINTS="$SAIDA/prints-modo-balcao" QA_PRINTS_NO_REGISTRO=$NO_REGISTRO timeout 300 node "$REPO/tools/qa/modo-balcao.mjs" > "$TMP/modo-balcao.txt" 2>&1
     STATUS_BALCAO=$?
     # Num pedido (PR), a saída inteira (com os prints) vai para o registro da execução, para quem revisa ver as telas.

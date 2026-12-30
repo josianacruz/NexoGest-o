@@ -9,7 +9,7 @@ public enum StatusAgendamento
     Faltou
 }
 
-public enum OrigemAgendamento { Manual, Autoagendamento, HorarioVago, Avaliacao }
+public enum OrigemAgendamento { Manual, Autoagendamento, HorarioVago, Avaliacao, ListaDeEspera }
 
 // O que a cliente fez pelo link do lembrete (a última resposta vale).
 public enum RespostaLembrete { Confirmou, Remarcou, Cancelou }
@@ -53,4 +53,8 @@ public class Agendamento
     public DateTime? LembreteEnviadoEm { get; set; }
     public RespostaLembrete? RespostaCliente { get; set; }
     public DateTime? RespostaClienteEm { get; set; }
+
+    // Entrou pela lista de espera no lugar de quem cancelou: o horário de quem saiu (para a agenda mostrar
+    // "Ana cancelou, Carla entrou no lugar").
+    public int? EntrouNoLugarDeId { get; set; }
 }

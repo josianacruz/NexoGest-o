@@ -13,7 +13,8 @@ test("dia e hora saem como a agenda guarda (hora de relógio)", () => {
 test("mensagem usa o primeiro nome, o serviço, a loja e o link", () => {
   const link = "https://exemplo.app/lembrete/abc123";
   const m = mensagemDoLembrete({ clienteNome: "  Maria  Souza", servicoNome: "Escova", dataHora: "2026-12-26T14:30:00Z" }, "Studio Bela", link);
-  assert.ok(m.startsWith("Oi, Maria!"));
+  assert.ok(m.startsWith("Mensagem automática do Studio Bela."));
+  assert.ok(m.includes("Oi, Maria!"));
   assert.ok(m.includes("sábado (26/12), às 14:30: Escova no Studio Bela"));
   assert.ok(m.includes("confirma, remarca ou cancela"));
   assert.ok(m.endsWith(link));

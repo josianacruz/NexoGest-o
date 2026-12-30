@@ -156,6 +156,8 @@ public class LembretePublicoController : ControllerBase
         var nome = await Context.Clientes.Where(c => c.Id == a.ClienteId).Select(c => c.Nome).FirstOrDefaultAsync() ?? "";
         Avisar(a, TituloCancelou, nome);
         await Context.SaveChangesAsync();
+        // O horário ficou livre: oferece para a próxima da lista de espera.
+        await ListaDeEspera.AoVagarAsync(Context, a, a.DataHora, Agora());
         return Ok(new { status = a.Status.ToString() });
     }
 
@@ -249,6 +251,7 @@ public class LembretePublicoController : ControllerBase
         if (ocupados.Any(o => o.Item1 < fim && novo < o.Item1.AddMinutes(o.Item2)))
             return Conflict(new { mensagem = "Esse horário acabou de ficar indisponível. Escolha outro horário." });
 
+        var horarioAntigo = a.DataHora;
         a.DataHora = novo;
         a.HoraChegada = null;
         a.Status = StatusAgendamento.Confirmado; // foi ela quem escolheu o horário novo
@@ -259,6 +262,8 @@ public class LembretePublicoController : ControllerBase
         await Context.SaveChangesAsync();
         if (transacao is not null)
             await transacao.CommitAsync();
+        // O horário antigo ficou livre: oferece para a próxima da lista de espera.
+        await ListaDeEspera.AoVagarAsync(Context, a, horarioAntigo, Agora());
 
         return Ok(new { dataHora = a.DataHora, status = a.Status.ToString() });
     }
