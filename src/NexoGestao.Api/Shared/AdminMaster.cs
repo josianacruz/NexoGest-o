@@ -46,6 +46,9 @@ public static class PerfisDeAcesso
     // Depósito/bar: a loja inteira (estoque, venda bipando, caixa, interesses) MAIS comandas e entregas,
     // para acompanhar o pedido que saiu com o motoboy igual ao restaurante.
     private static readonly Modulo[] DoDeposito = { Modulo.Clientes, Modulo.Produtos, Modulo.Vendas, Modulo.Comandas, Modulo.Cobrancas, Modulo.Marketing, Modulo.Interesses, Modulo.Financeiro };
+    // App Entrega: só a parte de entrega, para quem quer contratar só ela. Cardápio com o link da loja, pedido no WhatsApp,
+    // Entregas com motoboy no mapa e relatório. Produtos para montar o cardápio; Marketing para a cor e a divulgação.
+    private static readonly Modulo[] DaEntrega = { Modulo.Clientes, Modulo.Produtos, Modulo.Comandas, Modulo.Marketing };
     private static readonly Modulo[] DaAlimentacao = { Modulo.Clientes, Modulo.Produtos, Modulo.Vendas, Modulo.Comandas, Modulo.Cobrancas, Modulo.Marketing, Modulo.Financeiro };
     private static readonly Modulo[] DosServicosGerais = { Modulo.Clientes, Modulo.Agenda, Modulo.Servicos, Modulo.Vendas, Modulo.Cobrancas, Modulo.Marketing, Modulo.Financeiro };
 
@@ -56,19 +59,20 @@ public static class PerfisDeAcesso
         ["Deposito"] = DoDeposito,
         ["Alimentacao"] = DaAlimentacao,
         ["ServicosGerais"] = DosServicosGerais,
+        ["Entrega"] = DaEntrega,
         // Tudo (exceto os de ligação explícita: Afiliados e Chamar de volta).
         ["Completo"] = Enum.GetValues<Modulo>().Where(m => !ModulosPadrao.EhDeLigacaoExplicita(m)).ToArray(),
     };
 
     // Perfis que a própria dona escolhe no primeiro acesso ("Completo" é só da administradora).
-    public static readonly string[] EscolhiveisPelaDona = { "Salao", "Loja", "Deposito", "Alimentacao", "ServicosGerais" };
+    public static readonly string[] EscolhiveisPelaDona = { "Salao", "Loja", "Deposito", "Alimentacao", "ServicosGerais", "Entrega" };
 
     public static NichoLoja? NichoDoPerfil(string perfil) => perfil.ToLowerInvariant() switch
     {
         "salao" or "servicosgerais" => NichoLoja.BelezaServicos,
         // Varejo é a loja para quem vende QUALQUER produto: começa sem campos extras ("Outros"). Quem vende roupa
         // escolhe "Moda" em Configurações e ganha cores e grade (PP a XG).
-        "loja" or "deposito" => NichoLoja.Outros,
+        "loja" or "deposito" or "entrega" => NichoLoja.Outros,
         "alimentacao" => NichoLoja.Alimentos,
         _ => null,
     };
@@ -76,7 +80,7 @@ public static class PerfisDeAcesso
     public static TipoNegocio? TipoDoPerfil(string perfil) => perfil.ToLowerInvariant() switch
     {
         "salao" => TipoNegocio.Beleza,
-        "loja" or "deposito" => TipoNegocio.Comercio,
+        "loja" or "deposito" or "entrega" => TipoNegocio.Comercio,
         "alimentacao" => TipoNegocio.Alimentacao,
         "servicosgerais" => TipoNegocio.Servicos,
         _ => null,
@@ -117,6 +121,9 @@ public static class AplicadorDePerfil
             empresa.Nicho = nicho;
         if (PerfisDeAcesso.TipoDoPerfil(perfil) is { } tipo)
             empresa.TipoNegocio = tipo;
+        // App Entrega não tem caixa: fechar a entrega não pode esperar um caixa aberto.
+        if (perfil.Equals("Entrega", StringComparison.OrdinalIgnoreCase))
+            empresa.ExigirCaixaAberto = false;
 
         await context.SaveChangesAsync();
     }

@@ -295,8 +295,8 @@ public class PermissoesTests
         Assert.Equal(PerfisDeAcesso.Modulos["Alimentacao"], ModulosPadrao.PorTipoNegocio[TipoNegocio.Alimentacao]);
         Assert.Equal(PerfisDeAcesso.Modulos["ServicosGerais"], ModulosPadrao.PorTipoNegocio[TipoNegocio.Servicos]);
 
-        // Depósito também tem comandas (entregas com motoboy, ver o teste do perfil Depósito acima).
-        foreach (var (perfil, modulos) in PerfisDeAcesso.Modulos.Where(p => p.Key is not ("Alimentacao" or "Completo" or "Deposito")))
+        // Depósito e App Entrega também têm comandas (entregas com motoboy, ver o teste do perfil Depósito acima).
+        foreach (var (perfil, modulos) in PerfisDeAcesso.Modulos.Where(p => p.Key is not ("Alimentacao" or "Completo" or "Deposito" or "Entrega")))
             Assert.DoesNotContain(Modulo.Comandas, modulos);
         foreach (var perfil in new[] { "Alimentacao", "Loja" })
         {
@@ -407,4 +407,20 @@ public class PermissoesTests
     [InlineData("Clientes,Agenda", "Personalizado")]
     public void Perfil_e_reconhecido_pelo_conjunto_de_modulos(string modulos, string esperado) =>
         Assert.Equal(esperado, PerfisDeAcesso.Inferir(modulos.Split(',').Select(Enum.Parse<Modulo>)));
+
+    [Fact]
+    public async Task App_entrega_so_liga_cardapio_entregas_e_clientes_sem_caixa()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var empresa = new Empresa { Id = 1, Nome = "Disk Gelada" };
+        db.Empresas.Add(empresa);
+        await db.SaveChangesAsync();
+        await AplicadorDePerfil.AplicarAsync(db, empresa, "Entrega");
+        var ligados = await db.ModulosEmpresa.Where(m => m.Habilitado).Select(m => m.Modulo).OrderBy(m => m).ToListAsync();
+        Assert.Equal(new[] { Modulo.Clientes, Modulo.Produtos, Modulo.Comandas, Modulo.Marketing }, ligados);
+        Assert.Equal(TipoNegocio.Comercio, empresa.TipoNegocio);
+        Assert.False(empresa.ExigirCaixaAberto);
+        Assert.Contains("Entrega", PerfisDeAcesso.EscolhiveisPelaDona);
+        Assert.Equal("Entrega", PerfisDeAcesso.Inferir(ligados));
+    }
 }

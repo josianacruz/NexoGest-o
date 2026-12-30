@@ -48,6 +48,12 @@ function tipoDoEndereco(valor: string | null): number | null {
   return TIPOS_DE_NEGOCIO.find((t) => t.perfil === perfil)?.tipoNegocio ?? null;
 }
 
+// Depósito e App Entrega têm o mesmo tipo da loja (Comercio): o link (/cadastro?tipo=entrega) já diz o perfil.
+function perfilDoEndereco(valor: string | null): string | null {
+  const perfil = perfilDoParametro(valor);
+  return perfil === "Deposito" || perfil === "Entrega" ? perfil : null;
+}
+
 export default function CadastroPage() {
   // useSearchParams precisa de Suspense para a página continuar pronta de antemão (carrega rápido). Enquanto o
   // navegador não lê o endereço, aparece o mesmo formulário sem tipo escolhido.
@@ -60,10 +66,10 @@ export default function CadastroPage() {
 
 function CadastroComTipoDoEndereco() {
   const parametros = useSearchParams();
-  return <FormularioDeCadastro tipoInicial={tipoDoEndereco(parametros.get("tipo"))} continuar={parametros.get("continuar") === "1"} />;
+  return <FormularioDeCadastro tipoInicial={tipoDoEndereco(parametros.get("tipo"))} perfilInicial={perfilDoEndereco(parametros.get("tipo"))} continuar={parametros.get("continuar") === "1"} />;
 }
 
-function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial: number | null; continuar?: boolean }) {
+function FormularioDeCadastro({ tipoInicial, perfilInicial = null, continuar = false }: { tipoInicial: number | null; perfilInicial?: string | null; continuar?: boolean }) {
   // continuar: a pessoa já tem login, mas a loja não foi cadastrada. Só pergunta o ramo e o nome do negócio.
   // Esta parte só desenha no navegador (fica dentro do Suspense do endereço), então pode ler o localStorage já aqui.
   const [jaLogada] = useState(() => continuar && typeof window !== "undefined" && !!localStorage.getItem("nexo_token"));
@@ -74,7 +80,7 @@ function FormularioDeCadastro({ tipoInicial, continuar = false }: { tipoInicial:
   const [tipo, setTipo] = useState<number | null>(tipoInicial);
   // 1º passo: só a pergunta do ramo. O formulário aparece depois, já dizendo o ramo escolhido (com "Trocar").
   const [passo, setPasso] = useState<"ramo" | "dados">(tipoInicial === null ? "ramo" : "dados");
-  const [perfil, setPerfil] = useState<string | null>(null); // Loja e Depósito têm o mesmo tipo (Comercio): o perfil separa
+  const [perfil, setPerfil] = useState<string | null>(perfilInicial); // Loja e Depósito têm o mesmo tipo (Comercio): o perfil separa
   const ramo = tipoPorPerfil(perfil) ?? tipoPorNumero(tipo);
   const [email, setEmail] = useState("");
   const [telefone, setTelefone] = useState("");
