@@ -200,7 +200,7 @@ const DICA_SO_SE: Record<string, (ramo: Ramo, telas: Set<string>) => boolean> = 
 export const FORA_DO_RAMO: Record<Ramo, RegExp | null> = {
   salao: /comanda|lanche[^z]|pratos|nova venda|produto|c[oó]digo de barras|copão|casco/i,
   loja: /agend|horári|comanda|cardápio|serviço|aniversariante|copão|casco/i,
-  deposito: /agend|horári|cardápio|serviço|aniversariante|Story|cozinha|dividir a conta/i,
+  deposito: /agend|horári|cardápio|serviço|aniversariante|Story|cozinha/i,
   comida: /agend|horári|Story|aniversariante|serviço|casco/i,
   servicos: /comanda|cardápio|Story|copão|casco|aniversariante/i,
   outro: null,

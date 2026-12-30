@@ -29,11 +29,11 @@ test("loja: Início, Vender e Clientes (sem Agenda nem Comandas)", () => {
   assert.deepEqual(rotulos(LOJA), ["Início", "Vender", "Clientes"]);
 });
 
-test("depósito: Vender, Entregas e Clientes; sem Cozinha, Comandas nem Interesses", () => {
-  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Vender", "Entregas", "Clientes"]);
+test("depósito: Comandas, Vender e Entregas; sem Cozinha nem Interesses", () => {
+  assert.deepEqual(rotulos(DEPOSITO), ["Início", "Comandas", "Vender", "Entregas"]);
   const hrefs = gruposVisiveis(DEPOSITO).flatMap((g) => g.itens.map((i) => i.href));
-  for (const ok of ["/inicio", "/notificacoes", "/clientes", "/caixa", "/vendas", "/entregas", "/cobrancas", "/produtos", "/marketing", "/relatorios", "/configuracoes"]) assert.ok(hrefs.includes(ok), ok);
-  for (const nao of ["/comandas", "/cozinha", "/interesses", "/agenda", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"]) assert.ok(!hrefs.includes(nao), nao);
+  for (const ok of ["/inicio", "/notificacoes", "/clientes", "/caixa", "/vendas", "/comandas", "/entregas", "/cobrancas", "/produtos", "/marketing", "/relatorios", "/configuracoes"]) assert.ok(hrefs.includes(ok), ok);
+  for (const nao of ["/cozinha", "/interesses", "/agenda", "/avaliacoes", "/contas", "/cardapio", "/tabela-de-servicos", "/servicos", "/afiliados"]) assert.ok(!hrefs.includes(nao), nao);
   assert.ok(gruposVisiveis(LOJA).flatMap((g) => g.itens.map((i) => i.href)).includes("/interesses"), "loja mantém Interesses");
   const comida = gruposVisiveis(COMIDA).flatMap((g) => g.itens.map((i) => i.href));
   assert.ok(comida.includes("/comandas") && comida.includes("/cozinha"), "restaurante mantém");
