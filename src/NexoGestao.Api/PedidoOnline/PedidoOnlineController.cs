@@ -15,7 +15,8 @@ public record ConfigPedidoOnlineRequest(
     bool AceitaEntrega,
     string? Aviso,
     string? CorCardapio = null,
-    bool? ConfirmarPrimeiroPedidoDaMesa = null); // sem valor (tela antiga): fica como estava
+    bool? ConfirmarPrimeiroPedidoDaMesa = null, // sem valor (tela antiga): fica como estava
+    string? LinkDaLoja = null); // sem valor: fica como estava (ou é gerado pelo nome da loja)
 
 // A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
 [ApiController]
@@ -31,8 +32,15 @@ public class PedidoOnlineController : TenantControllerBase
         var autorizada = await ObterEmpresaDonoAsync(empresaId, Modulo.Comandas);
         if (autorizada is null)
             return Forbid();
-        var config = await Context.ConfiguracoesPedidoOnline.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value)
+        var config = await Context.ConfiguracoesPedidoOnline.FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value)
                      ?? new ConfiguracaoPedidoOnline { EmpresaId = autorizada.Value };
+        // Loja que ligou antes de existir o link com nome: ganha o seu agora (só quem já tem configuração salva).
+        if (config.Id != 0 && string.IsNullOrEmpty(config.LinkDaLoja))
+        {
+            var nome = await Context.Empresas.AsNoTracking().Where(e => e.Id == autorizada.Value).Select(e => e.Nome).FirstAsync();
+            await LinkDaLoja.GarantirAsync(Context, config, nome);
+            await Context.SaveChangesAsync();
+        }
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
     }
 
@@ -66,6 +74,16 @@ public class PedidoOnlineController : TenantControllerBase
             : config.CorCardapio; // cor inválida não apaga a que já estava
         if (request.ConfirmarPrimeiroPedidoDaMesa is bool confirmar)
             config.ConfirmarPrimeiroPedidoDaMesa = confirmar;
+        if (request.LinkDaLoja is not null)
+        {
+            var link = PedidoOnline.LinkDaLoja.Normalizar(request.LinkDaLoja);
+            if (PedidoOnline.LinkDaLoja.Problema(link) is { } problema)
+                return BadRequest(new { mensagem = problema });
+            if (await PedidoOnline.LinkDaLoja.EmUsoAsync(Context, link, autorizada.Value))
+                return BadRequest(new { mensagem = "Esse link já é de outra loja. Tente com o nome da cidade ou do bairro junto." });
+            config.LinkDaLoja = link;
+        }
+        await PedidoOnline.LinkDaLoja.GarantirAsync(Context, config, empresa.Nome);
         await Context.SaveChangesAsync();
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
     }
@@ -79,6 +97,7 @@ public class PedidoOnlineController : TenantControllerBase
         c.Aviso,
         c.CorCardapio,
         c.ConfirmarPrimeiroPedidoDaMesa,
+        c.LinkDaLoja,
         TemPix = temPix,
     };
 }

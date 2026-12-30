@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
-import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, type Quantidades } from "../../../../lib/pedidoOnline";
+import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDaMensagem, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, linkDoPedido, mensagemDoPedidoParaALoja, type Quantidades } from "../../../../lib/pedidoOnline";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
@@ -25,6 +25,19 @@ export default function PedidoPage() {
   const [copiado, setCopiado] = useState(false);
   const [avisando, setAvisando] = useState(false);
   const [chamando, setChamando] = useState<"Garcom" | "Conta" | null>(null);
+  // Endereço e observação que só este aparelho sabe (guardados ao mandar), para a mensagem do WhatsApp da loja.
+  const [extras] = useState<{ endereco?: string | null; observacao?: string | null }>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const guardado = JSON.parse(sessionStorage.getItem(chaveDaMensagem(codigo)) ?? "{}");
+      return {
+        endereco: typeof guardado?.endereco === "string" ? guardado.endereco.slice(0, 300) : null,
+        observacao: typeof guardado?.observacao === "string" ? guardado.observacao.slice(0, 200) : null,
+      };
+    } catch {
+      return {}; // nada guardado nesta aba
+    }
+  });
 
   const carregar = useCallback(async () => {
     const r = await acompanharPedido(codigo);
@@ -106,6 +119,25 @@ export default function PedidoPage() {
   const concluido = pedido.status === "Concluido";
   const etapa = pedido.etapa ?? (concluido ? "Entregue" : "Recebido");
   const whatsapp = criarLinkWhatsAppComTexto(pedido.loja.whatsApp, `Olá! Sobre o meu pedido nº ${pedido.numero} pelo site.`);
+  // Igual aos apps de delivery: logo depois de pedir, o cliente manda o pedido pronto no WhatsApp da loja.
+  const mandarNoWhatsApp =
+    !concluido && !contaDaMesa && etapa === "Recebido"
+      ? criarLinkWhatsAppComTexto(
+          pedido.loja.whatsApp,
+          mensagemDoPedidoParaALoja({
+            numero: pedido.numero,
+            nomeCliente: pedido.nomeCliente,
+            modo: pedido.modo,
+            mesa: pedido.mesa,
+            endereco: extras.endereco,
+            observacao: extras.observacao,
+            itens: pedido.itens,
+            total: pedido.total,
+            pagamento: fraseDoPagamento(pedido.pagarPorPix, pedido.modo).replace(/^Pagamento: /, ""),
+            link: typeof window !== "undefined" ? linkDoPedido(window.location.origin, codigo) : null,
+          })
+        )
+      : null;
 
   async function copiar() {
     if (!copiaECola) return;
@@ -142,6 +174,16 @@ export default function PedidoPage() {
         <h1 className={`${E.titulo} mt-1 text-3xl ${E.texto}`}>{contaDaMesa ? `Mesa ${pedido.mesa}` : `Pedido nº ${pedido.numero}`}</h1>
         {contaDaMesa && <p className={`mt-1 text-sm ${E.suave}`}>Conta nº {pedido.numero} · tudo o que a mesa pediu</p>}
       </header>
+
+      {mandarNoWhatsApp && (
+        <section className={`${E.cartao} space-y-3 p-5 text-center`} aria-label="Mandar o pedido no WhatsApp">
+          <p className={`font-semibold ${E.texto}`}>Último passo: mande o pedido no WhatsApp da loja</p>
+          <p className={`text-sm ${E.suave}`}>A mensagem já vai pronta, com os itens, o total e o endereço. É só tocar em enviar.</p>
+          <a href={mandarNoWhatsApp} target="_blank" rel="noopener noreferrer" className={E.botaoVerde}>
+            Mandar pedido no WhatsApp
+          </a>
+        </section>
+      )}
 
       {contaDaMesa && !concluido && (
         <section className={`${E.cartao} space-y-3 p-5`} aria-label="Mesa">
@@ -239,7 +281,7 @@ export default function PedidoPage() {
       {!concluido && !pedido.pix && !contaDaMesa && <p className={`text-center text-sm ${E.suave}`}>O pagamento é feito direto com a loja, na hora.</p>}
       {erro && <p className={E.erro}>{erro}</p>}
 
-      {whatsapp && (
+      {whatsapp && !mandarNoWhatsApp && (
         <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={E.botaoVerde}>
           Falar com a loja no WhatsApp
         </a>

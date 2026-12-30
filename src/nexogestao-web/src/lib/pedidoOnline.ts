@@ -18,12 +18,14 @@ export interface ItemCardapio {
   categoria: string | null;
   fotoUrl: string | null;
   faixasPreco?: { quantidade: number; preco: number }[]; // "2 por R$ 25" (a conta fica com quem chama, ver combos.ts)
+  descricao?: string | null; // frase curta embaixo do nome (ou os ingredientes, na comida)
 }
 
 export interface CardapioOnline {
   loja: { nome: string; whatsApp: string | null };
   aviso: string | null;
   corCardapio?: string | null; // cor escolhida pela dona; sem cor, o cardápio sugere pela foto do produto
+  linkDaLoja?: string | null; // nome da loja no endereço (site/deposito-mg); versão antiga da API não manda
   modos: { noLocal: boolean; retirar: boolean; entrega: boolean };
   temPix: boolean;
   itens: ItemCardapio[];
@@ -237,8 +239,53 @@ export const linkDoCardapioDaMesa = (empresaId: number, mesa: string | null | un
   return `/pedir/${empresaId}${q ? `?${q}` : ""}`;
 };
 
-// Endereço que a loja manda para os clientes (e que vira o QR Code da mesa).
-export const linkDoCardapio = (origem: string, empresaId: number) => `${origem}/pedir/${empresaId}`;
+// Endereço que a loja manda para os clientes (e que vira o QR Code da mesa). Com o link de nome, fica site/deposito-mg.
+export const linkDoCardapio = (origem: string, empresaId: number, linkDaLoja?: string | null) =>
+  linkDaLoja ? `${origem}/${linkDaLoja}` : `${origem}/pedir/${empresaId}`;
+
+// Busca do cardápio ("Quer pedir o quê?"): acha pelo nome, pela descrição ou pela categoria, sem ligar para acento.
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export function filtrarItens<T extends { nome: string; categoria: string | null; descricao?: string | null }>(itens: T[], busca: string): T[] {
+  const termos = semAcento(busca).split(/\s+/).filter(Boolean);
+  if (termos.length === 0) return itens;
+  return itens.filter((i) => {
+    const texto = semAcento(`${i.nome} ${i.descricao ?? ""} ${i.categoria ?? ""}`);
+    return termos.every((t) => texto.includes(t));
+  });
+}
+
+// Mensagem que o cliente manda no WhatsApp da loja logo depois de fazer o pedido: chega tudo pronto para a loja.
+export interface ResumoParaALoja {
+  numero: number;
+  nomeCliente: string | null;
+  modo: Modo | null;
+  mesa?: string | null;
+  endereco?: string | null;
+  observacao?: string | null;
+  itens: { nome: string; quantidade: number; subtotal: number }[];
+  total: number;
+  pagamento: string; // frase pronta, ex.: "Pix agora"
+  link?: string | null; // página do pedido, para a loja e o cliente acompanharem
+}
+
+const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+export function mensagemDoPedidoParaALoja(p: ResumoParaALoja): string {
+  const linhas = [`*Pedido nº ${p.numero}*`];
+  if (p.nomeCliente?.trim()) linhas.push(`Cliente: ${p.nomeCliente.trim()}`);
+  linhas.push("");
+  for (const i of p.itens) linhas.push(`${i.quantidade}x ${i.nome} — ${reais(i.subtotal)}`);
+  linhas.push("", `*Total: ${reais(p.total)}*`);
+  if (p.modo) linhas.push(`${NOMES_DOS_MODOS[p.modo]}${p.modo === "NoLocal" && p.mesa?.trim() ? `, mesa ${p.mesa.trim()}` : ""}`);
+  if (p.modo === "Entrega" && p.endereco?.trim()) linhas.push(`Endereço: ${p.endereco.trim()}`);
+  linhas.push(`Pagamento: ${p.pagamento}`);
+  if (p.observacao?.trim()) linhas.push(`Obs.: ${p.observacao.trim()}`);
+  if (p.link) linhas.push("", `Acompanhar: ${p.link}`);
+  return linhas.join("\n");
+}
+
+// O que só este aparelho sabe do pedido (endereço e observação), guardado na aba para a mensagem do WhatsApp.
+export const chaveDaMensagem = (codigo: string) => `nexo_pedido_whats_${codigo}`;
 export const linkDoPedido = (origem: string, codigo: string) => `${origem}/pedido/${codigo}`;
 
 // Nesta aba, qual pedido acabou de sair do cardápio: o "← Mudar o pedido" volta uma página do navegador em vez de abrir outra.

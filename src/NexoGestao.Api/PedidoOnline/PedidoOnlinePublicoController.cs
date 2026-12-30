@@ -85,9 +85,19 @@ public class PedidoOnlinePublicoController : ControllerBase
                 : p.Estoque > 0))
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(200)
-            .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, p.FaixasPrecoJson })
+            .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, p.FaixasPrecoJson, p.Frase, p.AtributosJson })
             .ToListAsync();
-        var itens = lidos.Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, faixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson) });
+        // Descrição curta embaixo do nome: a frase do produto ou, na comida, os ingredientes.
+        var itens = lidos.Select(p => new
+        {
+            p.Id,
+            p.Nome,
+            p.Preco,
+            p.Categoria,
+            p.FotoUrl,
+            faixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),
+            descricao = DescricaoDoItem(p.Frase, p.AtributosJson),
+        });
 
         Response.Headers.CacheControl = "no-store";
         return Ok(new
@@ -95,10 +105,50 @@ public class PedidoOnlinePublicoController : ControllerBase
             loja = new { empresa.Nome, empresa.WhatsApp },
             config.Aviso,
             corCardapio = config.CorCardapio,
+            linkDaLoja = config.LinkDaLoja,
             modos = new { noLocal = config.AceitaNoLocal, retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
             temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
             itens,
         });
+    }
+
+    // Link com o nome da loja (site/deposito-mg): descobre qual loja é, para a página abrir o cardápio dela.
+    [HttpGet("loja/{link}")]
+    [EnableRateLimiting("publico-leitura")]
+    public async Task<IActionResult> LojaPeloLink(string link)
+    {
+        var normalizado = LinkDaLoja.Normalizar(link);
+        if (normalizado.Length == 0 || normalizado != (link ?? "").ToLowerInvariant())
+            return NotFound(new { mensagem = "Não achamos essa loja. Confira o link." });
+        var empresaId = await Context.ConfiguracoesPedidoOnline.AsNoTracking()
+            .Where(c => c.LinkDaLoja == normalizado).Select(c => (int?)c.EmpresaId).FirstOrDefaultAsync();
+        if (empresaId is null)
+            return NotFound(new { mensagem = "Não achamos essa loja. Confira o link." });
+        if (await LojaAbertaAsync(empresaId.Value) is null)
+            return NotFound(new { mensagem = "Esta loja não está recebendo pedidos pelo site agora." });
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { empresaId = empresaId.Value });
+    }
+
+    internal static string? DescricaoDoItem(string? frase, string? atributosJson)
+    {
+        if (!string.IsNullOrWhiteSpace(frase))
+            return frase.Trim();
+        if (string.IsNullOrWhiteSpace(atributosJson))
+            return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(atributosJson);
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("ingredientes", out var ing)
+                && ing.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(ing.GetString()))
+                return ing.GetString()!.Trim();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+        return null;
     }
 
     [HttpPost("{empresaId:int}/pedido")]

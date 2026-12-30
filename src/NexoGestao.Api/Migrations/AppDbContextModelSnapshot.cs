@@ -804,9 +804,16 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LinkDaLoja")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId")
+                        .IsUnique();
+
+                    b.HasIndex("LinkDaLoja")
                         .IsUnique();
 
                     b.ToTable("ConfiguracoesPedidoOnline");

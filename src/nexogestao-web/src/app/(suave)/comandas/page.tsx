@@ -18,8 +18,9 @@ import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
 import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
-import { entregaAtrasada, haQuantoTempo, horaCurta, mostrarTelefone, nomeDaEtapa, seloDePagamento, type Etapa } from "../../../lib/entregas";
-import { criarLinkWhatsApp } from "../../../lib/whatsapp";
+import { entregaAtrasada, haQuantoTempo, horaCurta, mensagemDaEtapaParaOCliente, mostrarTelefone, nomeDaEtapa, seloDePagamento, type Etapa } from "../../../lib/entregas";
+import { criarLinkWhatsApp, criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
+import { separarNomeEslogan } from "../../../lib/modulos";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 import Link from "next/link";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
@@ -878,6 +879,17 @@ export default function ComandasPage() {
                       </a>
                     )}
                   </p>
+                )}
+                {comandaAberta.celular && criarLinkWhatsApp(comandaAberta.celular) && (
+                  // Como os apps de delivery: a cada etapa, a loja avisa o cliente com a mensagem pronta (é só tocar em enviar).
+                  <a
+                    href={criarLinkWhatsAppComTexto(comandaAberta.celular, mensagemDaEtapaParaOCliente({ numero: comandaAberta.numero, nomeCliente: comandaAberta.nomeCliente, loja: separarNomeEslogan(empresaNome).nome, etapa: comandaAberta.etapa ?? "Recebido", modo: comandaAberta.modo, motoboy: comandaAberta.entregador }))!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white"
+                  >
+                    💬 Avisar o cliente: {nomeDaEtapa(comandaAberta.etapa ?? "Recebido", comandaAberta.modo)}
+                  </a>
                 )}
                 {avisoEntrega && <p className="font-medium text-violet-700 dark:text-violet-400">{avisoEntrega}</p>}
                 {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}

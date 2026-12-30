@@ -24,6 +24,7 @@ interface Config {
   aviso: string | null;
   corCardapio: string | null;
   confirmarPrimeiroPedidoDaMesa?: boolean; // versão antiga da API não manda
+  linkDaLoja?: string | null; // nome da loja no link (site/deposito-mg); versão antiga da API não manda
   temPix: boolean;
 }
 
@@ -48,6 +49,7 @@ export default function PedidosOnlinePage() {
   const [cartaoBlob, setCartaoBlob] = useState<Blob | null>(null);
   const cartaoRef = useRef<HTMLDivElement>(null);
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
+  const [linkSalvo, setLinkSalvo] = useState<string | null>(null);
   const origem = typeof window !== "undefined" ? window.location.origin : "";
 
   const token = () => (typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null);
@@ -70,6 +72,7 @@ export default function PedidosOnlinePage() {
         if (r.ok) {
           const d = (await r.json()) as Config;
           setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
+          setLinkSalvo(d.linkDaLoja ?? null);
         }
       } finally {
         setCarregando(false);
@@ -77,7 +80,7 @@ export default function PedidosOnlinePage() {
     })();
   }, [router]);
 
-  const link = empresaId && origem ? linkDoCardapio(origem, empresaId) + (mesa.trim() ? `?mesa=${encodeURIComponent(mesa.trim())}` : "") : "";
+  const link = empresaId && origem ? linkDoCardapio(origem, empresaId, linkSalvo) + (mesa.trim() ? `?mesa=${encodeURIComponent(mesa.trim())}` : "") : "";
 
   useEffect(() => {
     if (!link) return;
@@ -121,11 +124,12 @@ export default function PedidosOnlinePage() {
       const r = await fetch(`${API_URL}/api/empresas/${empresaId}/pedido-online`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
-        body: JSON.stringify(c),
+        body: JSON.stringify({ ...c, linkDaLoja: c.linkDaLoja?.trim() ? c.linkDaLoja.trim() : null }),
       });
       const d = await r.json().catch(() => null);
       if (!r.ok) return setErro(d?.mensagem ?? "Não foi possível salvar.");
       setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
+      setLinkSalvo(d.linkDaLoja ?? null);
       setOk(d.ativo ? "Salvo. Os clientes já podem pedir pelo link." : "Salvo. O pedido pelo site está desligado.");
     } finally {
       setSalvando(false);
@@ -157,6 +161,7 @@ export default function PedidosOnlinePage() {
             <li>Mande o link pelo WhatsApp ou imprima o QR Code e coloque no balcão ou nas mesas.</li>
             <li>O cliente aponta a câmera do celular para o QR Code. Abre o seu cardápio, ele escolhe e manda o pedido.</li>
             <li>O pedido aparece em <strong>Comandas</strong> com o selo “Pelo site”. Você prepara, recebe e fecha a comanda como sempre.</li>
+            <li>O cliente também manda o pedido pronto no WhatsApp da loja (o número de Configurações). Em <strong>Comandas</strong>, o botão verde avisa o cliente de cada etapa com a mensagem pronta.</li>
           </ol>
           <p className="text-xs text-black/60 dark:text-white/60">
             Se a loja tiver a chave Pix cadastrada, o cliente vê o QR Code de pagamento com o valor certo depois de mandar o pedido. No cardápio só aparecem os produtos ativos que têm estoque.
@@ -200,6 +205,24 @@ export default function PedidosOnlinePage() {
               <p className="text-xs text-black/60 dark:text-white/60">
                 A cor do cardápio fica na aba <Link href="/marketing/cardapio" className="font-semibold underline">Cardápio</Link>, junto dos pratos.
               </p>
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="link-da-loja">Nome da loja no link</label>
+                <div className="flex min-w-0 items-center gap-1">
+                  <span className="shrink-0 text-sm text-black/60 dark:text-white/60">{origem.replace(/^https?:\/\//, "")}/</span>
+                  <input
+                    id="link-da-loja"
+                    value={c.linkDaLoja ?? ""}
+                    onChange={escrever("linkDaLoja")}
+                    maxLength={40}
+                    placeholder="nome-da-loja"
+                    autoCapitalize="none"
+                    className={`${inputStyle} min-w-0 flex-1`}
+                  />
+                </div>
+                <span className="text-xs text-black/60 dark:text-white/60">
+                  É o endereço do seu cardápio, como um app da sua loja. Use letras, números e tracinho. Se deixar vazio, o sistema usa o nome da loja.
+                </span>
+              </div>
               <div className="flex flex-col gap-1">
                 <label className={labelStyle}>Aviso no topo do cardápio (opcional)</label>
                 <input value={c.aviso ?? ""} onChange={escrever("aviso")} maxLength={200} placeholder="Ex.: Entrega só no Centro, taxa combinada no WhatsApp" className={inputStyle} />

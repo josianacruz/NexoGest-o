@@ -43,6 +43,34 @@ export function fraseParaOCliente(etapa: Etapa, modo: Modo | null | undefined, m
   }
 }
 
+// Aviso que a loja manda no WhatsApp do cliente a cada etapa (a loja toca, o WhatsApp abre com o texto pronto).
+export function mensagemDaEtapaParaOCliente(p: { numero: number; nomeCliente?: string | null; loja?: string | null; etapa: Etapa; modo: Modo | null | undefined; motoboy?: string | null }): string {
+  const primeiro = (p.nomeCliente ?? "").trim().split(/\s+/)[0] || "";
+  let frase: string;
+  switch (p.etapa) {
+    case "Recebido":
+      frase = `Recebemos o seu pedido. Já já começamos a preparar.`;
+      break;
+    case "Preparando":
+      frase = `Seu pedido foi aceito! Já estamos preparando tudo com carinho.`;
+      break;
+    case "AguardandoMotoboy":
+      frase = `Seu pedido está pronto e logo sai para a entrega.`;
+      break;
+    case "Pronto":
+      frase = p.modo === "Entrega"
+        ? `Boa notícia! Seu pedido já está a caminho${p.motoboy?.trim() ? ` com ${p.motoboy.trim().split(/\s+/)[0]}` : ""}.`
+        : p.modo === "Retirar"
+          ? `Seu pedido está pronto. Pode vir buscar!`
+          : `Seu pedido está pronto e já vai para a sua mesa.`;
+      break;
+    case "Entregue":
+      frase = `Seu pedido foi ${p.modo === "Retirar" ? "retirado" : "entregue"}. Obrigado e bom apetite!`;
+      break;
+  }
+  return `*Pedido nº ${p.numero}*${p.loja?.trim() ? ` · ${p.loja.trim()}` : ""}\n${primeiro ? `Olá, ${primeiro}! ` : "Olá! "}${frase}`;
+}
+
 // A etapa seguinte, para o botão de um toque em Comandas (nula quando já foi entregue).
 export function proximaEtapa(etapa: Etapa | null | undefined, modo?: Modo | null): Etapa | null {
   const ordem = etapasDoModo(modo);
