@@ -50,6 +50,7 @@ export const GRUPOS_DO_MENU: { titulo: string; itens: ItemDoMenu[] }[] = [
       { chave: "Vendas", rotulo: "Vendas", href: "/vendas", icone: "🛍️" },
       { chave: "Comandas", rotulo: "Comandas", href: "/comandas", icone: "🧾" },
       { chave: "Comandas", rotulo: "Entregas", href: "/entregas", icone: "🛵", dica: "Acompanhar os pedidos que saíram" },
+      { chave: "Comandas", rotulo: "Pedidos pelo site", href: "/pedidos-online", icone: "🌐", dica: "Seu cardápio no celular do cliente, com link e QR Code" },
       { chave: "Comandas", rotulo: "Cozinha", href: "/cozinha", icone: "🍳", dica: "Pedidos pra preparar, com botão Pronto" },
       { chave: "Agenda", rotulo: "Contas", href: "/contas", icone: "💳", dica: "Receber de quem foi atendida hoje" },
       { chave: "Cobrancas", rotulo: "Quem me deve", href: "/cobrancas", icone: "💰", aviso: "vencidas", dica: "Fiado: quem ficou de pagar depois" },

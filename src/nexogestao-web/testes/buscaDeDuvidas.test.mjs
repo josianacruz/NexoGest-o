@@ -83,7 +83,7 @@ test("lanchonete: comanda, pedido pelo site, cozinha e cardápio", () => {
 test("mostra o caminho do botão a partir do menu", () => {
   assert.deepEqual(buscarDuvida("como fecho a conta", respostasDe("salao"))[0].caminho, ["Menu", "Contas", "Fechar conta"]);
   assert.deepEqual(buscarDuvida("mudar pix", respostasDe("loja"))[0].caminho, ["Menu", "Configurações", "Pix da loja"]);
-  assert.deepEqual(buscarDuvida("pedido pelo site", respostasDe("comida"))[0].caminho, ["Menu", "Comandas", "🌐 Pedidos pelo site", "Salvar"]);
+  assert.deepEqual(buscarDuvida("pedido pelo site", respostasDe("comida"))[0].caminho, ["Menu", "Pedidos pelo site", "Salvar"]);
   assert.deepEqual(buscarDuvida("caixas de outros dias", respostasDe("loja"))[0].caminho, ["Menu", "Caixa", "Histórico"]);
 });
 
