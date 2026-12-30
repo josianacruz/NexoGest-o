@@ -72,10 +72,11 @@ test("Marketing aparece como Divulgação, e Caixa, Contas e Cobranças têm exp
   for (const href of ["/caixa", "/contas", "/cobrancas"]) assert.ok(todos.find((i) => i.href === href).dica, href);
 });
 
-test("Avisos aparece para a loja e o depósito (estoque) e para o salão (agenda)", () => {
+test("Avisos aparece para a loja e o depósito (estoque), para o salão (agenda) e para quem tem fiado (cobranças)", () => {
   const avisos = GRUPOS_DO_MENU.flatMap((g) => g.itens).find((i) => i.href === "/notificacoes");
   for (const e of [SALAO, LOJA, COMIDA, DEPOSITO]) assert.equal(itemAparece(avisos, e), true);
-  assert.equal(itemAparece(avisos, { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, tipoNegocio: "Comercio" }), false);
+  assert.equal(itemAparece(avisos, { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, tipoNegocio: "Comercio" }), true);
+  assert.equal(itemAparece(avisos, { modulos: ["Clientes"], comandasHabilitadas: true, tipoNegocio: "Comercio" }), false);
   // O item aparece em vários ramos, então o texto não pode falar de um ramo só (a loja não pode ler "Agenda").
   assert.doesNotMatch(`${avisos.rotulo} ${avisos.dica ?? ""}`, /\b(Agendar|Agenda|Agendamentos?|estoque|comanda)\b/i);
 });

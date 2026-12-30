@@ -4,8 +4,8 @@
 // Sem import de outros arquivos: os testes rodam este arquivo direto no Node.
 // Caixa não é módulo próprio: aparece para quem recebe no balcão (mesma regra de temCaixa em modulos.ts).
 const temCaixa = (m: readonly string[]) => m.includes("Vendas") || m.includes("Comandas") || m.includes("Agenda");
-// Avisos (sininho) também não é módulo: avisos da agenda e de estoque (mesma regra de temAvisos em modulos.ts).
-const temAvisos = (m: readonly string[]) => m.includes("Agenda") || m.includes("Produtos");
+// Avisos (sininho) também não é módulo: avisos da agenda, de estoque e de fiado (mesma regra de temAvisos em modulos.ts).
+const temAvisos = (m: readonly string[]) => m.includes("Agenda") || m.includes("Produtos") || m.includes("Cobrancas");
 
 export type ChaveDeAviso = "naoLidas" | "vencidas" | "interessesNovos" | "avaliacoesNovas";
 

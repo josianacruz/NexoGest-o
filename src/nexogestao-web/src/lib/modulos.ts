@@ -79,8 +79,9 @@ export function temCaixa(modulos: string[]): boolean {
 
 // Avisos (o sininho) não é um módulo próprio: tem avisos da agenda (quem tem Agenda) e avisos de estoque
 // (quem tem Produtos). A API só manda a cada loja os avisos dos módulos dela.
+// Sininho: avisos da agenda (Agenda), de estoque (Produtos) e de fiado vencendo ou vencido (Cobrancas).
 export function temAvisos(modulos: string[]): boolean {
-  return modulos.includes("Agenda") || modulos.includes("Produtos");
+  return modulos.includes("Agenda") || modulos.includes("Produtos") || modulos.includes("Cobrancas");
 }
 
 type EmpresaDaPorta = { modulos: string[]; comandasHabilitadas: boolean; nicho: string; tipoNegocio?: string | null };

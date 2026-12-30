@@ -22,4 +22,7 @@ public class ContaReceber
     public StatusContaReceber Status { get; set; } = StatusContaReceber.Pendente;
     public DateTime? DataPagamento { get; set; }
     public string? Observacao { get; set; }
+    // Quando o sininho avisou desta conta pela última vez (fiado que vence hoje ou vencido). Evita repetir o aviso
+    // no mesmo dia. Prorrogar zera, para o aviso voltar na nova data.
+    public DateTime? AvisoVencimentoEm { get; set; }
 }

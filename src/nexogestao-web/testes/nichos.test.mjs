@@ -26,9 +26,10 @@ test("lanchonete não abre agenda, serviços nem avaliações", () => {
   for (const rota of ["/comandas", "/produtos", "/vendas", "/marketing/cardapio"]) assert.equal(podeAbrirRota(rota, lanche), true, rota);
 });
 
-test("Avisos (sininho) abre para quem tem agenda ou produtos: avisos da agenda e de estoque", () => {
+test("Avisos (sininho) abre para quem tem agenda, produtos ou cobranças: avisos da agenda, de estoque e de fiado", () => {
   for (const perfil of ["Salao", "Loja", "Alimentacao", "ServicosGerais"]) assert.equal(podeAbrirRota("/notificacoes", empresaDo(perfil)), true, perfil);
-  assert.equal(podeAbrirRota("/notificacoes", { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, nicho: "Outros" }), false);
+  assert.equal(podeAbrirRota("/notificacoes", { modulos: ["Clientes", "Cobrancas"], comandasHabilitadas: true, nicho: "Outros" }), true);
+  assert.equal(podeAbrirRota("/notificacoes", { modulos: ["Clientes"], comandasHabilitadas: true, nicho: "Outros" }), false);
 });
 
 test("loja não abre comandas, agenda nem a arte de cardápio de comida", () => {
