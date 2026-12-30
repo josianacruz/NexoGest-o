@@ -51,12 +51,14 @@ try {
   let { ctx, page } = await abrir(t, S.empresaId, `/agenda?data=${dia}`);
   check("Agenda do salão mostra o cartão Lista de espera", await temTexto(page, "Lista de espera"), (await page.locator("main").innerText().catch(() => "")).slice(0, 300));
   await page.getByRole("button", { name: /Lista de espera/ }).first().click();
-  await page.getByRole("button", { name: "+ Pôr na lista" }).click();
-  await page.getByLabel("Cliente", { exact: true }).fill("Carla");
-  await page.getByRole("button", { name: "Carla Souza" }).click();
-  await page.getByLabel("Serviço", { exact: true }).selectOption({ label: "Escova" });
+  // Tudo dentro da janela da lista (a própria Agenda também tem campos "Cliente" e "Serviço").
+  const folha = page.getByRole("dialog", { name: "Lista de espera" });
+  await folha.getByRole("button", { name: "+ Pôr na lista" }).click();
+  await folha.getByLabel("Cliente", { exact: true }).fill("Carla");
+  await folha.getByRole("button", { name: "Carla Souza" }).click();
+  await folha.getByLabel("Serviço", { exact: true }).selectOption({ label: "Escova" });
   await print(page, "1-por-na-lista");
-  await page.getByRole("button", { name: "Pôr na lista" }).last().click();
+  await folha.getByRole("button", { name: "Pôr na lista", exact: true }).click();
   await page.waitForTimeout(1500);
   check("Carla aparece na lista em 1º", await temTexto(page, "Carla Souza") && (await temTexto(page, "1º")), (await page.getByRole("dialog").innerText().catch(() => "")).slice(0, 300));
   await print(page, "2-lista-com-carla");
@@ -73,7 +75,7 @@ try {
   check("horário cancelado mostra a vaga oferecida para a Carla", await temTexto(page, "Vaga oferecida para Carla"), (await page.locator("main").innerText().catch(() => "")).slice(0, 400));
   await print(page, "3-agenda-vaga-oferecida");
   await page.getByRole("button", { name: /Lista de espera/ }).first().click();
-  const zap = page.getByRole("link", { name: "Enviar no WhatsApp" });
+  const zap = page.getByRole("dialog", { name: "Lista de espera" }).getByRole("link", { name: "Enviar no WhatsApp" });
   const href = (await zap.getAttribute("href").catch(() => "")) ?? "";
   const msg = decodeURIComponent(href.split("text=")[1] ?? "");
   check("botão do WhatsApp com a mensagem automática e o link da vaga", href.includes("wa.me/5516977770102") && msg.startsWith("Mensagem automática") && /\/espera\/[0-9a-f]{48}/.test(msg), msg.slice(0, 200));

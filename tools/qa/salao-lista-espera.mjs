@@ -97,7 +97,10 @@ if (a1.s === 200 || a2.s === 200) {
   check("Bia saiu da lista de espera", !lista.esperando.some((e) => e.clienteNome === "Bia Reis"), lista.esperando);
 } else {
   check("a cliente nova pegou o horário e a vaga da Bia fechou", outra.s === 200 && daLista.length === 0, [a1, a2, outra]);
+  lista = (await req("GET", P + "/agenda/espera", undefined, t)).j;
+  check("Bia continua na lista esperando outro horário", lista.esperando.some((e) => e.clienteNome === "Bia Reis" && e.status === "Esperando"), lista.esperando);
 }
+const biaFicou = lista.esperando.some((e) => e.clienteNome === "Bia Reis");
 const ana = doDia.find((x) => x.id === agAna);
 check("agenda mostra a Ana cancelada", ana?.status === "Cancelado", ana);
 
@@ -108,6 +111,6 @@ const carla = lista.esperando.find((e) => e.clienteNome === "Carla Souza");
 r = await req("DELETE", P + `/agenda/espera/${carla?.id}`, undefined, t);
 check("dona tira a Carla da lista", r.s === 200, r);
 lista = (await req("GET", P + "/agenda/espera", undefined, t)).j;
-check("lista ficou vazia", lista.esperando.length === 0, lista.esperando);
+check("Carla saiu da lista", !lista.esperando.some((e) => e.clienteNome === "Carla Souza") && lista.esperando.length === (biaFicou ? 1 : 0), lista.esperando);
 
 console.log(achados.length ? `\n${achados.length} falha(s)` : "\nTudo certo");
