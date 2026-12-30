@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { criarLinkWhatsApp } from "../../lib/whatsapp";
 import { separarNomeEslogan } from "../../lib/modulos";
 import { copiarTexto } from "../../lib/copiar";
-import { mensagemDaVaga, minutosRestantes, quandoAceita, textoDaOferta } from "../../lib/listaDeEspera";
+import { PERIODOS_DA_ESPERA, diasParaEscolher, horariosDeMeiaEmMeiaHora, mensagemDaVaga, minutosRestantes, quandoAceita, textoDaOferta } from "../../lib/listaDeEspera";
 import { diaEHoraDoLembrete } from "../../lib/lembreteDoDiaAnterior";
 import { useEmpresa } from "./EmpresaContext";
 import Folha from "./Folha";
@@ -78,6 +78,8 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
   const [dia, setDia] = useState("");
   const [horaDe, setHoraDe] = useState("");
   const [horaAte, setHoraAte] = useState("");
+  // Faixa de horário: uma das prontas ou "escolher" (de/até na mão).
+  const [periodo, setPeriodo] = useState<string>("qualquer");
   const temAgenda = empresa?.modulos.includes("Agenda");
 
   const carregar = () =>
@@ -197,6 +199,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
       setDia("");
       setHoraDe("");
       setHoraAte("");
+      setPeriodo("qualquer");
     }
   }
 
@@ -326,24 +329,75 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
                     </select>
                   </div>
                   <div>
-                    <label className={SUAVE.rotulo} htmlFor="espera-dia">
-                      Dia (deixe vazio para qualquer dia)
-                    </label>
-                    <input id="espera-dia" type="date" className={SUAVE.campo} value={dia} onChange={(e) => setDia(e.target.value)} />
+                    <p className={SUAVE.rotulo} id="espera-dia">
+                      Dia
+                    </p>
+                    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-labelledby="espera-dia">
+                      <button type="button" role="radio" aria-checked={dia === ""} onClick={() => setDia("")} className={`${dia === "" ? SUAVE.chipAtivo : SUAVE.chip} shrink-0`}>
+                        Qualquer dia
+                      </button>
+                      {diasParaEscolher().map((d) => (
+                        <button key={d.chave} type="button" role="radio" aria-checked={dia === d.chave} onClick={() => setDia(d.chave)} className={`${dia === d.chave ? SUAVE.chipAtivo : SUAVE.chip} shrink-0`}>
+                          {d.rotulo}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className={SUAVE.rotulo} htmlFor="espera-de">
-                        Pode a partir das
-                      </label>
-                      <input id="espera-de" type="time" className={SUAVE.campo} value={horaDe} onChange={(e) => setHoraDe(e.target.value)} />
+                  <div>
+                    <p className={SUAVE.rotulo} id="espera-horario">
+                      Horário que ela pode
+                    </p>
+                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="espera-horario">
+                      {PERIODOS_DA_ESPERA.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={periodo === p.id}
+                          onClick={() => {
+                            setPeriodo(p.id);
+                            setHoraDe(p.de);
+                            setHoraAte(p.ate);
+                          }}
+                          className={periodo === p.id ? SUAVE.chipAtivo : SUAVE.chip}
+                        >
+                          {p.rotulo}
+                        </button>
+                      ))}
+                      <button type="button" role="radio" aria-checked={periodo === "escolher"} onClick={() => setPeriodo("escolher")} className={periodo === "escolher" ? SUAVE.chipAtivo : SUAVE.chip}>
+                        Escolher
+                      </button>
                     </div>
-                    <div>
-                      <label className={SUAVE.rotulo} htmlFor="espera-ate">
-                        Até as
-                      </label>
-                      <input id="espera-ate" type="time" className={SUAVE.campo} value={horaAte} onChange={(e) => setHoraAte(e.target.value)} />
-                    </div>
+                    {periodo === "escolher" && (
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <div className="min-w-0">
+                          <label className={SUAVE.rotulo} htmlFor="espera-de">
+                            A partir das
+                          </label>
+                          <select id="espera-de" className={SUAVE.campo} value={horaDe} onChange={(e) => setHoraDe(e.target.value)}>
+                            <option value="">Qualquer</option>
+                            {horariosDeMeiaEmMeiaHora().map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="min-w-0">
+                          <label className={SUAVE.rotulo} htmlFor="espera-ate">
+                            Até as
+                          </label>
+                          <select id="espera-ate" className={SUAVE.campo} value={horaAte} onChange={(e) => setHoraAte(e.target.value)}>
+                            <option value="">Qualquer</option>
+                            {horariosDeMeiaEmMeiaHora().map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <button type="button" disabled={salvando} onClick={incluir} className={SUAVE.botaoPrimario}>

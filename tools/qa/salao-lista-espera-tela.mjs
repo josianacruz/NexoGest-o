@@ -57,6 +57,8 @@ try {
   await folha.getByLabel("Cliente", { exact: true }).fill("Carla");
   await folha.getByRole("button", { name: "Carla Souza" }).click();
   await folha.getByLabel("Serviço", { exact: true }).selectOption({ label: "Escova" });
+  check("dia começa em Qualquer dia, sem o seletor do celular", (await folha.getByRole("radio", { name: "Qualquer dia" }).getAttribute("aria-checked")) === "true" && (await folha.locator('input[type="date"], input[type="time"]').count()) === 0, null);
+  await folha.getByRole("radio", { name: "Tarde" }).click();
   await print(page, "1-por-na-lista");
   await folha.getByRole("button", { name: "Pôr na lista", exact: true }).click();
   await page.waitForTimeout(1500);

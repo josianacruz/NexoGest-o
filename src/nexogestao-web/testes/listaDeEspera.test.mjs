@@ -2,7 +2,7 @@
 // e o link; e a agenda mostra em palavras simples o que cada uma aceita.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mensagemDaVaga, minutosRestantes, primeiroNome, quandoAceita, textoDaOferta } from "../src/lib/listaDeEspera.ts";
+import { PERIODOS_DA_ESPERA, diasParaEscolher, horariosDeMeiaEmMeiaHora, mensagemDaVaga, minutosRestantes, primeiroNome, quandoAceita, textoDaOferta } from "../src/lib/listaDeEspera.ts";
 
 test("mensagem da vaga é automática, com primeiro nome, dia, hora e link", () => {
   const link = "https://exemplo.app/espera/abc123";
@@ -39,4 +39,23 @@ test("rótulos e prazo restante", () => {
   assert.equal(minutosRestantes("2026-12-30T15:40:00Z", agora), 40);
   assert.equal(minutosRestantes("2026-12-30T14:00:00Z", agora), 0);
   assert.equal(minutosRestantes(null, agora), null);
+});
+
+test("escolha do dia: hoje, amanhã e os próximos, sem precisar do seletor do celular", () => {
+  const dias = diasParaEscolher(14, new Date(2026, 11, 30, 19, 5));
+  assert.equal(dias.length, 14);
+  assert.deepEqual(dias[0], { chave: "2026-12-30", rotulo: "Hoje" });
+  assert.deepEqual(dias[1], { chave: "2026-12-31", rotulo: "Amanhã" });
+  assert.equal(dias[2].chave, "2027-01-01");
+  assert.match(dias[2].rotulo, /^sex 1\/1$/);
+});
+
+test("faixas de horário e horários de meia em meia hora começam vazios em Qualquer", () => {
+  assert.deepEqual(PERIODOS_DA_ESPERA[0], { id: "qualquer", rotulo: "Qualquer horário", de: "", ate: "" });
+  assert.equal(PERIODOS_DA_ESPERA.find((p) => p.id === "tarde").de, "12:00");
+  const h = horariosDeMeiaEmMeiaHora();
+  assert.equal(h[0], "06:00");
+  assert.equal(h[1], "06:30");
+  assert.equal(h.at(-1), "23:00");
+  assert.ok(!h.includes("18:29"));
 });
