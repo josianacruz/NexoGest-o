@@ -25,6 +25,10 @@ async function chamar<T>(url: string, init: RequestInit, padrao: string): Promis
 
 const base = `${API_URL}/api/publico/pedido-online`;
 
+// Link com o nome da loja (/deposito-mg): descobre o número da loja para abrir o cardápio dela.
+export const lojaPeloLink = (link: string) =>
+  chamar<{ empresaId: number }>(`${base}/loja/${encodeURIComponent(link)}`, { cache: "no-store" }, "Não foi possível abrir a loja. Tente de novo.");
+
 export const buscarCardapioOnline = (empresaId: number) =>
   chamar<CardapioOnline>(`${base}/${empresaId}`, {}, "Não foi possível abrir o cardápio. Tente de novo.");
 
