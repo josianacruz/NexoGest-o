@@ -35,6 +35,8 @@ export function politicaDeConteudo(apiUrl: string | undefined): string {
     "font-src 'self' data:",
     `connect-src ${conectar}`,
     "media-src 'self' blob:",
+    // Mapa grátis do OpenStreetMap onde a loja vê o motoboy (sem chave paga).
+    "frame-src https://www.openstreetmap.org",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -52,7 +54,7 @@ export function cabecalhosDeSeguranca(apiUrl: string | undefined): Cabecalho[] {
     { key: "X-Frame-Options", value: "DENY" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },
+    { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()" },
     { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
     { key: "Content-Security-Policy", value: POLITICA_QUE_JA_VALE },

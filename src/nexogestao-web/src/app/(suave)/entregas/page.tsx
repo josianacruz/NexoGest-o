@@ -10,7 +10,7 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, tipoSemResposta } from "../../../lib/
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
-import { entregaAtrasada, haQuantoTempo, horaCurta, mensagemDaEtapaParaOCliente, mostrarTelefone, nomeDaEtapa, quantoLevou, seloDePagamento, type Etapa } from "../../../lib/entregas";
+import { abrirPontoNoMapa, entregaAtrasada, haQuantoTempo, horaCurta, mapaDoMotoboy, mensagemDaEtapaParaOCliente, mostrarTelefone, nomeDaEtapa, quantoLevou, seloDePagamento, type Etapa } from "../../../lib/entregas";
 import { criarLinkWhatsApp, criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
 import { separarNomeEslogan } from "../../../lib/modulos";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
@@ -35,6 +35,7 @@ interface PedidoDeEntrega {
   pagarPorPix: boolean;
   clienteAvisouPix: boolean;
   total: number;
+  motoboyAgora?: { latitude: number; longitude: number; em: string } | null;
 }
 
 interface Painel {
@@ -137,9 +138,9 @@ export default function EntregasPage() {
           {p.observacao && <p className="text-xs text-black/60 dark:text-white/60">Obs.: {p.observacao}</p>}
           <p className="text-xs text-black/60 dark:text-white/60">
             Pedido às {horaCurta(p.dataAbertura)} ({haQuantoTempo(p.dataAbertura)})
-            {p.etapa === "Pronto" && ` · 🛵 ${p.entregador ?? "motoboy"} · saiu ${haQuantoTempo(p.saiuEm)}`}
+            {p.etapa === "Pronto" && ` · 🛵 ${p.entregador ?? "motoboy"} · saiu às ${horaCurta(p.saiuEm)} (${haQuantoTempo(p.saiuEm)})`}
             {p.etapa === "AguardandoMotoboy" && " · pronto na bancada, esperando motoboy"}
-            {p.etapa === "Entregue" && ` · ✓ ${p.entregador ? `${p.entregador} · ` : ""}${quantoLevou(p.saiuEm, p.entregueEm) || "entregue"}`}
+            {p.etapa === "Entregue" && ` · ✓ ${p.entregador ? `${p.entregador} · ` : ""}saiu ${horaCurta(p.saiuEm)}, chegou ${horaCurta(p.entregueEm)} · ${quantoLevou(p.saiuEm, p.entregueEm) || "entregue"}`}
             {(p.etapa === "Recebido" || p.etapa === "Preparando") && ` · ${nomeDaEtapa(p.etapa, "Entrega")}${p.preparandoEm ? ` ${haQuantoTempo(p.preparandoEm)}` : ""}`}
           </p>
           <p className="flex flex-wrap gap-1.5 pt-1">
@@ -150,6 +151,27 @@ export default function EntregasPage() {
             )}
           </p>
         </div>
+        {p.etapa === "Pronto" &&
+          (p.motoboyAgora ? (
+            // Onde o motoboy está: o último ponto que o celular dele mandou (só enquanto está a caminho).
+            <div className="space-y-1">
+              <iframe
+                title={`Onde está ${p.entregador ?? "o motoboy"}`}
+                src={mapaDoMotoboy(p.motoboyAgora.latitude, p.motoboyAgora.longitude)}
+                className="h-44 w-full rounded-lg border border-black/10 dark:border-white/10"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+              />
+              <p className="flex flex-wrap items-center gap-2 text-xs text-black/60 dark:text-white/60">
+                <span>📍 {p.entregador ?? "Motoboy"} visto {haQuantoTempo(p.motoboyAgora.em)}</span>
+                <a href={abrirPontoNoMapa(p.motoboyAgora.latitude, p.motoboyAgora.longitude)} target="_blank" rel="noopener noreferrer" className={botaoTexto}>
+                  Abrir no mapa
+                </a>
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-black/50 dark:text-white/50">📍 Sem localização agora. No link da entrega, o motoboy toca em &quot;Mostrar onde estou&quot;.</p>
+          ))}
         {p.celular && (
           <p className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-black/60 dark:text-white/60">{mostrarTelefone(p.celular)}</span>
@@ -220,6 +242,9 @@ export default function EntregasPage() {
                   Voltar para Comandas
                 </Link>
               )}
+              <Link href="/entregas/relatorio" className={botaoSecundario}>
+                📊 Relatório
+              </Link>
               <Link href="/pedidos-online" className={botaoSecundario}>
                 🌐 Pedidos pelo site
               </Link>

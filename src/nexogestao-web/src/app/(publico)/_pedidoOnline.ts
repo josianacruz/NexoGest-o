@@ -94,6 +94,7 @@ export interface EntregaDoMotoboy {
   pagarPorPix?: boolean;
   clienteAvisouPix?: boolean;
   jaPago?: boolean;
+  mostrandoLocal?: boolean;
 }
 
 const baseEntrega = `${API_URL}/api/publico/entrega`;
@@ -103,6 +104,16 @@ export const verEntrega = (codigo: string) =>
 
 export const marcarEntregue = (codigo: string) =>
   chamar<{ entregue: boolean }>(`${baseEntrega}/${encodeURIComponent(codigo)}/entreguei`, { method: "POST" }, "Não foi possível avisar a loja. Tente de novo.");
+
+export const mandarLocal = (codigo: string, latitude: number, longitude: number) =>
+  chamar<{ mostrandoLocal: boolean }>(
+    `${baseEntrega}/${encodeURIComponent(codigo)}/local`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ latitude, longitude }) },
+    "Não foi possível mandar sua localização. Tentando de novo.",
+  );
+
+export const pararLocal = (codigo: string) =>
+  chamar<{ mostrandoLocal: boolean }>(`${baseEntrega}/${encodeURIComponent(codigo)}/parar-local`, { method: "POST" }, "Não foi possível parar. Tente de novo.");
 
 // ---------- link de pagamento por Pix (mandado no WhatsApp pela loja) ----------
 

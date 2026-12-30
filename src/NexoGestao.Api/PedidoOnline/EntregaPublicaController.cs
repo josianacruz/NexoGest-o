@@ -7,6 +7,8 @@ using NexoGestao.Api.Produtos;
 
 namespace NexoGestao.Api.PedidoOnline;
 
+public record LocalDoMotoboyRequest(double? Latitude, double? Longitude);
+
 // Página do motoboy: abre pelo link que a loja mandou, sem login. Mostra só o necessário para entregar
 // (nome do cliente, celular, endereço, itens, valor e como paga) e tem o botão "Entreguei".
 // LGPD: depois de entregue, ou passadas algumas horas da saída, o link não mostra mais nada do cliente.
@@ -65,6 +67,7 @@ public class EntregaPublicaController : ControllerBase
             comanda.ClienteAvisouPix,
             jaPago = comanda.Status == StatusComanda.Fechada,
             comanda.SaiuEm,
+            mostrandoLocal = comanda.LocalizacaoEm is { } em && DateTime.UtcNow - em <= TempoDoPontoValer,
         });
     }
 
@@ -82,8 +85,44 @@ public class EntregaPublicaController : ControllerBase
 
         comanda.Etapa = EtapaPedido.Entregue;
         comanda.EntregueEm = DateTime.UtcNow;
+        comanda.ApagarLocalizacao();
         await Context.SaveChangesAsync();
         return Ok(new { entregue = true });
+    }
+
+    // Ponto mais velho que isso não aparece mais no mapa da loja (o celular do motoboy parou de mandar).
+    public static readonly TimeSpan TempoDoPontoValer = TimeSpan.FromMinutes(10);
+
+    // O motoboy tocou em "Mostrar onde estou": a página manda o ponto do GPS de tempos em tempos enquanto está aberta.
+    // Vale só com o pedido a caminho; guarda só o último ponto.
+    [HttpPost("{codigo}/local")]
+    [EnableRateLimiting("publico-leitura")]
+    public async Task<IActionResult> MandarLocal(string codigo, LocalDoMotoboyRequest request)
+    {
+        if (request.Latitude is not { } lat || request.Longitude is not { } lng
+            || double.IsNaN(lat) || double.IsNaN(lng) || lat is < -90 or > 90 || lng is < -180 or > 180)
+            return BadRequest(new { mensagem = "Não deu para ler a localização. Tente de novo." });
+        var comanda = await BuscarAsync(codigo, comItens: false, rastrear: true);
+        if (comanda is null || !LinkAindaVale(comanda, DateTime.UtcNow))
+            return NotFound(new { mensagem = "Este link de entrega não vale mais. Peça um novo para a loja." });
+
+        comanda.LatitudeMotoboy = Math.Round(lat, 5); // ~1 metro: basta para o mapa
+        comanda.LongitudeMotoboy = Math.Round(lng, 5);
+        comanda.LocalizacaoEm = DateTime.UtcNow;
+        await Context.SaveChangesAsync();
+        return Ok(new { mostrandoLocal = true });
+    }
+
+    [HttpPost("{codigo}/parar-local")]
+    [EnableRateLimiting("publico")]
+    public async Task<IActionResult> PararLocal(string codigo)
+    {
+        var comanda = await BuscarAsync(codigo, comItens: false, rastrear: true);
+        if (comanda is null)
+            return NotFound(new { mensagem = "Este link de entrega não vale mais. Peça um novo para a loja." });
+        comanda.ApagarLocalizacao();
+        await Context.SaveChangesAsync();
+        return Ok(new { mostrandoLocal = false });
     }
 
     private async Task<Comanda?> BuscarAsync(string codigo, bool comItens, bool rastrear = false)

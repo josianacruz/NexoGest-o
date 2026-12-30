@@ -75,6 +75,19 @@ public class Comanda
     public Entregador? EntregadorCadastrado { get; set; }
     public string? CodigoEntregador { get; set; }
 
+    // Onde o motoboy está agora: só enquanto o pedido está a caminho e só se ele tocou em "Mostrar onde estou".
+    // Guarda apenas o último ponto (sem histórico) e apaga quando entrega, quando para de mostrar ou quando o pedido volta.
+    public double? LatitudeMotoboy { get; set; }
+    public double? LongitudeMotoboy { get; set; }
+    public DateTime? LocalizacaoEm { get; set; }
+
+    public void ApagarLocalizacao()
+    {
+        LatitudeMotoboy = null;
+        LongitudeMotoboy = null;
+        LocalizacaoEm = null;
+    }
+
     // Mesa pelo QR Code (só pedido do site com Modo NoLocal e mesa). Cada pedido novo da mesma mesa entra nesta mesma
     // comanda enquanto ela está aberta, em vez de abrir outra: a mesa tem uma conta só.
     public int PedidosNaMesa { get; set; } // quantos pedidos do site entraram nesta comanda (0 = comanda do balcão)

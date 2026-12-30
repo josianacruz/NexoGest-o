@@ -300,4 +300,69 @@ public class EntregasTests
         var outro = Json(await Loja(db).EditarEntregador(1, editado.GetProperty("Id").GetInt32(), new("Pedro Silva", "16977776666")));
         Assert.Equal("5516977776666", outro.GetProperty("Telefone").GetString());
     }
+
+    [Fact]
+    public async Task Loja_ve_o_motoboy_no_mapa_so_enquanto_o_pedido_esta_a_caminho()
+    {
+        var (db, lanche) = await Lanchonete();
+        var (_, id) = await PedirEntrega(db, lanche);
+        var codigoMotoboy = Json(await Loja(db).MudarEtapa(1, id, new(EtapaPedido.Pronto, "João"))).GetProperty("CodigoEntregador").GetString()!;
+
+        Assert.IsType<BadRequestObjectResult>(await Motoboy(db).MandarLocal(codigoMotoboy, new(200, 10)));
+        Json(await Motoboy(db).MandarLocal(codigoMotoboy, new(-21.17781234, -47.81031234)));
+
+        var caminho = Json(await Loja(db).Painel(1)).GetProperty("aCaminho")[0].GetProperty("motoboyAgora");
+        Assert.Equal(-21.17781, caminho.GetProperty("latitude").GetDouble(), 5);
+        Assert.True(Json(await Motoboy(db).Ver(codigoMotoboy)).GetProperty("mostrandoLocal").GetBoolean());
+
+        // Entregou: o ponto é apagado e o link não aceita mais.
+        Json(await Motoboy(db).Entreguei(codigoMotoboy));
+        var c = await db.Comandas.IgnoreQueryFilters().SingleAsync(x => x.Id == id);
+        Assert.Null(c.LatitudeMotoboy);
+        Assert.Null(c.LocalizacaoEm);
+        Assert.IsType<NotFoundObjectResult>(await Motoboy(db).MandarLocal(codigoMotoboy, new(-21.1, -47.8)));
+    }
+
+    [Fact]
+    public async Task Parar_de_mostrar_e_pedido_voltar_apagam_o_ponto()
+    {
+        var (db, lanche) = await Lanchonete();
+        var (_, id) = await PedirEntrega(db, lanche);
+        var codigoMotoboy = Json(await Loja(db).MudarEtapa(1, id, new(EtapaPedido.Pronto, "João"))).GetProperty("CodigoEntregador").GetString()!;
+        Json(await Motoboy(db).MandarLocal(codigoMotoboy, new(-21.1, -47.8)));
+        Json(await Motoboy(db).PararLocal(codigoMotoboy));
+        Assert.Null((await db.Comandas.IgnoreQueryFilters().SingleAsync(x => x.Id == id)).LatitudeMotoboy);
+
+        Json(await Motoboy(db).MandarLocal(codigoMotoboy, new(-21.1, -47.8)));
+        Json(await Loja(db).MudarEtapa(1, id, new(EtapaPedido.AguardandoMotoboy)));
+        Assert.Null((await db.Comandas.IgnoreQueryFilters().SingleAsync(x => x.Id == id)).LatitudeMotoboy);
+    }
+
+    [Fact]
+    public async Task Relatorio_conta_entregas_e_tempo_de_cada_motoboy()
+    {
+        var (db, lanche) = await Lanchonete();
+        var agora = DateTime.UtcNow;
+        foreach (var (motoboy, minutos) in new[] { ("João", 10), ("João", 30), ("Pedro", 20) })
+        {
+            var (_, id) = await PedirEntrega(db, lanche);
+            var c = await db.Comandas.IgnoreQueryFilters().SingleAsync(x => x.Id == id);
+            c.Etapa = EtapaPedido.Entregue;
+            c.Entregador = motoboy;
+            c.DataAbertura = agora.AddMinutes(-minutos - 15);
+            c.SaiuEm = agora.AddMinutes(-minutos);
+            c.EntregueEm = agora;
+            await db.SaveChangesAsync();
+        }
+        var hoje = DateOnly.FromDateTime(agora.AddHours(-3)).ToString("yyyy-MM-dd");
+        var r = Json(await Loja(db).Relatorio(1, hoje, hoje));
+        Assert.Equal(3, r.GetProperty("resumo").GetProperty("Entregas").GetInt32());
+        Assert.Equal(20, r.GetProperty("resumo").GetProperty("MediaNaRua").GetInt32());
+        var joao = r.GetProperty("porMotoboy")[0];
+        Assert.Equal("João", joao.GetProperty("motoboy").GetString());
+        Assert.Equal(2, joao.GetProperty("resumo").GetProperty("Entregas").GetInt32());
+        Assert.Equal(30, joao.GetProperty("resumo").GetProperty("MaisDemorada").GetProperty("MinutosNaRua").GetInt32());
+
+        Assert.IsType<ForbidResult>(await Loja(db, "de-fora").Relatorio(1, hoje, hoje));
+    }
 }
