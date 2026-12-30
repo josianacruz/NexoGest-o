@@ -10,8 +10,9 @@ import { API_URL, MODULO_INDISPONIVEL_MSG, tipoSemResposta } from "../../../lib/
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { iniciarAtualizacao } from "../../../lib/atualizarSozinho";
-import { entregaAtrasada, haQuantoTempo, horaCurta, mostrarTelefone, nomeDaEtapa, quantoLevou, seloDePagamento, type Etapa } from "../../../lib/entregas";
-import { criarLinkWhatsApp } from "../../../lib/whatsapp";
+import { entregaAtrasada, haQuantoTempo, horaCurta, mensagemDaEtapaParaOCliente, mostrarTelefone, nomeDaEtapa, quantoLevou, seloDePagamento, type Etapa } from "../../../lib/entregas";
+import { criarLinkWhatsApp, criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
+import { separarNomeEslogan } from "../../../lib/modulos";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 
 interface PedidoDeEntrega {
@@ -158,6 +159,17 @@ export default function EntregasPage() {
             )}
           </p>
         )}
+        {zapCliente && !p.fechada && (
+          // A cada etapa, a loja avisa o cliente com a mensagem pronta (é só tocar em enviar no WhatsApp).
+          <a
+            href={criarLinkWhatsAppComTexto(p.celular, mensagemDaEtapaParaOCliente({ numero: p.numero, nomeCliente: p.nomeCliente, loja: separarNomeEslogan(empresaNome).nome, etapa: p.etapa, modo: "Entrega", motoboy: p.entregador }))!}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white"
+          >
+            💬 Avisar o cliente: {nomeDaEtapa(p.etapa, "Entrega")}
+          </a>
+        )}
         {p.etapa === "Entregue" && !p.fechada ? (
           <div className="space-y-2 pt-1">
             <label className="block text-xs font-semibold" htmlFor={`pagamento-${p.id}`}>Como recebeu?</label>
@@ -202,11 +214,16 @@ export default function EntregasPage() {
           titulo="Entregas"
           acao={
             // Comandas é do restaurante; no depósito a entrega se resolve aqui mesmo.
-            tipoNegocio === "Alimentacao" ? (
-              <Link href="/comandas" className={botaoSecundario}>
-                Voltar para Comandas
+            <div className="flex flex-wrap gap-2">
+              {tipoNegocio === "Alimentacao" && (
+                <Link href="/comandas" className={botaoSecundario}>
+                  Voltar para Comandas
+                </Link>
+              )}
+              <Link href="/pedidos-online" className={botaoSecundario}>
+                🌐 Pedidos pelo site
               </Link>
-            ) : undefined
+            </div>
           }
         />
         {erro && <p className="text-sm text-red-600 mb-4">{erro}</p>}
