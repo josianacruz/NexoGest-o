@@ -1035,6 +1035,9 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AvisoVencimentoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("ClienteId")
                         .HasColumnType("integer");
 
@@ -1981,6 +1984,9 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("ClienteNome")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("ContaReceberId")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("DataCriacao")
                         .HasColumnType("timestamp with time zone");

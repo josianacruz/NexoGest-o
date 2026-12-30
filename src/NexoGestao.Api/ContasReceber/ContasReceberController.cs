@@ -17,6 +17,9 @@ public record RegistrarPagamentoContaRequest(
     DateTime? DataPagamento = null,
     string? Observacao = null);
 
+// Prorrogar o fiado: a nova data de vencimento (só o dia). Precisa ser depois de hoje e no máximo 1 ano à frente.
+public record ProrrogarContaRequest(DateTime NovaData);
+
 [ApiController]
 [Route("api/empresas/{empresaId:int}/contas-receber")]
 [Authorize]
@@ -106,6 +109,34 @@ public class ContasReceberController : TenantControllerBase
         var quantidadeVencidas = abertas.Count(c => c.DataVencimento.Date < hoje);
 
         return Ok(new { aReceber, venceHoje, vencidas, quantidadeVencidas });
+    }
+
+    // Prorrogar: a dona combinou outro dia com a cliente. Muda só o vencimento; o aviso no sininho volta na nova data
+    // se ainda não tiver sido pago.
+    [HttpPost("{contaId:int}/prorrogar")]
+    public async Task<IActionResult> Prorrogar(int empresaId, int contaId, ProrrogarContaRequest request)
+    {
+        var empresaAutorizada = await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Cobrancas);
+        if (empresaAutorizada is null)
+            return Forbid();
+
+        var hoje = AvisosDeFiado.HojeNaLoja(DateTime.UtcNow);
+        var nova = DateTime.SpecifyKind(request.NovaData.Date, DateTimeKind.Utc);
+        if (nova <= hoje)
+            return BadRequest(new { mensagem = "Escolha um dia depois de hoje." });
+        if (nova > hoje.AddYears(1))
+            return BadRequest(new { mensagem = "Escolha um dia dentro de 1 ano." });
+
+        var conta = await Context.ContasReceber.FirstOrDefaultAsync(c => c.Id == contaId);
+        if (conta is null || conta.Status == StatusContaReceber.Pago)
+            return NotFound(new { mensagem = "Conta não encontrada ou já paga." });
+
+        conta.DataVencimento = nova;
+        conta.AvisoVencimentoEm = null;
+        await AvisosDeFiado.MarcarAvisosComoLidosAsync(Context, empresaAutorizada.Value, conta.Id);
+        await Context.SaveChangesAsync();
+
+        return Ok(new { conta.Id, conta.DataVencimento });
     }
 
     [HttpPost("{contaId:int}/pagamento")]

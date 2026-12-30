@@ -8,6 +8,8 @@ import { cardStyle } from "../../_components/ui";
 import { API_URL } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
+import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
+import { amanhaNaLoja, conferirNovaData, diaDoVencimento, hojeNaLoja, mensagemDeCobranca } from "../../../lib/avisoDeFiado";
 
 interface Notificacao {
   id: number;
@@ -22,6 +24,9 @@ interface Notificacao {
   tipo?: string;
   produtoId?: number | null;
   texto?: string | null;
+  // Aviso de fiado: a conta como está agora (pode ter sido paga ou prorrogada depois do aviso).
+  contaReceberId?: number | null;
+  fiado?: { valorPendente: number; dataVencimento: string; pago: boolean; clienteTelefone: string | null } | null;
 }
 
 // Mesmo texto que o servidor grava (AvaliacaoPublicoController.TituloNotificacaoNova).
@@ -35,6 +40,11 @@ export default function NotificacoesPage() {
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
   const [notificacoes, setNotificacoes] = useState<Notificacao[]>([]);
   const [carregando, setCarregando] = useState(true);
+  // Aviso de fiado com o campo "Prorrogar para" aberto, a data escolhida e o resultado de cada aviso.
+  const [prorrogando, setProrrogando] = useState<number | null>(null);
+  const [novaData, setNovaData] = useState("");
+  const [erroProrrogar, setErroProrrogar] = useState("");
+  const [salvando, setSalvando] = useState(false);
   const router = useRouter();
 
   function getToken() {
@@ -66,6 +76,66 @@ export default function NotificacoesPage() {
       setCarregando(false);
     })();
   }, [router]);
+
+  async function marcarLida(n: Notificacao) {
+    if (!empresaId || n.lida) return;
+    await fetch(`${API_URL}/api/empresas/${empresaId}/notificacoes/${n.id}/marcar-lida`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    setNotificacoes((atual) => atual.map((x) => (x.id === n.id ? { ...x, lida: true } : x)));
+  }
+
+  // Enviar cobrança: abre o WhatsApp da dona com o texto pronto. Quem decide mandar é ela.
+  function enviarCobranca(n: Notificacao) {
+    if (!n.fiado) return;
+    const texto = mensagemDeCobranca(n.clienteNome, n.fiado.valorPendente, n.fiado.dataVencimento, empresaNome);
+    const link = criarLinkWhatsAppComTexto(n.fiado.clienteTelefone, texto);
+    if (!link) return;
+    window.open(link, "_blank", "noopener,noreferrer");
+    void marcarLida(n);
+  }
+
+  function abrirProrrogar(n: Notificacao) {
+    setProrrogando(n.id);
+    setNovaData(amanhaNaLoja());
+    setErroProrrogar("");
+  }
+
+  async function salvarProrrogar(n: Notificacao) {
+    if (!empresaId || !n.contaReceberId || salvando) return;
+    const conferido = conferirNovaData(novaData);
+    if (!conferido.ok) {
+      setErroProrrogar(conferido.erro);
+      return;
+    }
+    setSalvando(true);
+    setErroProrrogar("");
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/contas-receber/${n.contaReceberId}/prorrogar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ novaData }),
+      });
+      if (!res.ok) {
+        const corpo = await res.json().catch(() => null);
+        setErroProrrogar(corpo?.mensagem ?? "Não deu para prorrogar agora. Tente de novo.");
+        return;
+      }
+      // A API já tira os avisos desta conta do sininho; aqui só mostra a nova data.
+      const venc = `${novaData}T00:00:00Z`;
+      setNotificacoes((atual) =>
+        atual.map((x) =>
+          x.contaReceberId === n.contaReceberId && x.fiado ? { ...x, lida: true, fiado: { ...x.fiado, dataVencimento: venc } } : x
+        )
+      );
+      setProrrogando(null);
+    } catch {
+      setErroProrrogar("Não deu para prorrogar agora. Tente de novo.");
+    } finally {
+      setSalvando(false);
+    }
+  }
 
   async function abrirNotificacao(n: Notificacao) {
     if (!empresaId) return;
@@ -109,6 +179,91 @@ export default function NotificacoesPage() {
             const dt = new Date(n.dataHoraAgendamento);
             const ehPedidoDeAvaliacao = n.titulo === TITULO_AVALIACAO_NOVA;
             const ehPedidoDoCardapio = n.titulo === TITULO_PEDIDO_CARDAPIO;
+            if (n.tipo === "fiado") {
+              const f = n.fiado;
+              const temTelefone = !!criarLinkWhatsAppComTexto(f?.clienteTelefone, "x");
+              // Prorrogado depois do aviso: o vencimento agora é depois de hoje.
+              const prorrogado = !!f && !f.pago && f.dataVencimento.slice(0, 10) > hojeNaLoja();
+              return (
+                <div
+                  key={n.id}
+                  className={`${cardStyle} p-4 text-left flex flex-col gap-2 ${!n.lida ? "border-indigo-400 dark:border-indigo-500" : ""}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">💰 {n.titulo}</span>
+                    {!n.lida && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />}
+                  </div>
+                  {!f ? (
+                    <p className="text-sm text-black/70 dark:text-white/70">Esta conta não existe mais.</p>
+                  ) : f.pago ? (
+                    <p className="text-sm text-emerald-700 dark:text-emerald-400">Já foi pago ✓</p>
+                  ) : prorrogado ? (
+                    <p className="text-sm text-black/70 dark:text-white/70">
+                      Prorrogado para {diaDoVencimento(f.dataVencimento)}. Se não pagar até lá, o sininho avisa de novo nesse dia.
+                    </p>
+                  ) : (
+                    <>
+                      {n.texto && <p className="text-sm text-black/70 dark:text-white/70">{n.texto}</p>}
+                      {prorrogando === n.id ? (
+                        <div className="flex flex-col gap-2">
+                          <label className="text-sm flex flex-wrap items-center gap-2">
+                            Prorrogar para
+                            <input
+                              type="date"
+                              value={novaData}
+                              min={amanhaNaLoja()}
+                              onChange={(e) => setNovaData(e.target.value)}
+                              className="rounded-lg border border-black/15 dark:border-white/20 bg-transparent px-2 py-1"
+                            />
+                          </label>
+                          {erroProrrogar && <p className="text-sm text-red-600 dark:text-red-400">{erroProrrogar}</p>}
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => salvarProrrogar(n)}
+                              disabled={salvando}
+                              className="rounded-lg bg-indigo-600 text-white text-sm px-3 py-2 disabled:opacity-60"
+                            >
+                              {salvando ? "Salvando…" : "Salvar nova data"}
+                            </button>
+                            <button onClick={() => setProrrogando(null)} className="rounded-lg text-sm px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10">
+                              Voltar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {temTelefone ? (
+                            <button onClick={() => enviarCobranca(n)} className="rounded-lg bg-emerald-600 text-white text-sm px-3 py-2">
+                              Enviar cobrança
+                            </button>
+                          ) : (
+                            <span className="text-xs text-black/60 dark:text-white/60 self-center">Sem telefone no cadastro da cliente.</span>
+                          )}
+                          <button
+                            onClick={() => abrirProrrogar(n)}
+                            className="rounded-lg border border-black/15 dark:border-white/20 text-sm px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10"
+                          >
+                            Prorrogar
+                          </button>
+                          <button
+                            onClick={() => {
+                              void marcarLida(n);
+                              router.push("/cobrancas");
+                            }}
+                            className="rounded-lg text-sm px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10"
+                          >
+                            Já recebi
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <p className="text-xs text-black/60 dark:text-white/60">
+                    Fiado · aviso de {new Date(n.dataCriacao).toLocaleDateString("pt-BR")}
+                  </p>
+                </div>
+              );
+            }
             if (n.tipo === "estoque") {
               const criado = new Date(n.dataCriacao);
               return (

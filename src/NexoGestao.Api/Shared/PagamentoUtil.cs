@@ -71,6 +71,8 @@ public static class PagamentoUtil
             conta.ValorPendente = 0;
             conta.Status = StatusContaReceber.Pago;
             conta.DataPagamento = data;
+            // Pagou: o aviso de fiado vencendo/vencido desta conta sai do sininho.
+            await NexoGestao.Api.ContasReceber.AvisosDeFiado.MarcarAvisosComoLidosAsync(context, empresaId, conta.Id);
         }
 
         var pagamento = new Pagamento

@@ -21,9 +21,9 @@ public class NotificacoesController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
-        var (agenda, estoque) = await TiposVisiveisAsync(empresaAutorizada.Value);
+        var (agenda, estoque, fiado) = await TiposVisiveisAsync(empresaAutorizada.Value);
         var notificacoes = await Context.Notificacoes
-            .Where(n => n.Tipo == TiposNotificacao.Estoque ? estoque : agenda)
+            .Where(n => n.Tipo == TiposNotificacao.Estoque ? estoque : n.Tipo == TiposNotificacao.Fiado ? fiado : agenda)
             .OrderByDescending(n => n.DataCriacao)
             .Take(50)
             .Select(n => new
@@ -39,6 +39,19 @@ public class NotificacoesController : TenantControllerBase
                 n.Tipo,
                 n.ProdutoId,
                 n.Texto,
+                n.ContaReceberId,
+                // Aviso de fiado: como a conta está agora (pode ter sido paga ou prorrogada depois do aviso)
+                // e o telefone da cliente, para o botão Enviar cobrança abrir o WhatsApp da dona.
+                Fiado = n.ContaReceberId == null ? null : Context.ContasReceber
+                    .Where(c => c.Id == n.ContaReceberId)
+                    .Select(c => new
+                    {
+                        c.ValorPendente,
+                        c.DataVencimento,
+                        Pago = c.Status == StatusContaReceber.Pago,
+                        ClienteTelefone = c.Cliente.Telefone,
+                    })
+                    .FirstOrDefault(),
             })
             .ToListAsync();
 
@@ -52,8 +65,8 @@ public class NotificacoesController : TenantControllerBase
         if (empresaAutorizada is null)
             return Forbid();
 
-        var (agenda, estoque) = await TiposVisiveisAsync(empresaAutorizada.Value);
-        var quantidade = await Context.Notificacoes.CountAsync(n => !n.Lida && (n.Tipo == TiposNotificacao.Estoque ? estoque : agenda));
+        var (agenda, estoque, fiado) = await TiposVisiveisAsync(empresaAutorizada.Value);
+        var quantidade = await Context.Notificacoes.CountAsync(n => !n.Lida && (n.Tipo == TiposNotificacao.Estoque ? estoque : n.Tipo == TiposNotificacao.Fiado ? fiado : agenda));
         return Ok(new { quantidade });
     }
 
@@ -74,8 +87,9 @@ public class NotificacoesController : TenantControllerBase
         return Ok(new { notificacao.Id, notificacao.Lida });
     }
 
-    // Trava por ramo: avisos da agenda só para quem tem Agenda; avisos de estoque só para quem tem Produtos.
-    private async Task<(bool Agenda, bool Estoque)> TiposVisiveisAsync(int empresaId)
+    // Trava por ramo: avisos da agenda só para quem tem Agenda; de estoque só para quem tem Produtos;
+    // de fiado só para quem tem Cobrancas.
+    private async Task<(bool Agenda, bool Estoque, bool Fiado)> TiposVisiveisAsync(int empresaId)
     {
         var linhas = await Context.ModulosEmpresa.AsNoTracking()
             .Where(m => m.EmpresaId == empresaId)
@@ -84,6 +98,6 @@ public class NotificacoesController : TenantControllerBase
         bool Liberado(Modulo modulo) => linhas.Count == 0
             ? !ModulosPadrao.SoComLigacaoExplicita.Contains(modulo)
             : linhas.Any(l => l.Modulo == modulo && l.Habilitado);
-        return (Liberado(Modulo.Agenda), Liberado(Modulo.Produtos));
+        return (Liberado(Modulo.Agenda), Liberado(Modulo.Produtos), Liberado(Modulo.Cobrancas));
     }
 }

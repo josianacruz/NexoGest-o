@@ -15,12 +15,15 @@ public class Notificacao
     public bool Lida { get; set; } = false;
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
 
-    // "agenda" (agendamento, avaliação, pedido do cardápio) ou "estoque" (produto acabando, negativo ou parado).
-    // Cada tipo só aparece para a loja que tem o módulo dele ligado (Agenda ou Produtos).
+    // "agenda" (agendamento, avaliação, pedido do cardápio), "estoque" (produto acabando, negativo ou parado)
+    // ou "fiado" (fiado que vence hoje ou venceu). Cada tipo só aparece para a loja que tem o módulo dele ligado
+    // (Agenda, Produtos ou Cobrancas).
     public string Tipo { get; set; } = TiposNotificacao.Agenda;
     // Aviso de estoque: o produto do aviso (nulo no resumo de vários parados) e a frase explicando o que fazer.
     public int? ProdutoId { get; set; }
     public string? Texto { get; set; }
+    // Aviso de fiado: a conta (ContaReceber) que vence hoje ou venceu. Os botões Enviar cobrança e Prorrogar agem nela.
+    public int? ContaReceberId { get; set; }
 
     public const int MaxTexto = 400;
 }
@@ -29,4 +32,5 @@ public static class TiposNotificacao
 {
     public const string Agenda = "agenda";
     public const string Estoque = "estoque";
+    public const string Fiado = "fiado";
 }
