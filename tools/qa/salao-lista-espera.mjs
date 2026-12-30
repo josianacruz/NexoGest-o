@@ -49,7 +49,7 @@ r = await req("PUT", P + `/agendamentos/${agAna}/status`, { status: "Cancelado" 
 check("dona cancela o horário da Ana", r.s === 200, r);
 lista = (await req("GET", P + "/agenda/espera", undefined, t)).j;
 let abertas = (lista?.ofertas ?? []).filter((o) => o.status === "Aguardando");
-check("vaga oferecida para uma pessoa só: a Carla", abertas.length === 1 && abertas[0].clienteNome === "Carla Souza" && abertas[0].agendamentoCanceladoId === agAna, lista?.ofertas);
+check("vaga oferecida para uma pessoa só: a Carla", abertas.length === 1 && abertas[0].clienteNome === "Carla Souza" && abertas[0].clienteId === cli.carla.id && abertas[0].agendamentoCanceladoId === agAna, lista?.ofertas);
 const tokenCarla = abertas[0]?.token;
 check("link da vaga tem código secreto", typeof tokenCarla === "string" && tokenCarla.length === 48, tokenCarla);
 let avisos = (await req("GET", P + "/notificacoes", undefined, t)).j;

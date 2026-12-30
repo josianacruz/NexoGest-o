@@ -80,7 +80,7 @@ try {
   const zap = page.getByRole("dialog", { name: "Lista de espera" }).getByRole("link", { name: "Enviar no WhatsApp" });
   const href = (await zap.getAttribute("href").catch(() => "")) ?? "";
   const msg = decodeURIComponent(href.split("text=")[1] ?? "");
-  check("botão do WhatsApp com a mensagem automática e o link da vaga", href.includes("wa.me/5516977770102") && msg.startsWith("Mensagem automática") && /\/espera\/[0-9a-f]{48}/.test(msg), msg.slice(0, 200));
+  check("botão do WhatsApp com a mensagem automática e o link da vaga", href.includes("phone=5516977770102") && msg.startsWith("Mensagem automática") && /\/espera\/[0-9a-f]{48}/.test(msg), msg.slice(0, 200));
   check("a mensagem não leva sobrenome nem o serviço", !msg.includes("Souza") && !msg.includes("Escova"), msg);
   await print(page, "4-enviar-vaga");
   const link = msg.match(/\/espera\/[0-9a-f]{48}/)?.[0];
