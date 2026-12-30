@@ -105,3 +105,30 @@ public class LinkDaLojaTests
         Assert.Equal("Calabresa e cebola", itens["Porção"]);
     }
 }
+
+public class PedidoDoDepositoTests
+{
+    [Fact]
+    public async Task Deposito_nao_oferece_comer_aqui_nem_aceita_pedido_na_mesa()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var dep = new Empresa { Id = 1, Nome = "Depósito MG", WhatsApp = "5516999990000" };
+        db.Empresas.Add(dep);
+        db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "dona", EmpresaId = 1, Papel = PapelUsuario.Dono });
+        await db.SaveChangesAsync();
+        await AplicadorDePerfil.AplicarAsync(db, dep, "Deposito");
+        var cerveja = new Produto { EmpresaId = 1, Nome = "Cerveja", Categoria = "Cervejas", Preco = 5, Estoque = 10, Ativo = true };
+        db.Produtos.Add(cerveja);
+        db.ConfiguracoesPedidoOnline.Add(new ConfiguracaoPedidoOnline { EmpresaId = 1, Ativo = true, AceitaNoLocal = true, AceitaRetirar = true, AceitaEntrega = true });
+        await db.SaveChangesAsync();
+
+        var http = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        var publico = new PedidoOnlinePublicoController(db) { ControllerContext = http };
+        var json = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await publico.Cardapio(1)).Value);
+        Assert.False(json.GetProperty("modos").GetProperty("noLocal").GetBoolean());
+        Assert.True(json.GetProperty("deposito").GetBoolean());
+
+        var naMesa = new PedidoOnlineRequest("Ana", "16991234567", ModoPedido.NoLocal, "3", null, null, false, new() { new(cerveja.Id, 1) });
+        Assert.IsType<BadRequestObjectResult>(await publico.Pedir(1, naMesa));
+    }
+}

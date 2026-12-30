@@ -224,12 +224,12 @@ export default function PedidoPage() {
                 >
                   {feita ? "✓" : ORDEM_DAS_ETAPAS.indexOf(e) + 1}
                 </span>
-                <span className={`text-xs leading-tight ${feita ? `font-semibold ${E.texto}` : E.suave}`}>{nomeDaEtapa(e, pedido.modo)}</span>
+                <span className={`text-xs leading-tight ${feita ? `font-semibold ${E.texto}` : E.suave}`}>{nomeDaEtapa(e, pedido.modo, pedido.deposito)}</span>
               </li>
             );
           })}
         </ol>
-        <p className={`mt-4 text-center ${etapa === "Entregue" ? E.ok : E.texto}`}>{fraseParaOCliente(etapa, pedido.modo, pedido.motoboy)}</p>
+        <p className={`mt-4 text-center ${etapa === "Entregue" ? E.ok : E.texto}`}>{fraseParaOCliente(etapa, pedido.modo, pedido.motoboy, pedido.deposito)}</p>
       </section>
 
       <section className={`${E.cartao} p-5`}>

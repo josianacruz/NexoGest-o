@@ -100,6 +100,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [procura, setProcura] = useState("");
+  const [troco, setTroco] = useState(""); // depósito: troco para quanto, quando paga em dinheiro na entrega
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
   // Mesa que veio no QR Code colado na mesa: fica travada e o pedido entra na conta da mesa.
   const [mesaDoQr, setMesaDoQr] = useState("");
@@ -213,6 +214,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
 
   const { nome: nomeLoja, slogan } = separarNomeEslogan(cardapio.loja.nome);
   const grupos = porCategoria(cardapio.itens);
+  const deposito = !!cardapio.deposito;
   const filtrados = filtrarItens(cardapio.itens, procura);
   const modos = modosAceitos(cardapio.modos);
   const pagamento = opcoesDePagamento(dados.modo);
@@ -271,11 +273,17 @@ function Pedir({ empresaId }: { empresaId: number }) {
     if (!cardapio) return;
     const falta = oQueFalta(dados, total.unidades, cardapio.temPix, mesaDoQr);
     if (falta) return setErro(falta);
+    // Depósito: o troco vai junto da observação, para a loja e o motoboy verem.
+    const trocoLimpo = troco.replace(/[^\d,.]/g, "").slice(0, 10);
+    const dadosParaMandar =
+      deposito && trocoLimpo && dados.pagarPorPix === false
+        ? { ...dados, observacao: [dados.observacao.trim(), `Troco para R$ ${trocoLimpo}`].filter(Boolean).join(" · ").slice(0, 200) }
+        : dados;
     setEnviando(true);
     setErro(null);
     setNaoMuda(null);
     if (!chaveDoEnvio.current) chaveDoEnvio.current = novaChave();
-    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dados, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current }));
+    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current }));
     if (!r.ok) {
       setEnviando(false);
       if (r.pedidoQueNaoMuda) setNaoMuda(r.pedidoQueNaoMuda);
@@ -293,7 +301,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
     }
     try {
       // Endereço e observação ficam só nesta aba, para a mensagem do WhatsApp da loja na página do pedido.
-      const enviadoCorpo = corpoDoPedido(qtd, cardapio.itens, dados, null, { mesaDoQr });
+      const enviadoCorpo = corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, null, { mesaDoQr });
       sessionStorage.setItem(chaveDaMensagem(r.dados.codigo), JSON.stringify({ endereco: enviadoCorpo.endereco, observacao: enviadoCorpo.observacao }));
     } catch {
       /* aba sem armazenamento: a mensagem sai sem o endereço */
@@ -492,7 +500,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
           </div>
           <div>
             <label className={E.rotulo} htmlFor="obs">Observação (opcional)</label>
-            <input id="obs" className={E.campo} value={dados.observacao} maxLength={200} placeholder="Ex.: sem cebola" onChange={(e) => mudar("observacao", e.target.value)} />
+            <input id="obs" className={E.campo} value={dados.observacao} maxLength={200} placeholder={deposito ? "Ex.: bem gelada, deixar na portaria" : "Ex.: sem cebola"} onChange={(e) => mudar("observacao", e.target.value)} />
           </div>
           {daMesa ? (
             <p className={`text-sm ${E.suave}`}>Você paga no fim. Quando terminar, toque em Pedir a conta na página do pedido.</p>
@@ -508,6 +516,12 @@ function Pedir({ empresaId }: { empresaId: number }) {
                 </button>
               </div>
               {dados.pagarPorPix !== null && <p className={`mt-2 text-sm ${E.suave}`}>{dados.pagarPorPix ? pagamento.pixAgora.explicacao : pagamento.naHora.explicacao}</p>}
+              {deposito && dados.pagarPorPix === false && (
+                <div className="mt-3">
+                  <label className={E.rotulo} htmlFor="troco">Vai pagar em dinheiro? Troco para quanto? (opcional)</label>
+                  <input id="troco" className={E.campo} value={troco} maxLength={10} inputMode="decimal" placeholder="Ex.: 100" onChange={(e) => setTroco(e.target.value)} />
+                </div>
+              )}
             </div>
           ) : (
             <p className={`text-sm ${E.suave}`}>O pagamento é feito direto com a loja ({pagamento.naHora.rotulo.toLowerCase()}).</p>

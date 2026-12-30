@@ -162,7 +162,7 @@ export default function EntregasPage() {
         {zapCliente && !p.fechada && (
           // A cada etapa, a loja avisa o cliente com a mensagem pronta (é só tocar em enviar no WhatsApp).
           <a
-            href={criarLinkWhatsAppComTexto(p.celular, mensagemDaEtapaParaOCliente({ numero: p.numero, nomeCliente: p.nomeCliente, loja: separarNomeEslogan(empresaNome).nome, etapa: p.etapa, modo: "Entrega", motoboy: p.entregador }))!}
+            href={criarLinkWhatsAppComTexto(p.celular, mensagemDaEtapaParaOCliente({ numero: p.numero, nomeCliente: p.nomeCliente, loja: separarNomeEslogan(empresaNome).nome, etapa: p.etapa, modo: "Entrega", motoboy: p.entregador, deposito: tipoNegocio === "Comercio" }))!}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white"

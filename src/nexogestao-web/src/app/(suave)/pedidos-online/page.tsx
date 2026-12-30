@@ -24,6 +24,7 @@ interface Config {
   aviso: string | null;
   corCardapio: string | null;
   confirmarPrimeiroPedidoDaMesa?: boolean; // versão antiga da API não manda
+  deposito?: boolean; // depósito: sem "comer no local" nem mesa
   linkDaLoja?: string | null; // nome da loja no link (site/deposito-mg); versão antiga da API não manda
   temPix: boolean;
 }
@@ -182,9 +183,11 @@ export default function PedidosOnlinePage() {
               </label>
               <p className="text-xs text-black/60 dark:text-white/60">Desmarcado, o cardápio mostra “Pedidos fechados” e ninguém consegue pedir. Marcado e salvo, o link e o QR Code do cardápio aparecem no fim desta tela. Escolha abaixo como o cliente pode receber:</p>
               <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={c.aceitaNoLocal} onChange={marcar("aceitaNoLocal")} /> Comer no local (mesa)
-                </label>
+                {!c.deposito && (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={c.aceitaNoLocal} onChange={marcar("aceitaNoLocal")} /> Comer no local (mesa)
+                  </label>
+                )}
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={c.aceitaRetirar} onChange={marcar("aceitaRetirar")} /> Retirar no balcão
                 </label>
@@ -192,7 +195,7 @@ export default function PedidosOnlinePage() {
                   <input type="checkbox" checked={c.aceitaEntrega} onChange={marcar("aceitaEntrega")} /> Entrega
                 </label>
               </div>
-              {c.aceitaNoLocal && (
+              {c.aceitaNoLocal && !c.deposito && (
                 <div className="flex flex-col gap-1 text-sm">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={c.confirmarPrimeiroPedidoDaMesa !== false} onChange={marcar("confirmarPrimeiroPedidoDaMesa")} /> Confirmar o primeiro pedido de cada mesa
@@ -244,13 +247,13 @@ export default function PedidosOnlinePage() {
                 <p className="text-sm text-black/70 dark:text-white/70">
                   Este QR Code e este link abrem o <strong>seu cardápio</strong> no celular do cliente, para ele fazer o pedido. Não é QR de pagamento: o Pix aparece para o cliente só depois que ele manda o pedido.
                 </p>
-                <div className="flex flex-col gap-1">
+                {!c.deposito && <div className="flex flex-col gap-1">
                   <label className={labelStyle}>Número da mesa (opcional)</label>
                   <input value={mesa} onChange={(e) => setMesa(e.target.value.slice(0, 10))} inputMode="numeric" placeholder="Ex.: 3" className={`${inputStyle} w-32`} />
                   <span className="text-xs text-black/60 dark:text-white/60">
                     Para o balcão ou o WhatsApp, deixe vazio. Para mesas, coloque o número e salve um cartão para cada mesa: tudo o que a mesa pede entra numa comanda só, e o cliente pode chamar o garçom ou pedir a conta pelo celular.
                   </span>
-                </div>
+                </div>}
                 <p className="text-sm break-all text-black/70 dark:text-white/70">{link}</p>
                 <div className="flex flex-wrap gap-2">
                   <button

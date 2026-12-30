@@ -10,12 +10,13 @@ export function etapasDoModo(modo: Modo | null | undefined): Etapa[] {
 }
 
 // O nome de cada etapa muda com o jeito de receber: na entrega, "Pronto" é "Saiu para entrega".
-export function nomeDaEtapa(etapa: Etapa, modo: Modo | null | undefined): string {
+// Depósito não cozinha: "Preparando" vira "Separando" para o cliente.
+export function nomeDaEtapa(etapa: Etapa, modo: Modo | null | undefined, deposito = false): string {
   switch (etapa) {
     case "Recebido":
       return "Recebido";
     case "Preparando":
-      return "Preparando";
+      return deposito ? "Separando" : "Preparando";
     case "AguardandoMotoboy":
       return "Pronto, esperando motoboy";
     case "Pronto":
@@ -26,12 +27,12 @@ export function nomeDaEtapa(etapa: Etapa, modo: Modo | null | undefined): string
 }
 
 // Frase que o cliente lê embaixo das etapas, na página do pedido.
-export function fraseParaOCliente(etapa: Etapa, modo: Modo | null | undefined, motoboy?: string | null): string {
+export function fraseParaOCliente(etapa: Etapa, modo: Modo | null | undefined, motoboy?: string | null, deposito = false): string {
   switch (etapa) {
     case "Recebido":
       return "A loja recebeu o seu pedido.";
     case "Preparando":
-      return "Seu pedido está sendo preparado.";
+      return deposito ? "Seu pedido está sendo separado." : "Seu pedido está sendo preparado.";
     case "AguardandoMotoboy":
       return "Seu pedido está pronto e esperando o motoboy.";
     case "Pronto":
@@ -44,15 +45,15 @@ export function fraseParaOCliente(etapa: Etapa, modo: Modo | null | undefined, m
 }
 
 // Aviso que a loja manda no WhatsApp do cliente a cada etapa (a loja toca, o WhatsApp abre com o texto pronto).
-export function mensagemDaEtapaParaOCliente(p: { numero: number; nomeCliente?: string | null; loja?: string | null; etapa: Etapa; modo: Modo | null | undefined; motoboy?: string | null }): string {
+export function mensagemDaEtapaParaOCliente(p: { numero: number; nomeCliente?: string | null; loja?: string | null; etapa: Etapa; modo: Modo | null | undefined; motoboy?: string | null; deposito?: boolean }): string {
   const primeiro = (p.nomeCliente ?? "").trim().split(/\s+/)[0] || "";
   let frase: string;
   switch (p.etapa) {
     case "Recebido":
-      frase = `Recebemos o seu pedido. Já já começamos a preparar.`;
+      frase = p.deposito ? `Recebemos o seu pedido. Já já começamos a separar.` : `Recebemos o seu pedido. Já já começamos a preparar.`;
       break;
     case "Preparando":
-      frase = `Seu pedido foi aceito! Já estamos preparando tudo com carinho.`;
+      frase = p.deposito ? `Seu pedido foi aceito! Já estamos separando tudo.` : `Seu pedido foi aceito! Já estamos preparando tudo com carinho.`;
       break;
     case "AguardandoMotoboy":
       frase = `Seu pedido está pronto e logo sai para a entrega.`;
@@ -65,7 +66,7 @@ export function mensagemDaEtapaParaOCliente(p: { numero: number; nomeCliente?: s
           : `Seu pedido está pronto e já vai para a sua mesa.`;
       break;
     case "Entregue":
-      frase = `Seu pedido foi ${p.modo === "Retirar" ? "retirado" : "entregue"}. Obrigado e bom apetite!`;
+      frase = `Seu pedido foi ${p.modo === "Retirar" ? "retirado" : "entregue"}. ${p.deposito ? "Obrigado pela preferência!" : "Obrigado e bom apetite!"}`;
       break;
   }
   return `*Pedido nº ${p.numero}*${p.loja?.trim() ? ` · ${p.loja.trim()}` : ""}\n${primeiro ? `Olá, ${primeiro}! ` : "Olá! "}${frase}`;
