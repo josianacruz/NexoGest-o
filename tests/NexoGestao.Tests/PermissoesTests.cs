@@ -74,7 +74,9 @@ public class PermissoesTests
                     gravam.Add($"{t.Name}.{m.Name}");
             }
         }
-        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "EntregaPublicaController.Entreguei", "InteressePublicoController.Criar", "LembretePublicoController.Cancelar", "LembretePublicoController.Confirmar", "LembretePublicoController.Remarcar", "PedidoOnlinePublicoController.AvisarQuePagou", "PedidoOnlinePublicoController.Chamar", "PedidoOnlinePublicoController.Pedir", "VagaPublicaController.Confirmar",
+        Assert.Equal(new[] { "AgendamentoPublicoController.Criar", "AvaliacaoPublicoController.Agendar", "AvaliacaoPublicoController.Enviar", "CardapioPublicoController.Pedir", "EntregaPublicaController.Entreguei",
+            "EntregaPublicaController.MandarLocal",
+            "EntregaPublicaController.PararLocal", "InteressePublicoController.Criar", "LembretePublicoController.Cancelar", "LembretePublicoController.Confirmar", "LembretePublicoController.Remarcar", "PedidoOnlinePublicoController.AvisarQuePagou", "PedidoOnlinePublicoController.Chamar", "PedidoOnlinePublicoController.Pedir", "VagaPublicaController.Confirmar",
             "VisitaDoCadastroController.AbriuCadastro" }.OrderBy(x => x),
             gravam.OrderBy(x => x));
     }

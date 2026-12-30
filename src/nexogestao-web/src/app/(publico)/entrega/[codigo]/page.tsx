@@ -7,6 +7,7 @@ import { pagamentoParaOMotoboy } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
 import { E } from "../../_estilo";
 import { marcarEntregue, verEntrega, type EntregaDoMotoboy } from "../../_pedidoOnline";
+import MostrarOndeEstou from "./MostrarOndeEstou";
 
 // Página do motoboy: a loja manda este link quando o pedido sai. Sem login: mostra só o que ele precisa para
 // entregar (cliente, celular, endereço, itens e se cobra) e o botão "Entreguei", que avisa a loja e o cliente.
@@ -112,6 +113,8 @@ export default function EntregaPage() {
           {pagamentoParaOMotoboy({ pagarPorPix: !!e.pagarPorPix, clienteAvisouPix: !!e.clienteAvisouPix, jaPago: !!e.jaPago, total: e.total ?? 0 })}
         </p>
       </section>
+
+      <MostrarOndeEstou codigo={codigo} jaMostrava={!!e.mostrandoLocal} encerrar={enviando} />
 
       {erro && <p className={E.erro}>{erro}</p>}
 

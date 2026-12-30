@@ -32,6 +32,7 @@ public class EntregasController : TenantControllerBase
             return Forbid();
 
         var inicioDoDia = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3).Date.AddHours(3), DateTimeKind.Utc); // 00:00 de Brasília
+        await ApagarPontosVelhosAsync();
         var lidas = await Context.Comandas.AsNoTracking()
             .Where(c => c.Modo == ModoPedido.Entrega
                         && ((c.Status == StatusComanda.Aberta && c.Etapa != EtapaPedido.Entregue)
@@ -58,6 +59,9 @@ public class EntregasController : TenantControllerBase
                 c.EntregueEm,
                 c.PagarPorPix,
                 c.ClienteAvisouPix,
+                c.LatitudeMotoboy,
+                c.LongitudeMotoboy,
+                c.LocalizacaoEm,
                 Itens = c.Itens.Select(i => new { i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson }).ToList(),
             })
             .Take(200)
@@ -83,6 +87,10 @@ public class EntregasController : TenantControllerBase
             c.EntregueEm,
             c.PagarPorPix,
             c.ClienteAvisouPix,
+            motoboyAgora = c.Etapa == EtapaPedido.Pronto && c.LatitudeMotoboy is { } lat && c.LongitudeMotoboy is { } lng
+                           && c.LocalizacaoEm is { } em && DateTime.UtcNow - em <= EntregaPublicaController.TempoDoPontoValer
+                ? new { latitude = lat, longitude = lng, em = c.LocalizacaoEm }
+                : null,
             total = c.Itens.Sum(i => PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade)),
         }).ToList();
 
@@ -107,6 +115,97 @@ public class EntregasController : TenantControllerBase
             motoboys,
             entregadores = await ListarCadastradosAsync(),
         });
+    }
+
+    // Ninguém guarda onde o motoboy esteve: ponto de pedido que já não está a caminho, ou de link vencido, é apagado.
+    private async Task ApagarPontosVelhosAsync()
+    {
+        var limite = DateTime.UtcNow - EntregaPublicaController.ValidadeDoLink;
+        var velhas = await Context.Comandas
+            .Where(c => c.LocalizacaoEm != null && (c.Etapa != EtapaPedido.Pronto || c.SaiuEm == null || c.SaiuEm < limite))
+            .Take(100)
+            .ToListAsync();
+        if (velhas.Count == 0) return;
+        foreach (var c in velhas) c.ApagarLocalizacao();
+        await Context.SaveChangesAsync();
+    }
+
+    // ---------- relatório de entregas: quem levou, quantas, quanto tempo na rua ----------
+    // de/ate são dias de Brasília (aaaa-mm-dd). Conta só pedidos entregues, pelo horário em que foram entregues.
+    [HttpGet("relatorio")]
+    public async Task<IActionResult> Relatorio(int empresaId, string? de = null, string? ate = null)
+    {
+        if (await ObterEmpresaAutorizadaAsync(empresaId, Modulo.Comandas) is null)
+            return Forbid();
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
+        var diaDe = DateOnly.TryParse(de, out var d1) ? d1 : hoje;
+        var diaAte = DateOnly.TryParse(ate, out var d2) ? d2 : diaDe;
+        if (diaAte < diaDe) (diaDe, diaAte) = (diaAte, diaDe);
+        if (diaAte.DayNumber - diaDe.DayNumber > 92)
+            return BadRequest(new { mensagem = "Escolha no máximo 3 meses de uma vez." });
+
+        var inicio = DateTime.SpecifyKind(diaDe.ToDateTime(TimeOnly.MinValue).AddHours(3), DateTimeKind.Utc);
+        var fim = DateTime.SpecifyKind(diaAte.AddDays(1).ToDateTime(TimeOnly.MinValue).AddHours(3), DateTimeKind.Utc);
+
+        var lidas = await Context.Comandas.AsNoTracking()
+            .Where(c => c.Modo == ModoPedido.Entrega && c.Etapa == EtapaPedido.Entregue
+                        && c.EntregueEm >= inicio && c.EntregueEm < fim)
+            .OrderBy(c => c.EntregueEm)
+            .Select(c => new
+            {
+                c.Numero,
+                c.NomeCliente,
+                c.Entregador,
+                c.DataAbertura,
+                c.SaiuEm,
+                c.EntregueEm,
+                Itens = c.Itens.Select(i => new { i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson }).ToList(),
+            })
+            .Take(2000)
+            .ToListAsync();
+
+        static int? Minutos(DateTime? a, DateTime? b) =>
+            a is { } x && b is { } y && y >= x ? (int)Math.Round((y - x).TotalMinutes) : null;
+
+        var entregas = lidas.Select(c => new RelatorioEntrega(
+            c.Numero,
+            c.NomeCliente,
+            string.IsNullOrWhiteSpace(c.Entregador) ? "Sem motoboy" : c.Entregador!,
+            c.SaiuEm,
+            c.EntregueEm,
+            Minutos(c.SaiuEm, c.EntregueEm),
+            Minutos(c.DataAbertura, c.EntregueEm),
+            c.Itens.Sum(i => PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade)))).ToList();
+
+        return Ok(new
+        {
+            de = diaDe.ToString("yyyy-MM-dd"),
+            ate = diaAte.ToString("yyyy-MM-dd"),
+            resumo = ResumoDe(entregas),
+            porMotoboy = entregas.GroupBy(e => e.Motoboy, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new { motoboy = g.First().Motoboy, resumo = ResumoDe(g.ToList()) })
+                .OrderByDescending(g => g.resumo.Entregas),
+            entregas = entregas.OrderByDescending(e => e.EntregueEm).Take(300),
+        });
+    }
+
+    public record RelatorioEntrega(int Numero, string? Cliente, string Motoboy, DateTime? SaiuEm, DateTime? EntregueEm,
+        int? MinutosNaRua, int? MinutosDoPedido, decimal Total);
+
+    public record ResumoEntregas(int Entregas, int? MediaNaRua, int? MediaDoPedido, RelatorioEntrega? MaisDemorada,
+        RelatorioEntrega? MaisRapida, decimal Valor);
+
+    public static ResumoEntregas ResumoDe(IReadOnlyList<RelatorioEntrega> e)
+    {
+        var naRua = e.Where(x => x.MinutosNaRua is not null).ToList();
+        var pedido = e.Where(x => x.MinutosDoPedido is not null).ToList();
+        return new ResumoEntregas(
+            e.Count,
+            naRua.Count == 0 ? null : (int)Math.Round(naRua.Average(x => x.MinutosNaRua!.Value)),
+            pedido.Count == 0 ? null : (int)Math.Round(pedido.Average(x => x.MinutosDoPedido!.Value)),
+            naRua.OrderByDescending(x => x.MinutosNaRua).FirstOrDefault(),
+            naRua.OrderBy(x => x.MinutosNaRua).FirstOrDefault(),
+            e.Sum(x => x.Total));
     }
 
     // ---------- tela da cozinha: só pedidos, itens, observação e o botão Pronto ----------
@@ -177,6 +276,7 @@ public class EntregasController : TenantControllerBase
 
         var etapa = request.Etapa.Value;
         var agora = DateTime.UtcNow;
+        var codigoAntes = comanda.CodigoEntregador;
         var ehEntrega = comanda.Modo == ModoPedido.Entrega;
 
         if (etapa == EtapaPedido.AguardandoMotoboy)
@@ -239,6 +339,10 @@ public class EntregasController : TenantControllerBase
             comanda.PreparandoEm ??= agora;
         else
             comanda.PreparandoEm = null;
+
+        // O ponto do motoboy só vale com o pedido a caminho e com o mesmo link.
+        if (etapa != EtapaPedido.Pronto || !ehEntrega || comanda.CodigoEntregador != codigoAntes)
+            comanda.ApagarLocalizacao();
 
         comanda.Etapa = etapa;
         await Context.SaveChangesAsync();

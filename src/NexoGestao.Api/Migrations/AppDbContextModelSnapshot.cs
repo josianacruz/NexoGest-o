@@ -563,6 +563,15 @@ namespace NexoGestao.Api.Migrations
                     b.Property<int?>("EntregadorId")
                         .HasColumnType("integer");
 
+                    b.Property<double?>("LatitudeMotoboy")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("LocalizacaoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("LongitudeMotoboy")
+                        .HasColumnType("double precision");
+
                     b.Property<DateTime?>("EntregueEm")
                         .HasColumnType("timestamp with time zone");
 

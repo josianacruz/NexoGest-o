@@ -170,3 +170,49 @@ export function seloDePagamento(p: {
   const troco = p.trocoPara && p.trocoPara > p.total ? ` (troco p/ R$ ${p.trocoPara.toFixed(2).replace(".", ",")})` : "";
   return { texto: `COBRAR ${valor}${troco}`, tipo: "cobrar" };
 }
+
+// ---------- motoboy no mapa ----------
+
+// Mapa grátis do OpenStreetMap, com um alfinete onde o motoboy está (cerca de 1 km em volta).
+export function mapaDoMotoboy(latitude: number, longitude: number): string {
+  const d = 0.006;
+  const caixa = [longitude - d, latitude - d, longitude + d, latitude + d].map((n) => n.toFixed(5)).join(",");
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${caixa}&layer=mapnik&marker=${latitude.toFixed(5)},${longitude.toFixed(5)}`;
+}
+
+// Abre o mesmo ponto no app de mapa do celular.
+export function abrirPontoNoMapa(latitude: number, longitude: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${latitude.toFixed(5)},${longitude.toFixed(5)}`;
+}
+
+// Minutos entre dois horários, ou null se falta algum.
+export function minutosEntre(deIso: string | null | undefined, ateIso: string | null | undefined): number | null {
+  if (!deIso || !ateIso) return null;
+  const m = Math.round((new Date(ateIso).getTime() - new Date(deIso).getTime()) / 60000);
+  return Number.isFinite(m) && m >= 0 ? m : null;
+}
+
+// "18 min" ou "1 h 05 min".
+export function tempoEscrito(minutos: number | null | undefined): string {
+  if (minutos == null) return "—";
+  if (minutos < 60) return `${minutos} min`;
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return m ? `${h} h ${String(m).padStart(2, "0")} min` : `${h} h`;
+}
+
+// Dias no fuso de Brasília, no formato aaaa-mm-dd (o mesmo que a API usa no relatório de entregas).
+export function diaEmBrasilia(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+export type PeriodoDoRelatorio = "hoje" | "ontem" | "7dias" | "mes";
+
+export function periodoDoRelatorio(p: PeriodoDoRelatorio, agora: Date = new Date()): { de: string; ate: string } {
+  const hoje = diaEmBrasilia(agora);
+  const menosDias = (n: number) => diaEmBrasilia(new Date(agora.getTime() - n * 86_400_000));
+  if (p === "ontem") return { de: menosDias(1), ate: menosDias(1) };
+  if (p === "7dias") return { de: menosDias(6), ate: hoje };
+  if (p === "mes") return { de: `${hoje.slice(0, 8)}01`, ate: hoje };
+  return { de: hoje, ate: hoje };
+}
