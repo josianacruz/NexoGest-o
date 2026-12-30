@@ -397,12 +397,12 @@ function Pedir({ empresaId }: { empresaId: number }) {
                             −
                           </button>
                           <span className={`w-6 text-center font-semibold ${E.texto}`}>{q}</span>
-                          <button type="button" aria-label={`Pôr mais um ${i.nome}`} className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
+                          <button type="button" aria-label={`Pôr um ${i.nome}`} className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
                             +
                           </button>
                         </div>
                       ) : (
-                        <button type="button" aria-label={`Adicionar ${i.nome}`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl px-4 text-sm font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
+                        <button type="button" aria-label={`Pôr um ${i.nome}`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl px-4 text-sm font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
                           + Adicionar
                         </button>
                       )}
@@ -428,10 +428,10 @@ function Pedir({ empresaId }: { empresaId: number }) {
                     {qtd[i.id]}x {i.nome}
                   </span>
                   <span className={`text-sm font-semibold ${E.texto}`}>{brl(totalComFaixas(i.preco, i.faixasPreco, qtd[i.id]))}</span>
-                  <button type="button" aria-label={`Tirar um ${i.nome}`} className={`${E.chip} w-11`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, -1))}>
+                  <button type="button" aria-label={`Tirar um ${i.nome} do pedido`} className={`${E.chip} w-11`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, -1))}>
                     −
                   </button>
-                  <button type="button" aria-label={`Pôr mais um ${i.nome}`} className={`${E.chip} w-11`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
+                  <button type="button" aria-label={`Pôr mais um ${i.nome} no pedido`} className={`${E.chip} w-11`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
                     +
                   </button>
                 </li>
