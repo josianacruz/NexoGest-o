@@ -403,7 +403,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
         <div className="sticky top-0 z-10 -mx-5 mb-2 space-y-3 border-b border-neutral-100 bg-white/95 px-5 pb-3 pt-3 backdrop-blur">
           <input
             type="search"
-            className="h-11 w-full rounded-full border-0 bg-neutral-100 px-5 text-base text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-900/15"
+            // Deixa o canto direito livre para o botão × de fechar, que fica por cima da página.
+            className="h-11 w-[calc(100%-3.25rem)] rounded-full border-0 bg-neutral-100 px-5 text-base text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-900/15"
             value={procura}
             maxLength={60}
             placeholder="🔎 Quer pedir o quê?"
