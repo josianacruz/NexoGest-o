@@ -24,6 +24,8 @@ public static class ListaDeEspera
     public const string TituloOferecer = "Vaga para oferecer à lista de espera";
     public const string TituloEntrou = "Lista de espera: cliente entrou no lugar";
     public const string TituloNinguem = "Lista de espera: ninguém pode nesse horário";
+    public const string TituloEntrouNaLista = "Cliente entrou na lista de espera pelo link";
+    public const int MaxNaLista = 200;
 
     public static string GerarToken() => LembretesController.GerarToken();
 
@@ -158,6 +160,28 @@ public static class ListaDeEspera
             foreach (var e in context.ChangeTracker.Entries().Where(x => x.Entity is OfertaDeVaga or Notificacao && x.State == EntityState.Added).ToList())
                 e.State = EntityState.Detached;
         }
+    }
+
+    // Pessoa nova na lista: horários cancelados dos próximos 15 dias, ainda livres e sem vaga em andamento, podem servir
+    // para ela (ou para quem chegou antes dela). Não salva.
+    public static async Task<OfertaDeVaga?> OferecerVagasAbertasAsync(AppDbContext context, EsperaAgenda espera, DateTime agora)
+    {
+        var ate = agora.Date.AddDays(15);
+        var cancelados = await context.Agendamentos
+            .Where(a => a.Status == StatusAgendamento.Cancelado && a.DataHora > agora && a.DataHora < ate)
+            .Where(a => espera.Dia == null || (a.DataHora >= espera.Dia && a.DataHora < espera.Dia.Value.AddDays(1)))
+            .OrderBy(a => a.DataHora)
+            .Take(30)
+            .ToListAsync();
+        foreach (var c in cancelados)
+        {
+            var oferta = await OferecerProximaAsync(context, c.EmpresaId, c.DataHora, c.DuracaoMinutos, c.Id, agora);
+            if (oferta is not null)
+                return oferta;
+            if (espera.Status != StatusEspera.Esperando)
+                break;
+        }
+        return null;
     }
 
     // Prazo vencido, horário que passou ou que alguém já ocupou: fecha a oferta e passa para a próxima.

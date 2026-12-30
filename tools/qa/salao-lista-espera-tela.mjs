@@ -102,7 +102,27 @@ try {
   await print(page, "7-agenda-entrou-no-lugar");
   await ctx.close();
 
-  // 5. Loja de outro ramo não vê a lista de espera.
+  // 5. Pelo link de agendar, uma cliente entra sozinha na lista de espera do dia.
+  ({ ctx, page } = await abrir(null, null, `/agendar/${S.empresaId}`));
+  await page.getByRole("button", { name: /Escova/ }).first().click();
+  await page.waitForTimeout(2500);
+  const botaoLista = page.getByRole("button", { name: "Entrar na lista de espera deste dia" });
+  if (await botaoLista.isVisible().catch(() => false)) await botaoLista.click();
+  const formLista = page.getByRole("form", { name: "Lista de espera" });
+  check("link de agendar oferece a lista de espera do dia", await formLista.isVisible().catch(() => false), (await page.locator("main").innerText().catch(() => "")).slice(0, 300));
+  await formLista.getByRole("radio", { name: "Tarde" }).click();
+  await formLista.getByLabel("Seu nome").fill("Helena Prado");
+  await formLista.getByLabel("Seu WhatsApp (com DDD)").fill("16977770199");
+  await print(page, "8-cliente-entra-na-lista");
+  await formLista.getByRole("button", { name: "Entrar na lista de espera" }).click();
+  await page.waitForTimeout(2000);
+  check("cliente vê que entrou na lista de espera", await temTexto(page, "Você está na lista de espera"), (await page.locator("main").innerText().catch(() => "")).slice(0, 300));
+  await print(page, "9-cliente-na-lista");
+  await ctx.close();
+  const naLista = (await req("GET", P + "/agenda/espera", undefined, t)).j;
+  check("a dona vê a Helena na lista, só à tarde", naLista?.esperando?.some((e) => e.clienteNome === "Helena Prado" && e.horaDe === "12:00" && e.horaAte === "18:00"), naLista?.esperando);
+
+  // 6. Loja de outro ramo não vê a lista de espera.
   const V = await contaComEmpresa(0, "Loja Sem Espera QA");
   ({ ctx, page } = await abrir(V.token, V.empresaId, "/inicio"));
   check("loja de varejo não vê Lista de espera no Início", !(await temTexto(page, "Lista de espera")), null);

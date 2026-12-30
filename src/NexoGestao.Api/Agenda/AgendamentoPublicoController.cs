@@ -14,6 +14,15 @@ public record CriarAgendamentoPublicoRequest(
     string NomeCliente,
     string Celular);
 
+// Dia cheio no link de agendar: a cliente entra sozinha na lista de espera daquele dia.
+// Periodo: "manha" (08:00 às 12:00), "tarde" (12:00 às 18:00), "noite" (18:00 às 23:00) ou vazio (qualquer horário).
+public record EntrarNaEsperaPublicaRequest(
+    int ServicoId,
+    DateTime Data,
+    string? Periodo,
+    string NomeCliente,
+    string Celular);
+
 // Controller público (sem login) pro cliente final marcar horário sozinho.
 // Não herda TenantControllerBase porque não há usuário/membro autenticado —
 // a empresa é validada só pela existência + módulo Agenda habilitado.
@@ -30,6 +39,20 @@ public class AgendamentoPublicoController : ControllerBase
     {
         Context = context;
     }
+
+    // Hora "de agora" no jeito da agenda (Brasília), só para a lista de espera. Os testes trocam para um relógio fixo.
+    public Func<DateTime> AgoraBrasilia { get; set; } = ContasDoSalao.AgoraBrasilia;
+
+    public const int DiasParaListaDeEspera = 60;
+
+    private static (string? De, string? Ate)? FaixaDoPeriodo(string? periodo) => (periodo ?? "").Trim().ToLowerInvariant() switch
+    {
+        "" or "qualquer" => (null, null),
+        "manha" => ("08:00", "12:00"),
+        "tarde" => ("12:00", "18:00"),
+        "noite" => ("18:00", "23:00"),
+        _ => null,
+    };
 
     private async Task<bool> EmpresaComAgendaHabilitadaAsync(int empresaId)
     {
@@ -368,5 +391,88 @@ public class AgendamentoPublicoController : ControllerBase
             agendamento.DuracaoMinutos,
             agendamento.Valor,
         });
+    }
+    [HttpPost("espera")]
+    public async Task<IActionResult> EntrarNaEspera(int empresaId, EntrarNaEsperaPublicaRequest request)
+    {
+        if (!await EmpresaComAgendaHabilitadaAsync(empresaId))
+            return NotFound(new { mensagem = "Empresa não encontrada ou agendamento indisponível." });
+        if (await TesteGratis.EmpresaParadaAsync(Context, empresaId))
+            return Conflict(new { mensagem = TesteGratis.MensagemLinkParado });
+
+        if (string.IsNullOrWhiteSpace(request.NomeCliente))
+            return BadRequest(new { mensagem = "Informe seu nome." });
+        if (request.NomeCliente.Trim().Length > ConcorrenciaUtil.MaxNomeCliente)
+            return BadRequest(new { mensagem = $"O nome pode ter até {ConcorrenciaUtil.MaxNomeCliente} letras." });
+        if (Campos.NomeDePessoa(request.NomeCliente, "o seu nome") is { } erroNome)
+            return BadRequest(new { mensagem = erroNome });
+        var telefoneNormalizado = TelefoneUtil.Normalizar(request.Celular);
+        if (telefoneNormalizado is null)
+            return BadRequest(new { mensagem = "Informe um celular válido." });
+
+        var servico = await Context.Servicos.FirstOrDefaultAsync(s => s.Id == request.ServicoId && s.Ativo && s.PermiteAutoagendamento);
+        if (servico is null)
+            return NotFound(new { mensagem = "Serviço não encontrado." });
+        if (servico.ExigeAvaliacao)
+            return BadRequest(new { mensagem = "Esse serviço precisa de avaliação por foto antes de marcar." });
+        if (FaixaDoPeriodo(request.Periodo) is not { } faixa)
+            return BadRequest(new { mensagem = "Escolha manhã, tarde, noite ou qualquer horário." });
+
+        var agora = AgoraBrasilia();
+        var dia = DateTime.SpecifyKind(request.Data.Date, DateTimeKind.Utc);
+        if (dia < agora.Date)
+            return BadRequest(new { mensagem = "Esse dia já passou." });
+        if (dia > agora.Date.AddDays(DiasParaListaDeEspera))
+            return BadRequest(new { mensagem = $"Escolha um dia nos próximos {DiasParaListaDeEspera} dias." });
+        if (await JanelaDoDiaAsync(dia) is null)
+            return BadRequest(new { mensagem = "Não atendemos nesse dia. Escolha outro dia." });
+
+        // A mesma cliente tocando duas vezes (ou marcando por outro link ao mesmo tempo) não vira dois cadastros.
+        await using var transacao = Context.Database.IsRelational() ? await Context.Database.BeginTransactionAsync() : null;
+        if (transacao is not null)
+            await ConcorrenciaUtil.TravarChaveAsync(Context, ConcorrenciaUtil.ChaveCliente(empresaId, telefoneNormalizado));
+
+        var cliente = await BuscaCliente.PorCelularAsync(Context, telefoneNormalizado);
+        if (cliente is null)
+        {
+            cliente = new Cliente { EmpresaId = empresaId, Nome = request.NomeCliente.Trim(), Telefone = request.Celular.Trim() };
+            Context.Clientes.Add(cliente);
+            await Context.SaveChangesAsync();
+        }
+
+        var naLista = Context.EsperasAgenda.Where(e => e.Status == StatusEspera.Esperando || e.Status == StatusEspera.Oferecida);
+        // Já está na lista desse dia: não duplica (a dona já vê o nome dela).
+        if (await naLista.AnyAsync(e => e.ClienteId == cliente.Id && e.Dia == dia))
+        {
+            if (transacao is not null) await transacao.CommitAsync();
+            return Ok(new { jaEstava = true });
+        }
+        if (await naLista.CountAsync() >= ListaDeEspera.MaxNaLista)
+            return Conflict(new { mensagem = "A lista de espera está cheia. Fale com a loja pelo WhatsApp." });
+
+        var espera = new EsperaAgenda
+        {
+            EmpresaId = empresaId,
+            ClienteId = cliente.Id,
+            ServicoId = servico.Id,
+            ServicoNome = servico.Nome.Length > EsperaAgenda.MaxServicoNome ? servico.Nome[..EsperaAgenda.MaxServicoNome] : servico.Nome,
+            DuracaoMinutos = servico.DuracaoMinutos,
+            Valor = await PrecoEfetivoAsync(servico, DateTime.UtcNow),
+            Dia = dia,
+            HoraDe = faixa.De,
+            HoraAte = faixa.Ate,
+            DataCriacao = DateTime.UtcNow,
+        };
+        Context.EsperasAgenda.Add(espera);
+        ListaDeEspera.Avisar(Context, empresaId, ListaDeEspera.TituloEntrouNaLista, cliente.Nome, servico.Nome, dia, null);
+        await Context.SaveChangesAsync();
+
+        // Se já existe um horário cancelado que serve, a vaga sai na hora (para ela ou para quem chegou antes).
+        await ListaDeEspera.OferecerVagasAbertasAsync(Context, espera, agora);
+        await Context.SaveChangesAsync();
+        if (transacao is not null)
+            await transacao.CommitAsync();
+
+        return Ok(new { jaEstava = false });
     }
 }

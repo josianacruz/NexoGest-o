@@ -22,7 +22,7 @@ public class EsperaController : TenantControllerBase
     // Hora "de agora" no jeito da agenda (Brasília). Os testes trocam para um relógio fixo.
     public Func<DateTime> Agora { get; set; } = ContasDoSalao.AgoraBrasilia;
 
-    public const int MaxNaLista = 200;
+    public const int MaxNaLista = ListaDeEspera.MaxNaLista;
 
     [HttpGet]
     public async Task<IActionResult> Listar(int empresaId)
@@ -155,31 +155,10 @@ public class EsperaController : TenantControllerBase
         await Context.SaveChangesAsync();
 
         // Já existe um horário vago que serve para ela? (alguém cancelou e ninguém da lista coube) Oferece agora.
-        var oferta = await OferecerVagasAbertasAsync(espera, agora);
+        var oferta = await ListaDeEspera.OferecerVagasAbertasAsync(Context, espera, agora);
         await Context.SaveChangesAsync();
 
         return Ok(new { espera.Id, ofertaId = oferta?.Id });
-    }
-
-    // Horários cancelados dos próximos dias, ainda livres e sem vaga em andamento: a pessoa nova pode servir.
-    private async Task<OfertaDeVaga?> OferecerVagasAbertasAsync(EsperaAgenda espera, DateTime agora)
-    {
-        var ate = agora.Date.AddDays(15);
-        var cancelados = await Context.Agendamentos
-            .Where(a => a.Status == StatusAgendamento.Cancelado && a.DataHora > agora && a.DataHora < ate)
-            .Where(a => espera.Dia == null || (a.DataHora >= espera.Dia && a.DataHora < espera.Dia.Value.AddDays(1)))
-            .OrderBy(a => a.DataHora)
-            .Take(30)
-            .ToListAsync();
-        foreach (var c in cancelados)
-        {
-            var oferta = await ListaDeEspera.OferecerProximaAsync(Context, c.EmpresaId, c.DataHora, c.DuracaoMinutos, c.Id, agora);
-            if (oferta is not null)
-                return oferta;
-            if (espera.Status != StatusEspera.Esperando)
-                break;
-        }
-        return null;
     }
 
     [HttpDelete("{esperaId:int}")]

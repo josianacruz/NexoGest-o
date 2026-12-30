@@ -113,4 +113,21 @@ check("dona tira a Carla da lista", r.s === 200, r);
 lista = (await req("GET", P + "/agenda/espera", undefined, t)).j;
 check("Carla saiu da lista", !lista.esperando.some((e) => e.clienteNome === "Carla Souza") && lista.esperando.length === (biaFicou ? 1 : 0), lista.esperando);
 
+// Pelo link de agendar: a cliente entra sozinha na lista de espera do dia
+const pubEspera = `/api/publico/empresas/${S.empresaId}/agenda/espera`;
+const [e1, e2] = await Promise.all([
+  req("POST", pubEspera, { servicoId: serv.id, data: dia, periodo: "manha", nomeCliente: "Gabi Rocha", celular: "16 97777-0010" }, null, novoIp()),
+  req("POST", pubEspera, { servicoId: serv.id, data: dia, periodo: "manha", nomeCliente: "Gabi Rocha", celular: "16 97777-0010" }, null, novoIp()),
+]);
+check("cliente entra na lista pelo link (dois toques juntos não duplicam)", e1.s === 200 && e2.s === 200, [e1, e2]);
+lista = (await req("GET", P + "/agenda/espera", undefined, t)).j;
+const gabis = lista.esperando.filter((e) => e.clienteNome === "Gabi Rocha");
+check("dona vê a Gabi uma vez, de manhã", gabis.length === 1 && gabis[0].horaDe === "08:00" && gabis[0].horaAte === "12:00", lista.esperando);
+const clientes = (await req("GET", P + "/clientes", undefined, t)).j;
+check("Gabi virou uma cliente só", Array.isArray(clientes) && clientes.filter((x) => x.nome === "Gabi Rocha").length === 1, clientes?.length);
+r = await req("POST", pubEspera, { servicoId: serv.id, data: dia, periodo: "madrugada", nomeCliente: "Gabi Rocha", celular: "16 97777-0010" }, null, novoIp());
+check("período inventado -> 400", r.s === 400, r.s);
+r = await req("POST", `/api/publico/empresas/${V.empresaId}/agenda/espera`, { servicoId: serv.id, data: dia, nomeCliente: "Gabi Rocha", celular: "16 97777-0010" }, null, novoIp());
+check("loja sem agenda não recebe lista pelo link -> 404", r.s === 404, r.s);
+
 console.log(achados.length ? `\n${achados.length} falha(s)` : "\nTudo certo");

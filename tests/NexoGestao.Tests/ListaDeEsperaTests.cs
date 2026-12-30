@@ -349,4 +349,56 @@ public class ListaDeEsperaTests
         Assert.IsType<BadRequestObjectResult>(await Entrar(c.Db, c.Bia, c.Escova, null, "12:00", "09:00"));
         Assert.IsType<BadRequestObjectResult>(await Entrar(c.Db, c.Bia, c.Escova, null, "9h", null));
     }
+    private static AgendamentoPublicoController Agendar(AppDbContext db) =>
+        new(db) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }, AgoraBrasilia = () => Vespera18h };
+
+    [Fact]
+    public async Task Cliente_entra_sozinha_na_lista_pelo_link_de_agendar()
+    {
+        var c = await Montar();
+        var escova = await c.Db.Servicos.IgnoreQueryFilters().SingleAsync(s => s.Id == c.Escova);
+        escova.PermiteAutoagendamento = true;
+        await c.Db.SaveChangesAsync();
+
+        var r = await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, "tarde", "Fernanda Dias", "(16) 98888-1234"));
+        Assert.False(Json(r).GetProperty("jaEstava").GetBoolean());
+        var espera = await c.Db.EsperasAgenda.IgnoreQueryFilters().Include(e => e.Cliente).SingleAsync();
+        Assert.Equal("Fernanda Dias", espera.Cliente.Nome);
+        Assert.Equal(1, espera.EmpresaId);
+        Assert.Equal(DateTime.SpecifyKind(Amanha.Date, DateTimeKind.Utc), espera.Dia);
+        Assert.Equal("12:00", espera.HoraDe);
+        Assert.Equal("18:00", espera.HoraAte);
+        Assert.Equal(60, espera.DuracaoMinutos);
+        Assert.True(await c.Db.Notificacoes.IgnoreQueryFilters().AnyAsync(n => n.Titulo == ListaDeEspera.TituloEntrouNaLista && n.ClienteNome == "Fernanda Dias"));
+
+        // Tocou de novo: não duplica, nem a cliente nem o lugar na lista.
+        var deNovo = await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, "tarde", "Fernanda Dias", "16988881234"));
+        Assert.True(Json(deNovo).GetProperty("jaEstava").GetBoolean());
+        Assert.Equal(1, await c.Db.EsperasAgenda.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(1, await c.Db.Clientes.IgnoreQueryFilters().CountAsync(x => x.Nome == "Fernanda Dias"));
+
+        // Ana cancela às 14:00 (tarde): a vaga vai para a Fernanda.
+        await AnaCancelaPeloLembrete(c);
+        Assert.Equal(espera.Id, (await Ofertas(c.Db)).Single().EsperaId);
+    }
+
+    [Fact]
+    public async Task Lista_pelo_link_recusa_o_que_nao_pode()
+    {
+        var c = await Montar();
+        var escova = await c.Db.Servicos.IgnoreQueryFilters().SingleAsync(s => s.Id == c.Escova);
+        // Serviço que não aparece no link não entra na lista pelo link.
+        Assert.IsType<NotFoundObjectResult>(await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, null, "Fernanda", "16988881234")));
+        escova.PermiteAutoagendamento = true;
+        await c.Db.SaveChangesAsync();
+
+        Assert.IsType<BadRequestObjectResult>(await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, null, "Fernanda", "123")));
+        Assert.IsType<BadRequestObjectResult>(await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, "madrugada", "Fernanda", "16988881234")));
+        Assert.IsType<BadRequestObjectResult>(await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha.AddDays(-3), null, "Fernanda", "16988881234")));
+        Assert.IsType<BadRequestObjectResult>(await Agendar(c.Db).EntrarNaEspera(1, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha.AddDays(90), null, "Fernanda", "16988881234")));
+        // Loja sem agenda e serviço de outra loja.
+        Assert.IsType<NotFoundObjectResult>(await Agendar(c.Db).EntrarNaEspera(3, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, null, "Fernanda", "16988881234")));
+        Assert.IsType<NotFoundObjectResult>(await Agendar(c.Db).EntrarNaEspera(2, new EntrarNaEsperaPublicaRequest(c.Escova, Amanha, null, "Fernanda", "16988881234")));
+        Assert.Empty(await c.Db.EsperasAgenda.IgnoreQueryFilters().ToListAsync());
+    }
 }
