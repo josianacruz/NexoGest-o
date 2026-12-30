@@ -129,6 +129,12 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ConfiguracaoPix>().Property(c => c.CidadeRecebedor).HasMaxLength(15);
         builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.Aviso).HasMaxLength(200);
         builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.CorCardapio).HasMaxLength(7);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.PedidoMinimo).HasPrecision(18, 2);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.TaxaOutrosBairros).HasPrecision(18, 2);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.TaxasPorBairroJson).HasMaxLength(8000);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.HorariosJson).HasMaxLength(1000);
+        builder.Entity<Comanda>().Property(c => c.Bairro).HasMaxLength(60);
+        builder.Entity<Comanda>().Property(c => c.TaxaEntrega).HasPrecision(18, 2);
         builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.LinkDaLoja).HasMaxLength(40);
         builder.Entity<ConfiguracaoPedidoOnline>().HasIndex(c => c.LinkDaLoja).IsUnique();
         builder.Entity<ContaReceber>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);

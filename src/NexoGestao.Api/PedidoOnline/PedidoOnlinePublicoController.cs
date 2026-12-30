@@ -22,7 +22,9 @@ public record PedidoOnlineRequest(
     List<ItemPedidoOnline>? Itens,
     string? TrocarCodigo = null, // o cliente voltou da tela do pedido e está mudando o que já mandou
     string? Chave = null, // chave aleatória de cada envio: o mesmo envio repetido (toque duplo) não soma duas vezes na mesa
-    bool MesaDoQrCode = false); // a mesa veio do QR Code colado na mesa (não digitada): o pedido entra na conta da mesa
+    bool MesaDoQrCode = false, // a mesa veio do QR Code colado na mesa (não digitada): o pedido entra na conta da mesa
+    string? Bairro = null, // entrega: o bairro da lista da loja (a taxa vem dele)
+    bool ConfirmouIdade = false); // marcou "tenho 18 anos ou mais" (quando a loja pede)
 public record ChamarRequest(ChamadoMesa? Tipo);
 
 // Pedido pelo site da lanchonete, restaurante ou bar: o cliente abre o cardápio pelo link (ou QR Code na mesa),
@@ -103,6 +105,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             descricao = DescricaoDoItem(p.Frase, p.AtributosJson),
         });
 
+        var horarios = RegrasDaEntrega.LerHorarios(config.HorariosJson);
         Response.Headers.CacheControl = "no-store";
         return Ok(new
         {
@@ -113,6 +116,16 @@ public class PedidoOnlinePublicoController : ControllerBase
             modos = new { noLocal = ComerNoLocal(empresa, config), retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
             deposito = EhDeposito(empresa),
             temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
+            aberta = RegrasDaEntrega.EstaAberta(horarios, DateTime.UtcNow),
+            quandoAbre = RegrasDaEntrega.QuandoAbre(horarios, DateTime.UtcNow),
+            horarios,
+            confirmarIdade = config.ConfirmarIdade,
+            entrega = config.AceitaEntrega ? new
+            {
+                pedidoMinimo = config.PedidoMinimo,
+                bairros = RegrasDaEntrega.LerBairros(config.TaxasPorBairroJson),
+                taxaOutrosBairros = config.TaxaOutrosBairros,
+            } : null,
             itens,
         });
     }
@@ -164,6 +177,11 @@ public class PedidoOnlinePublicoController : ControllerBase
         if (loja is null)
             return NotFound(new { mensagem = "Esta loja não está recebendo pedidos pelo site agora." });
         var (empresaDoPedido, config) = loja.Value;
+        var horariosDaLoja = RegrasDaEntrega.LerHorarios(config.HorariosJson);
+        if (!CodigoValido(request.TrocarCodigo) && !RegrasDaEntrega.EstaAberta(horariosDaLoja, DateTime.UtcNow))
+            return BadRequest(new { mensagem = $"A loja está fechada agora. {RegrasDaEntrega.QuandoAbre(horariosDaLoja, DateTime.UtcNow) ?? ""}".Trim() });
+        if (config.ConfirmarIdade && !request.ConfirmouIdade)
+            return BadRequest(new { mensagem = "Confirme que você tem 18 anos ou mais para pedir." });
 
         var nome = Cortar(request.NomeCliente, 80);
         if (nome is null)
@@ -250,6 +268,24 @@ public class PedidoOnlinePublicoController : ControllerBase
         });
         var observacao = Cortar(request.Observacao, 200);
 
+        // Entrega: taxa do bairro e pedido mínimo (o mínimo conta só os itens, sem a taxa).
+        decimal taxaEntrega = 0;
+        string? bairro = null;
+        if (modo == ModoPedido.Entrega)
+        {
+            var bairros = RegrasDaEntrega.LerBairros(config.TaxasPorBairroJson);
+            if (bairros.Count > 0 && string.IsNullOrWhiteSpace(request.Bairro))
+                return BadRequest(new { mensagem = "Escolha o seu bairro." });
+            var (taxa, nomeDoBairro) = RegrasDaEntrega.TaxaPara(config, Cortar(request.Bairro, 60));
+            if (taxa is null)
+                return BadRequest(new { mensagem = "A loja não entrega nesse bairro. Escolha retirar ou fale com a loja." });
+            taxaEntrega = taxa.Value;
+            bairro = nomeDoBairro;
+            if (config.PedidoMinimo is { } minimo && total < minimo)
+                return BadRequest(new { mensagem = $"O pedido mínimo para entrega é {Reais(minimo)}. Falta {Reais(minimo - total)}." });
+        }
+        var totalComTaxa = total + taxaEntrega;
+
         // O cliente voltou da tela do pedido e mudou alguma coisa (o lanche, comer aqui ou retirar, Pix agora ou pagar
         // na hora): muda o MESMO pedido, sem criar outro na tela de Comandas. Só dá enquanto a loja não começou.
         if (CodigoValido(request.TrocarCodigo))
@@ -272,6 +308,9 @@ public class PedidoOnlinePublicoController : ControllerBase
                 antigo.Modo = modo;
                 antigo.Mesa = mesa;
                 antigo.Endereco = endereco;
+                antigo.Bairro = bairro;
+                antigo.TaxaEntrega = taxaEntrega;
+                antigo.ConfirmouIdade = request.ConfirmouIdade;
                 antigo.Observacao = observacao;
                 antigo.PagarPorPix = pagarPorPix;
                 if (!contaDaMesa)
@@ -288,7 +327,7 @@ public class PedidoOnlinePublicoController : ControllerBase
                 foreach (var l in linhas)
                     Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
                 await Context.SaveChangesAsync();
-                return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total, repetido = false, mudado = true });
+                return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = false, mudado = true });
             }
             // Pedido já fechado ou cancelado pela loja: segue como pedido novo.
         }
@@ -301,7 +340,7 @@ public class PedidoOnlinePublicoController : ControllerBase
                 .Select(c => new { c.Numero, c.CodigoPublico, c.Mesa, c.AguardandoAceite })
                 .FirstOrDefaultAsync();
             if (jaVeio is not null)
-                return Ok(new { numero = jaVeio.Numero, codigo = jaVeio.CodigoPublico, total, repetido = true, mesa = jaVeio.Mesa, aguardandoAceite = jaVeio.AguardandoAceite });
+                return Ok(new { numero = jaVeio.Numero, codigo = jaVeio.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = true, mesa = jaVeio.Mesa, aguardandoAceite = jaVeio.AguardandoAceite });
         }
 
         // Mesa que já tem conta aberta: o pedido novo entra nela (a mesa 3 que pede duas vezes tem uma comanda só).
@@ -346,11 +385,13 @@ public class PedidoOnlinePublicoController : ControllerBase
             {
                 igual.Mesa = mesa;
                 igual.Endereco = endereco;
+                igual.Bairro = bairro;
+                igual.TaxaEntrega = taxaEntrega;
                 igual.Observacao = observacao;
                 igual.PagarPorPix = pagarPorPix;
                 await Context.SaveChangesAsync();
             }
-            return Ok(new { numero = igual.Numero, codigo = igual.CodigoPublico, total, repetido = true });
+            return Ok(new { numero = igual.Numero, codigo = igual.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = true });
         }
 
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
@@ -365,6 +406,9 @@ public class PedidoOnlinePublicoController : ControllerBase
             Modo = modo,
             Mesa = mesa,
             Endereco = endereco,
+            Bairro = bairro,
+            TaxaEntrega = taxaEntrega,
+            ConfirmouIdade = request.ConfirmouIdade,
             Observacao = observacao,
             PagarPorPix = pagarPorPix,
             PedidosNaMesa = contaDaMesa ? 1 : 0,
@@ -376,8 +420,10 @@ public class PedidoOnlinePublicoController : ControllerBase
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
 
-        return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total, repetido = false, mesa, aguardandoAceite = comanda.AguardandoAceite });
+        return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = false, mesa, aguardandoAceite = comanda.AguardandoAceite });
     }
+
+    internal static string Reais(decimal v) => v.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")).Replace('\u00a0', ' ');
 
     // Página do cliente acompanhar o pedido (e pagar o Pix). Só pelo código aleatório do link.
     [HttpGet("acompanhar/{codigo}")]
@@ -398,7 +444,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             i.Produto.Preco,
             subtotal = PrecoPorQuantidade.Total(i.Produto.Preco, PrecoPorQuantidade.Ler(i.Produto.FaixasPrecoJson), i.Quantidade),
         }).ToList();
-        var total = itens.Sum(i => i.subtotal);
+        var total = itens.Sum(i => i.subtotal) + comanda.TaxaEntrega;
         var aberta = comanda.Status == StatusComanda.Aberta;
         var contaDaMesa = MesaDaComanda.EhContaDaMesa(comanda);
 
@@ -429,6 +475,8 @@ public class PedidoOnlinePublicoController : ControllerBase
             comanda.PagarPorPix,
             comanda.ClienteAvisouPix,
             itens,
+            taxaEntrega = comanda.TaxaEntrega,
+            comanda.Bairro,
             total,
             pix,
             // Mesa pelo QR Code: a página mostra "Chamar o garçom" e "Pedir a conta".

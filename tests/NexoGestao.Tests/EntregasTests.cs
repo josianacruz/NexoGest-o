@@ -28,7 +28,8 @@ public class EntregasTests
 
     private static async Task<(AppDbContext Db, int Lanche)> Lanchonete()
     {
-        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning)).Options);
         var empresa = new Empresa { Id = 1, Nome = "Lanchonete da Ana", WhatsApp = "5516999990000" };
         db.Empresas.AddRange(empresa, new Empresa { Id = 2, Nome = "Outra" });
         db.MembrosEmpresa.Add(new MembroEmpresa { UsuarioId = "dona", EmpresaId = 1, Papel = PapelUsuario.Dono });
@@ -364,5 +365,90 @@ public class EntregasTests
         Assert.Equal(30, joao.GetProperty("resumo").GetProperty("MaisDemorada").GetProperty("MinutosNaRua").GetInt32());
 
         Assert.IsType<ForbidResult>(await Loja(db, "de-fora").Relatorio(1, hoje, hoje));
+    }
+
+    // ---------- regras da entrega: horário, taxa por bairro, pedido mínimo e 18 anos ----------
+
+    private static PedidoOnlineRequest PedidoComBairro(int lanche, int quantidade, string? bairro, bool idade = false) =>
+        new("Maria Souza", "(16) 99123-4567", ModoPedido.Entrega, null, "Rua das Flores, 10", null, false,
+            new List<ItemPedidoOnline> { new(lanche, quantidade) }, Bairro: bairro, ConfirmouIdade: idade);
+
+    [Fact]
+    public void Horario_que_passa_da_meia_noite_vale_ate_a_madrugada()
+    {
+        var horarios = new List<HorarioDoDia> { new(5, "18:00", "02:00") }; // sexta 18h às 2h de sábado
+        DateTime Brasilia(int dia, int hora, int min = 0) => new DateTime(2027, 1, dia, hora, min, 0, DateTimeKind.Utc).AddHours(3);
+        // 1º de janeiro de 2027 é sexta.
+        Assert.False(RegrasDaEntrega.EstaAberta(horarios, Brasilia(1, 17, 59)));
+        Assert.True(RegrasDaEntrega.EstaAberta(horarios, Brasilia(1, 18)));
+        Assert.True(RegrasDaEntrega.EstaAberta(horarios, Brasilia(2, 1, 30))); // sábado de madrugada
+        Assert.False(RegrasDaEntrega.EstaAberta(horarios, Brasilia(2, 2)));
+        Assert.Equal("Abre hoje às 18:00.", RegrasDaEntrega.QuandoAbre(horarios, Brasilia(1, 10)));
+        Assert.Equal("Abre sexta às 18:00.", RegrasDaEntrega.QuandoAbre(horarios, Brasilia(2, 10)));
+        Assert.True(RegrasDaEntrega.EstaAberta(null, Brasilia(2, 10))); // sem horário: sempre aberta
+        Assert.NotNull(RegrasDaEntrega.Validar(new List<HorarioDoDia> { new(1, "25:00", "02:00") }, out _));
+    }
+
+    [Fact]
+    public async Task Taxa_do_bairro_entra_no_pedido_e_no_total()
+    {
+        var (db, lanche) = await Lanchonete();
+        var config = await db.ConfiguracoesPedidoOnline.SingleAsync();
+        config.TaxasPorBairroJson = RegrasDaEntrega.EscreverBairros(new() { new("Centro", 5), new("Jardim Paulista", 8.5m) });
+        config.PedidoMinimo = 30;
+        await db.SaveChangesAsync();
+
+        Assert.Equal("Escolha o seu bairro.", Mensagem(await Publico(db).Pedir(1, PedidoComBairro(lanche, 2, null))));
+        Assert.Contains("não entrega nesse bairro", Mensagem(await Publico(db).Pedir(1, PedidoComBairro(lanche, 2, "Vila Nova"))));
+        Assert.Contains("mínimo para entrega é R$ 30,00. Falta R$ 10,00", Mensagem(await Publico(db).Pedir(1, PedidoComBairro(lanche, 1, "centro"))));
+
+        var ok = Json(await Publico(db).Pedir(1, PedidoComBairro(lanche, 2, "jardim paulista")));
+        Assert.Equal(48.5m, ok.GetProperty("total").GetDecimal());
+        var comanda = await db.Comandas.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal("Jardim Paulista", comanda.Bairro);
+        Assert.Equal(8.5m, comanda.TaxaEntrega);
+        Assert.Equal(48.5m, Json(await Publico(db).Acompanhar(comanda.CodigoPublico!)).GetProperty("total").GetDecimal());
+
+        // A venda ao fechar soma a taxa (o fechar usa SQL do Postgres; fica para o teste de ponta a ponta).
+    }
+
+    [Fact]
+    public async Task Outros_bairros_com_taxa_e_loja_fechada_e_idade()
+    {
+        var (db, lanche) = await Lanchonete();
+        var config = await db.ConfiguracoesPedidoOnline.SingleAsync();
+        config.TaxasPorBairroJson = RegrasDaEntrega.EscreverBairros(new() { new("Centro", 5) });
+        config.TaxaOutrosBairros = 12;
+        config.ConfirmarIdade = true;
+        await db.SaveChangesAsync();
+
+        Assert.Contains("18 anos", Mensagem(await Publico(db).Pedir(1, PedidoComBairro(lanche, 1, "Vila Nova"))));
+        Assert.Equal(32m, Json(await Publico(db).Pedir(1, PedidoComBairro(lanche, 1, "Vila Nova", idade: true))).GetProperty("total").GetDecimal());
+
+        // Fechada o dia todo (só abre num dia que não é hoje): não recebe pedido novo.
+        var hoje = (int)(DateTime.UtcNow + RegrasDaEntrega.Brasilia).DayOfWeek;
+        config.HorariosJson = RegrasDaEntrega.EscreverHorarios(new() { new((hoje + 3) % 7, "18:00", "23:00") });
+        await db.SaveChangesAsync();
+        var cardapio = Json(await Publico(db).Cardapio(1));
+        Assert.False(cardapio.GetProperty("aberta").GetBoolean());
+        Assert.Contains("A loja está fechada agora", Mensagem(await Publico(db).Pedir(1, PedidoComBairro(lanche, 2, "Centro", idade: true))));
+    }
+
+    [Fact]
+    public async Task Dona_salva_bairros_horario_e_minimo()
+    {
+        var (db, _) = await Lanchonete();
+        var loja = new PedidoOnlineController(db) { ControllerContext = Contexto("dona") };
+        var regras = new RegrasEntregaRequest(25, new() { new(" Centro ", 5), new("Vila Nova", 7) }, null,
+            new() { new(5, "18:00", "02:00"), new(6, "18:00", "02:00") }, true);
+        Json(await loja.Salvar(1, new ConfigPedidoOnlineRequest(true, true, true, true, null, Entrega: regras)));
+        var c = await db.ConfiguracoesPedidoOnline.SingleAsync();
+        Assert.Equal(25m, c.PedidoMinimo);
+        Assert.True(c.ConfirmarIdade);
+        Assert.Equal("Centro", RegrasDaEntrega.LerBairros(c.TaxasPorBairroJson)[0].Bairro);
+        Assert.Equal(2, RegrasDaEntrega.LerHorarios(c.HorariosJson)!.Count);
+
+        var repetido = new RegrasEntregaRequest(null, new() { new("Centro", 5), new("centro", 6) }, null, null, false);
+        Assert.IsType<BadRequestObjectResult>(await loja.Salvar(1, new ConfigPedidoOnlineRequest(true, true, true, true, null, Entrega: repetido)));
     }
 }

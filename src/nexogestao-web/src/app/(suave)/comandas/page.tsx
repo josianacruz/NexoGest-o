@@ -69,6 +69,8 @@ interface Comanda {
   nomeCliente?: string | null;
   dataAbertura: string;
   itens: ItemComanda[];
+  taxaEntrega?: number; // pedido do site com entrega: entra no total
+  bairro?: string | null;
   // Pedido feito pelo cliente no site (Origem "Site"). Na comanda do balcão vêm vazios.
   origem?: "Balcao" | "Site";
   celular?: string | null;
@@ -511,7 +513,7 @@ export default function ComandasPage() {
 
   const comandaAberta = comandas.find((c) => c.id === comandaAbertaId) ?? null;
   const subtotalAberta = comandaAberta
-    ? comandaAberta.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0)
+    ? comandaAberta.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0) + (comandaAberta.taxaEntrega ?? 0)
     : 0;
   const descontoDaComanda = calcularDescontoNoTotal(subtotalAberta, descontoTexto, tipoDesconto);
   // Total que a pessoa paga: já com o desconto (é o que vai para o Pix, o troco e o fiado).
@@ -763,7 +765,7 @@ export default function ComandasPage() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {comandasFiltradas.map((c) => {
-              const total = c.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0);
+              const total = c.itens.reduce((soma, i) => soma + subtotalDoItem(i), 0) + (c.taxaEntrega ?? 0);
               const qtdItens = c.itens.reduce((soma, i) => soma + i.quantidade, 0);
               const selecionada = selecionadas.includes(c.id);
               return (
@@ -948,6 +950,14 @@ export default function ComandasPage() {
                         </td>
                       </tr>
                     ))}
+                    {!!comandaAberta.taxaEntrega && comandaAberta.taxaEntrega > 0 && (
+                      <tr className="border-t border-black/5 dark:border-white/10">
+                        <td className="py-2 px-3">Taxa de entrega{comandaAberta.bairro ? ` (${comandaAberta.bairro})` : ""}</td>
+                        <td />
+                        <td className="py-2 px-3 text-right font-medium">{reais(comandaAberta.taxaEntrega)}</td>
+                        <td />
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>

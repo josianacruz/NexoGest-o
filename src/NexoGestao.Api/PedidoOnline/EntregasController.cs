@@ -46,6 +46,8 @@ public class EntregasController : TenantControllerBase
                 c.NomeCliente,
                 c.Celular,
                 c.Endereco,
+                c.Bairro,
+                c.TaxaEntrega,
                 c.Observacao,
                 c.Etapa,
                 c.Status,
@@ -74,6 +76,8 @@ public class EntregasController : TenantControllerBase
             c.NomeCliente,
             c.Celular,
             c.Endereco,
+            c.Bairro,
+            c.TaxaEntrega,
             c.Observacao,
             c.Etapa,
             fechada = c.Status == StatusComanda.Fechada,
@@ -91,7 +95,7 @@ public class EntregasController : TenantControllerBase
                            && c.LocalizacaoEm is { } em && DateTime.UtcNow - em <= EntregaPublicaController.TempoDoPontoValer
                 ? new { latitude = lat, longitude = lng, em = c.LocalizacaoEm }
                 : null,
-            total = c.Itens.Sum(i => PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade)),
+            total = c.TaxaEntrega + c.Itens.Sum(i => PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade)),
         }).ToList();
 
         // Nomes já usados nos últimos 30 dias, para a loja escolher o motoboy com um toque.
@@ -159,6 +163,7 @@ public class EntregasController : TenantControllerBase
                 c.DataAbertura,
                 c.SaiuEm,
                 c.EntregueEm,
+                c.TaxaEntrega,
                 Itens = c.Itens.Select(i => new { i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson }).ToList(),
             })
             .Take(2000)
@@ -175,7 +180,7 @@ public class EntregasController : TenantControllerBase
             c.EntregueEm,
             Minutos(c.SaiuEm, c.EntregueEm),
             Minutos(c.DataAbertura, c.EntregueEm),
-            c.Itens.Sum(i => PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade)))).ToList();
+            c.TaxaEntrega + c.Itens.Sum(i => PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade)))).ToList();
 
         return Ok(new
         {

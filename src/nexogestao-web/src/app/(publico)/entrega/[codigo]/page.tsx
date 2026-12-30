@@ -87,6 +87,7 @@ export default function EntregaPage() {
         <div>
           <p className={`text-sm ${E.suave}`}>Endereço</p>
           <p className={`text-lg ${E.texto}`}>{e.endereco}</p>
+          {e.bairro && !e.endereco?.toLowerCase().includes(e.bairro.toLowerCase()) && <p className={`text-sm ${E.texto}`}>Bairro: {e.bairro}</p>}
           {e.observacao && <p className={`mt-1 text-sm ${E.texto}`}>Obs.: {e.observacao}</p>}
         </div>
         {mapa && (
@@ -108,6 +109,7 @@ export default function EntregaPage() {
               {i.quantidade}x {i.nome}
             </li>
           ))}
+          {!!e.taxaEntrega && e.taxaEntrega > 0 && <li className={`text-sm ${E.suave}`}>+ taxa de entrega (já está no total)</li>}
         </ul>
         <p className={`mt-3 border-t border-[#EADFD6] pt-3 font-semibold ${E.texto}`}>
           {pagamentoParaOMotoboy({ pagarPorPix: !!e.pagarPorPix, clienteAvisouPix: !!e.clienteAvisouPix, jaPago: !!e.jaPago, total: e.total ?? 0 })}

@@ -16,5 +16,14 @@ public class ConfiguracaoPedidoOnline
     public bool ConfirmarPrimeiroPedidoDaMesa { get; set; } = true;
     // Link do cardápio com o nome da loja (site/deposito-mg). Gerado do nome quando liga; a dona pode trocar. Único.
     public string? LinkDaLoja { get; set; }
+    // Entrega: pedido mínimo (só a soma dos itens), taxa por bairro (JSON [{bairro, taxa}]) e a taxa para os bairros
+    // fora da lista (sem valor com lista = não entrega fora; sem lista = taxa única para todos, ou sem taxa).
+    public decimal? PedidoMinimo { get; set; }
+    public string? TaxasPorBairroJson { get; set; }
+    public decimal? TaxaOutrosBairros { get; set; }
+    // Horário de funcionamento (JSON [{dia, abre, fecha}], 0 = domingo). Sem valor: recebe a qualquer hora.
+    public string? HorariosJson { get; set; }
+    // Bebida alcoólica: o cliente confirma que tem 18 anos ou mais antes de mandar o pedido.
+    public bool ConfirmarIdade { get; set; }
     public string? CorCardapio { get; set; } // cor do cardápio escolhida pela dona, "#RRGGBB"; sem cor, o cardápio sugere pela foto do produto // ex.: "Entrega só no bairro Centro" ou "Taxa de entrega R$ 5 combinada no WhatsApp"
 }

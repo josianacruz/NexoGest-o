@@ -572,6 +572,17 @@ namespace NexoGestao.Api.Migrations
                     b.Property<double?>("LongitudeMotoboy")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("Bairro")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("ConfirmouIdade")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("TaxaEntrega")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime?>("EntregueEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -816,6 +827,25 @@ namespace NexoGestao.Api.Migrations
                     b.Property<string>("LinkDaLoja")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("ConfirmarIdade")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("HorariosJson")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<decimal?>("PedidoMinimo")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("TaxaOutrosBairros")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("TaxasPorBairroJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
 
                     b.HasKey("Id");
 

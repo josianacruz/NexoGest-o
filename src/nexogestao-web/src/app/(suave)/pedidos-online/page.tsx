@@ -15,6 +15,8 @@ import { linkDoCardapio } from "../../../lib/pedidoOnline";
 import { salvarImagem } from "../../../lib/exportarArte";
 import { copiarTexto } from "../../../lib/copiar";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
+import RegrasDaEntregaForm from "./RegrasDaEntregaForm";
+import { formDasRegras, regrasParaSalvar, type FormDaEntrega, type RegrasSalvas } from "../../../lib/regrasDaEntrega";
 
 interface Config {
   ativo: boolean;
@@ -27,6 +29,7 @@ interface Config {
   deposito?: boolean; // depósito: sem "comer no local" nem mesa
   linkDaLoja?: string | null; // nome da loja no link (site/deposito-mg); versão antiga da API não manda
   temPix: boolean;
+  entrega?: RegrasSalvas; // versão antiga da API não manda
 }
 
 const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", corCardapio: null, confirmarPrimeiroPedidoDaMesa: true, temPix: false };
@@ -51,6 +54,7 @@ export default function PedidosOnlinePage() {
   const cartaoRef = useRef<HTMLDivElement>(null);
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
   const [linkSalvo, setLinkSalvo] = useState<string | null>(null);
+  const [regras, setRegras] = useState<FormDaEntrega>(() => formDasRegras(null));
   const origem = typeof window !== "undefined" ? window.location.origin : "";
 
   const token = () => (typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null);
@@ -74,6 +78,7 @@ export default function PedidosOnlinePage() {
           const d = (await r.json()) as Config;
           setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
           setLinkSalvo(d.linkDaLoja ?? null);
+          setRegras(formDasRegras(d.entrega, d.deposito));
         }
       } finally {
         setCarregando(false);
@@ -118,6 +123,8 @@ export default function PedidosOnlinePage() {
   async function salvar() {
     const t = token();
     if (!t || !empresaId || salvando) return;
+    const convertidas = regrasParaSalvar(regras);
+    if ("erro" in convertidas) return setErro(convertidas.erro);
     setSalvando(true);
     setErro(null);
     setOk(null);
@@ -125,12 +132,13 @@ export default function PedidosOnlinePage() {
       const r = await fetch(`${API_URL}/api/empresas/${empresaId}/pedido-online`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
-        body: JSON.stringify({ ...c, linkDaLoja: c.linkDaLoja?.trim() ? c.linkDaLoja.trim() : null }),
+        body: JSON.stringify({ ...c, linkDaLoja: c.linkDaLoja?.trim() ? c.linkDaLoja.trim() : null, entrega: c.entrega === undefined ? undefined : convertidas.regras }),
       });
       const d = await r.json().catch(() => null);
       if (!r.ok) return setErro(d?.mensagem ?? "Não foi possível salvar.");
       setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
       setLinkSalvo(d.linkDaLoja ?? null);
+      if (d.entrega) setRegras(formDasRegras(d.entrega, d.deposito));
       setOk(d.ativo ? "Salvo. Os clientes já podem pedir pelo link." : "Salvo. O pedido pelo site está desligado.");
     } finally {
       setSalvando(false);
@@ -231,6 +239,8 @@ export default function PedidosOnlinePage() {
                 <input value={c.aviso ?? ""} onChange={escrever("aviso")} maxLength={200} placeholder="Ex.: Entrega só no Centro, taxa combinada no WhatsApp" className={inputStyle} />
               </div>
             </section>
+
+            {c.entrega !== undefined && <RegrasDaEntregaForm f={regras} mudar={setRegras} entrega={c.aceitaEntrega} />}
 
             <button onClick={salvar} disabled={salvando} className={botaoPrimario}>
               {salvando ? "Salvando…" : "Salvar"}

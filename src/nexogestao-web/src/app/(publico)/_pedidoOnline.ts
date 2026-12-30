@@ -54,6 +54,8 @@ export interface PedidoAcompanhado {
   pagarPorPix: boolean;
   clienteAvisouPix: boolean;
   itens: { produtoId?: number; nome: string; quantidade: number; preco: number; subtotal: number }[];
+  taxaEntrega?: number; // já somada no total
+  bairro?: string | null;
   total: number;
   pix: { copiaECola: string; recebedor: string } | null;
   // Mesa pelo QR Code (versão antiga da API não manda): a mesa tem uma conta só.
@@ -88,8 +90,10 @@ export interface EntregaDoMotoboy {
   nomeCliente?: string | null;
   celular?: string | null;
   endereco?: string | null;
+  bairro?: string | null;
   observacao?: string | null;
   itens?: { nome: string; quantidade: number }[];
+  taxaEntrega?: number;
   total?: number;
   pagarPorPix?: boolean;
   clienteAvisouPix?: boolean;
