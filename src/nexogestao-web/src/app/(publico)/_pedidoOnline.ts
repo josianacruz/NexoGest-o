@@ -42,6 +42,7 @@ export const enviarPedidoOnline = (empresaId: number, corpo: ReturnType<typeof c
 export interface PedidoAcompanhado {
   loja: { nome: string; whatsApp: string | null };
   empresaId?: number; // versão antiga da API não manda
+  deposito?: boolean; // depósito: "separando" em vez de "preparando"
   podeMudar?: boolean; // a loja ainda não começou: o cliente pode voltar e mudar
   numero: number;
   status: "Recebido" | "Concluido";

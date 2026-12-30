@@ -26,6 +26,7 @@ export interface CardapioOnline {
   aviso: string | null;
   corCardapio?: string | null; // cor escolhida pela dona; sem cor, o cardápio sugere pela foto do produto
   linkDaLoja?: string | null; // nome da loja no endereço (site/deposito-mg); versão antiga da API não manda
+  deposito?: boolean; // depósito de bebidas: sem "comer aqui", com troco e palavras de bebida
   modos: { noLocal: boolean; retirar: boolean; entrega: boolean };
   temPix: boolean;
   itens: ItemCardapio[];

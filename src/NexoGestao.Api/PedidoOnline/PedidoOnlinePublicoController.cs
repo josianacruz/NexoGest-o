@@ -60,10 +60,14 @@ public class PedidoOnlinePublicoController : ControllerBase
         if (!liberado)
             return null;
         var config = await Context.ConfiguracoesPedidoOnline.AsNoTracking().FirstOrDefaultAsync(c => c.EmpresaId == empresaId);
-        if (config is null || !config.Ativo || !(config.AceitaNoLocal || config.AceitaRetirar || config.AceitaEntrega))
+        if (config is null || !config.Ativo || !(ComerNoLocal(empresa, config) || config.AceitaRetirar || config.AceitaEntrega))
             return null;
         return (empresa, config);
     }
+
+    // Depósito (Comércio): entrega ou retirada de bebida, não tem "comer aqui". Lanchonete, bar e restaurante seguem a dona.
+    internal static bool EhDeposito(Empresa e) => e.TipoNegocio == TipoNegocio.Comercio;
+    internal static bool ComerNoLocal(Empresa e, ConfiguracaoPedidoOnline c) => c.AceitaNoLocal && !EhDeposito(e);
 
     [HttpGet("{empresaId:int}")]
     [EnableRateLimiting("publico-leitura")]
@@ -106,7 +110,8 @@ public class PedidoOnlinePublicoController : ControllerBase
             config.Aviso,
             corCardapio = config.CorCardapio,
             linkDaLoja = config.LinkDaLoja,
-            modos = new { noLocal = config.AceitaNoLocal, retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
+            modos = new { noLocal = ComerNoLocal(empresa, config), retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
+            deposito = EhDeposito(empresa),
             temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
             itens,
         });
@@ -158,7 +163,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         var loja = await LojaAbertaAsync(empresaId);
         if (loja is null)
             return NotFound(new { mensagem = "Esta loja não está recebendo pedidos pelo site agora." });
-        var (_, config) = loja.Value;
+        var (empresaDoPedido, config) = loja.Value;
 
         var nome = Cortar(request.NomeCliente, 80);
         if (nome is null)
@@ -169,7 +174,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             return BadRequest(new { mensagem = "Escolha como quer receber o pedido." });
         var aceito = modo switch
         {
-            ModoPedido.NoLocal => config.AceitaNoLocal,
+            ModoPedido.NoLocal => ComerNoLocal(empresaDoPedido, config),
             ModoPedido.Retirar => config.AceitaRetirar,
             _ => config.AceitaEntrega,
         };
@@ -410,6 +415,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         {
             loja = new { empresa.Nome, empresa.WhatsApp },
             empresaId = comanda.EmpresaId, // para o "← Mudar o pedido" voltar ao cardápio certo
+            deposito = EhDeposito(empresa), // depósito: "separando" em vez de "preparando"
             podeMudar = PodeMudar(comanda, DateTime.UtcNow),
             comanda.Numero,
             status = aberta ? "Recebido" : "Concluido",

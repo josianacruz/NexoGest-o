@@ -41,7 +41,8 @@ public class PedidoOnlineController : TenantControllerBase
             await LinkDaLoja.GarantirAsync(Context, config, nome);
             await Context.SaveChangesAsync();
         }
-        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
+        var tipo = await Context.Empresas.AsNoTracking().Where(e => e.Id == autorizada.Value).Select(e => e.TipoNegocio).FirstAsync();
+        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null, tipo == TipoNegocio.Comercio));
     }
 
     [HttpPut]
@@ -53,8 +54,9 @@ public class PedidoOnlineController : TenantControllerBase
         var empresa = await Context.Empresas.FirstAsync(e => e.Id == autorizada.Value);
         if (empresa.TipoNegocio == TipoNegocio.Beleza)
             return BadRequest(new { mensagem = "No salão o pedido pelo celular fica na página de agendar." });
-        if (request.Ativo && !(request.AceitaNoLocal || request.AceitaRetirar || request.AceitaEntrega))
-            return BadRequest(new { mensagem = "Escolha pelo menos um jeito de o cliente receber o pedido." });
+        var deposito = empresa.TipoNegocio == TipoNegocio.Comercio; // depósito não tem "comer aqui"
+        if (request.Ativo && !((request.AceitaNoLocal && !deposito) || request.AceitaRetirar || request.AceitaEntrega))
+            return BadRequest(new { mensagem = deposito ? "Escolha Retirar ou Entrega para o cliente receber o pedido." : "Escolha pelo menos um jeito de o cliente receber o pedido." });
 
         var config = await Context.ConfiguracoesPedidoOnline.FirstOrDefaultAsync(c => c.EmpresaId == autorizada.Value);
         if (config is null)
@@ -85,11 +87,12 @@ public class PedidoOnlineController : TenantControllerBase
         }
         await PedidoOnline.LinkDaLoja.GarantirAsync(Context, config, empresa.Nome);
         await Context.SaveChangesAsync();
-        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null));
+        return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null, deposito));
     }
 
-    private static object Resposta(ConfiguracaoPedidoOnline c, bool temPix) => new
+    private static object Resposta(ConfiguracaoPedidoOnline c, bool temPix, bool deposito = false) => new
     {
+        Deposito = deposito,
         c.Ativo,
         c.AceitaNoLocal,
         c.AceitaRetirar,
