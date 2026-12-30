@@ -125,6 +125,18 @@ export async function confirmarAgendamento(empresaId: number, corpo: { servicoId
   }
 }
 
+// Dia cheio: a cliente entra na lista de espera daquele dia (o salão avisa pelo WhatsApp se abrir um horário).
+export async function entrarNaListaDeEspera(empresaId: number, corpo: { servicoId: number; data: string; periodo: string | null; nomeCliente: string; celular: string }) {
+  try {
+    const res = await apiFetch(`${base(empresaId)}/espera`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    if (!res.ok) return { ok: false as const, mensagem: await mensagemDeErro(res, "Não foi possível entrar na lista de espera.") };
+    const j = (await res.json()) as { jaEstava?: boolean };
+    return { ok: true as const, jaEstava: !!j.jaEstava };
+  } catch (e) {
+    return { ok: false as const, mensagem: e instanceof FalhaDeRede ? e.message : "Não foi possível entrar na lista de espera. Tente de novo." };
+  }
+}
+
 // Baixa a tabela de preços completa em PDF (gerado no celular da cliente; o servidor só entrega a lista).
 export async function baixarTabelaPdf(empresaId: number, loja: Loja, linkAgendar: string) {
   const { servicos } = paginaEmCache(empresaId, true) ?? (await buscarPagina(empresaId, true));

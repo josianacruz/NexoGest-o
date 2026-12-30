@@ -24,6 +24,7 @@ import {
 import Sucesso, { type Reserva } from "./Sucesso";
 import EnvioDeFotos from "./EnvioDeFotos";
 import NaGeladeira from "./NaGeladeira";
+import ListaDeEspera from "./ListaDeEspera";
 import { filtrarNomeDePessoa, mascaraTelefone } from "../../../../lib/campos";
 
 type Passo = 1 | 2 | 3;
@@ -349,7 +350,10 @@ export default function AgendarPage() {
                 ))}
               </ul>
             ) : horarios.length === 0 ? (
-              <p className={`${E.cartao} p-5 text-center ${E.suave}`}>Sem horários neste dia. Toque em outro dia acima.</p>
+              <>
+                <p className={`${E.cartao} p-5 text-center ${E.suave}`}>Sem horários neste dia. Toque em outro dia acima ou entre na lista de espera.</p>
+                <ListaDeEspera key={dia} aberta empresaId={empresaId} servicoId={servico.id} dia={dia} nomeLoja={loja.nome} nome={nome} celular={celular} aoMudarNome={setNome} aoMudarCelular={setCelular} />
+              </>
             ) : (
               <ul className="grid grid-cols-3 gap-3">
                 {horarios.map((h) => (
@@ -367,6 +371,9 @@ export default function AgendarPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {horarios && horarios.length > 0 && (
+              <ListaDeEspera key={dia} empresaId={empresaId} servicoId={servico.id} dia={dia} nomeLoja={loja.nome} nome={nome} celular={celular} aoMudarNome={setNome} aoMudarCelular={setCelular} />
             )}
           </div>
         </section>
