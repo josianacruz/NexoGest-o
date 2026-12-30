@@ -93,8 +93,8 @@ export function itemAparece(i: ItemDoMenu, e: EmpresaDoMenu): boolean {
     if (!temModulo) return false;
     if (i.chave === "Comandas" && !e.comandasHabilitadas) return false;
   }
-  // Depósito usa o módulo Comandas só pela entrega: Cozinha e Comandas são do restaurante.
-  if ((i.href === "/cozinha" || i.href === "/comandas") && e.tipoNegocio !== "Alimentacao") return false;
+  // Cozinha é do restaurante. O depósito tem Comandas (mesa, copão, conta aberta) e Entregas, como o card do ramo promete.
+  if (i.href === "/cozinha" && e.tipoNegocio !== "Alimentacao") return false;
   // Depósito (Comércio com Comandas pela entrega): Interesses é da loja/revenda; agenda, contas,
   // cardápio e serviços são do salão/serviços; afiliados não é do depósito.
   const deposito = e.tipoNegocio === "Comercio" && e.modulos.includes("Comandas");
@@ -120,7 +120,7 @@ export interface BotaoDeBaixo {
 // Os botões fixos embaixo no celular: Início, o dia a dia do ramo e "Mais" (que abre o menu completo).
 //  - Salão: Agenda e Contas (fechar a conta de quem foi atendida).
 //  - Serviços com venda: Agenda e Vender.
-//  - Lanchonete/bar: Comandas, Vender e Entregas. Depósito: Vender, Entregas e Clientes.
+//  - Lanchonete/bar e depósito: Comandas, Vender e Entregas.
 //  - Loja/revenda: Vender e Clientes.
 // Só entra botão de tela que o menu mostra para esta loja; se faltar, entra Clientes ou Quem me deve (Cobranças).
 export function botoesDeBaixo(e: EmpresaDoMenu): BotaoDeBaixo[] {
