@@ -16,7 +16,12 @@ public record ConfigPedidoOnlineRequest(
     string? Aviso,
     string? CorCardapio = null,
     bool? ConfirmarPrimeiroPedidoDaMesa = null, // sem valor (tela antiga): fica como estava
-    string? LinkDaLoja = null); // sem valor: fica como estava (ou é gerado pelo nome da loja)
+    string? LinkDaLoja = null, // sem valor: fica como estava (ou é gerado pelo nome da loja)
+    RegrasEntregaRequest? Entrega = null); // sem valor (tela antiga): fica como estava
+
+// Pedido mínimo, bairros com taxa, taxa dos outros bairros, horário (null = a qualquer hora) e confirmação de 18 anos.
+public record RegrasEntregaRequest(decimal? PedidoMinimo, List<TaxaDoBairro>? Bairros, decimal? TaxaOutrosBairros,
+    List<HorarioDoDia>? Horarios, bool ConfirmarIdade);
 
 // A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
 [ApiController]
@@ -42,6 +47,8 @@ public class PedidoOnlineController : TenantControllerBase
             await Context.SaveChangesAsync();
         }
         var tipo = await Context.Empresas.AsNoTracking().Where(e => e.Id == autorizada.Value).Select(e => e.TipoNegocio).FirstAsync();
+        if (config.Id == 0 && tipo == TipoNegocio.Comercio)
+            config.ConfirmarIdade = true; // depósito começa pedindo a confirmação de 18 anos
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null, tipo == TipoNegocio.Comercio));
     }
 
@@ -85,6 +92,22 @@ public class PedidoOnlineController : TenantControllerBase
                 return BadRequest(new { mensagem = "Esse link já é de outra loja. Tente com o nome da cidade ou do bairro junto." });
             config.LinkDaLoja = link;
         }
+        if (request.Entrega is { } regras)
+        {
+            if (regras.PedidoMinimo is < 0 or > 10000)
+                return BadRequest(new { mensagem = "Confira o pedido mínimo." });
+            if (regras.TaxaOutrosBairros is < 0 or > RegrasDaEntrega.TaxaMaxima)
+                return BadRequest(new { mensagem = $"A taxa precisa ficar entre R$ 0 e R$ {RegrasDaEntrega.TaxaMaxima:0}." });
+            if (RegrasDaEntrega.Validar(regras.Bairros, out var bairros) is { } erroBairro)
+                return BadRequest(new { mensagem = erroBairro });
+            if (RegrasDaEntrega.Validar(regras.Horarios, out var horarios) is { } erroHorario)
+                return BadRequest(new { mensagem = erroHorario });
+            config.PedidoMinimo = regras.PedidoMinimo is > 0 ? Math.Round(regras.PedidoMinimo.Value, 2) : null;
+            config.TaxasPorBairroJson = RegrasDaEntrega.EscreverBairros(bairros);
+            config.TaxaOutrosBairros = regras.TaxaOutrosBairros is { } t ? Math.Round(t, 2) : null;
+            config.HorariosJson = RegrasDaEntrega.EscreverHorarios(horarios);
+            config.ConfirmarIdade = regras.ConfirmarIdade;
+        }
         await PedidoOnline.LinkDaLoja.GarantirAsync(Context, config, empresa.Nome);
         await Context.SaveChangesAsync();
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null, deposito));
@@ -102,5 +125,13 @@ public class PedidoOnlineController : TenantControllerBase
         c.ConfirmarPrimeiroPedidoDaMesa,
         c.LinkDaLoja,
         TemPix = temPix,
+        Entrega = new
+        {
+            c.PedidoMinimo,
+            Bairros = RegrasDaEntrega.LerBairros(c.TaxasPorBairroJson),
+            c.TaxaOutrosBairros,
+            Horarios = RegrasDaEntrega.LerHorarios(c.HorariosJson),
+            c.ConfirmarIdade,
+        },
     };
 }

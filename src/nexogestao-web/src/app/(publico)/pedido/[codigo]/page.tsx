@@ -132,6 +132,7 @@ export default function PedidoPage() {
             endereco: extras.endereco,
             observacao: extras.observacao,
             itens: pedido.itens,
+            taxaEntrega: pedido.taxaEntrega,
             total: pedido.total,
             pagamento: fraseDoPagamento(pedido.pagarPorPix, pedido.modo).replace(/^Pagamento: /, ""),
             link: typeof window !== "undefined" ? linkDoPedido(window.location.origin, codigo) : null,
@@ -242,6 +243,12 @@ export default function PedidoPage() {
               <span>{brl(i.subtotal)}</span>
             </li>
           ))}
+          {!!pedido.taxaEntrega && pedido.taxaEntrega > 0 && (
+            <li className={`flex justify-between gap-3 ${E.texto}`}>
+              <span>Taxa de entrega{pedido.bairro ? ` (${pedido.bairro})` : ""}</span>
+              <span>{brl(pedido.taxaEntrega)}</span>
+            </li>
+          )}
         </ul>
         <p className={`mt-3 flex justify-between border-t border-[#EADFD6] pt-3 text-lg font-semibold ${E.texto}`}>
           <span>Total</span>

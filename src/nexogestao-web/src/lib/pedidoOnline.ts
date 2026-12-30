@@ -30,6 +30,50 @@ export interface CardapioOnline {
   modos: { noLocal: boolean; retirar: boolean; entrega: boolean };
   temPix: boolean;
   itens: ItemCardapio[];
+  // Versão antiga da API não manda: sem horário (sempre aberta), sem taxa, sem mínimo e sem pedir a idade.
+  aberta?: boolean;
+  quandoAbre?: string | null; // "Abre hoje às 18:00."
+  confirmarIdade?: boolean;
+  entrega?: RegrasDaEntrega | null;
+}
+
+export interface TaxaDoBairro {
+  bairro: string;
+  taxa: number;
+}
+
+export interface RegrasDaEntrega {
+  pedidoMinimo?: number | null;
+  bairros: TaxaDoBairro[];
+  taxaOutrosBairros?: number | null; // com lista: null = não entrega fora; sem lista: taxa única (null = sem taxa)
+}
+
+// Igual ao servidor: sem diferença de maiúscula nem de acento.
+export const mesmoBairro = (a: string, b: string) =>
+  a.trim().localeCompare(b.trim(), "pt-BR", { sensitivity: "base" }) === 0;
+
+// Taxa da entrega para o bairro do cliente. null = a loja não entrega nesse bairro; undefined = ainda não escolheu.
+export function taxaDaEntrega(regras: RegrasDaEntrega | null | undefined, bairro: string): number | null | undefined {
+  if (!regras) return 0;
+  if (regras.bairros.length === 0) return regras.taxaOutrosBairros ?? 0;
+  if (!bairro.trim()) return undefined;
+  const achado = regras.bairros.find((b) => mesmoBairro(b.bairro, bairro));
+  if (achado) return achado.taxa;
+  return regras.taxaOutrosBairros ?? null;
+}
+
+// Quanto falta para o pedido mínimo da entrega (0 = já passou). O mínimo conta só os itens.
+export function faltaParaOMinimo(regras: RegrasDaEntrega | null | undefined, valorDosItens: number): number {
+  const minimo = regras?.pedidoMinimo ?? 0;
+  return minimo > 0 && valorDosItens < minimo ? Math.round((minimo - valorDosItens) * 100) / 100 : 0;
+}
+
+// "5,50" ou "5.50" -> 5.5. Vazio ou inválido -> null.
+export function lerReais(texto: string): number | null {
+  const limpo = texto.replace(/[^\d,.]/g, "");
+  if (!limpo) return null;
+  const n = Number(limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
 export interface DadosDoCliente {
@@ -204,7 +248,7 @@ export function temAlgoParaGuardar(qtd: Quantidades, d: DadosDoCliente): boolean
 // Só manda o que ainda está na lista (um item que saiu do cardápio não vai junto).
 // mesaDoQr: a mesa que veio no QR Code (o pedido entra na conta da mesa). chave: a mesma em cada nova tentativa do
 // mesmo envio, para um toque duplo não somar duas vezes.
-export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente, trocarCodigo?: string | null, extra: { mesaDoQr?: string | null; chave?: string | null } = {}) {
+export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente, trocarCodigo?: string | null, extra: { mesaDoQr?: string | null; chave?: string | null; confirmouIdade?: boolean } = {}) {
   const daMesa = pagaNoFimDaMesa(d, extra.mesaDoQr);
   return {
     nomeCliente: d.nome.trim(),
@@ -218,6 +262,8 @@ export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[],
     trocarCodigo: trocarCodigo ?? null,
     chave: extra.chave ?? null,
     mesaDoQrCode: daMesa,
+    bairro: d.modo === "Entrega" ? d.bairro.trim() || null : null,
+    confirmouIdade: extra.confirmouIdade === true,
   };
 }
 
@@ -264,6 +310,7 @@ export interface ResumoParaALoja {
   endereco?: string | null;
   observacao?: string | null;
   itens: { nome: string; quantidade: number; subtotal: number }[];
+  taxaEntrega?: number | null;
   total: number;
   pagamento: string; // frase pronta, ex.: "Pix agora"
   link?: string | null; // página do pedido, para a loja e o cliente acompanharem
@@ -276,6 +323,7 @@ export function mensagemDoPedidoParaALoja(p: ResumoParaALoja): string {
   if (p.nomeCliente?.trim()) linhas.push(`Cliente: ${p.nomeCliente.trim()}`);
   linhas.push("");
   for (const i of p.itens) linhas.push(`${i.quantidade}x ${i.nome} — ${reais(i.subtotal)}`);
+  if (p.taxaEntrega && p.taxaEntrega > 0) linhas.push(`Taxa de entrega — ${reais(p.taxaEntrega)}`);
   linhas.push("", `*Total: ${reais(p.total)}*`);
   if (p.modo) linhas.push(`${NOMES_DOS_MODOS[p.modo]}${p.modo === "NoLocal" && p.mesa?.trim() ? `, mesa ${p.mesa.trim()}` : ""}`);
   if (p.modo === "Entrega" && p.endereco?.trim()) linhas.push(`Endereço: ${p.endereco.trim()}`);

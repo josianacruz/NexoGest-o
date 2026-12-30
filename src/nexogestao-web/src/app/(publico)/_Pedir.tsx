@@ -10,6 +10,9 @@ import {
   CHAVE_VEIO_DO_CARDAPIO,
   DADOS_VAZIOS,
   chaveDaMensagem,
+  faltaParaOMinimo,
+  mesmoBairro,
+  taxaDaEntrega,
   filtrarItens,
   NOMES_DOS_MODOS,
   chaveDoRascunho,
@@ -101,6 +104,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
   const [erro, setErro] = useState<string | null>(null);
   const [procura, setProcura] = useState("");
   const [troco, setTroco] = useState(""); // depósito: troco para quanto, quando paga em dinheiro na entrega
+  const [maiorDeIdade, setMaiorDeIdade] = useState(false); // marcou "tenho 18 anos ou mais" (quando a loja pede)
+  const [outroBairro, setOutroBairro] = useState(false); // escolheu "Outro bairro" na lista da loja
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
   // Mesa que veio no QR Code colado na mesa: fica travada e o pedido entra na conta da mesa.
   const [mesaDoQr, setMesaDoQr] = useState("");
@@ -220,6 +225,15 @@ function Pedir({ empresaId }: { empresaId: number }) {
   const pagamento = opcoesDePagamento(dados.modo);
   const daMesa = pagaNoFimDaMesa(dados, mesaDoQr);
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
+  // Entrega: taxa do bairro, pedido mínimo e horário da loja (o servidor confere de novo ao receber).
+  const regras = cardapio.entrega ?? null;
+  const naEntrega = dados.modo === "Entrega";
+  const listaDeBairros = regras?.bairros ?? [];
+  const taxa = naEntrega ? taxaDaEntrega(regras, dados.bairro) : 0;
+  const faltaMinimo = naEntrega ? faltaParaOMinimo(regras, total.valor) : 0;
+  const aberta = cardapio.aberta !== false;
+  const taxaConhecida = naEntrega && typeof taxa === "number" && taxa > 0 ? taxa : 0;
+  const bairroDaLista = listaDeBairros.find((b) => mesmoBairro(b.bairro, dados.bairro));
 
   // Digitou o CEP completo: preenche rua e bairro separados (a pessoa só põe o número).
   async function mudarCep(valor: string) {
@@ -232,7 +246,9 @@ function Pedir({ empresaId }: { empresaId: number }) {
     setDados((d) => {
       const rua = partes.rua && (!d.endereco.trim() || d.endereco === ruaAutomatica.current) ? partes.rua : d.endereco;
       ruaAutomatica.current = partes.rua;
-      return { ...d, endereco: rua, bairro: partes.bairro || d.bairro, cidadeUf: partes.cidadeUf };
+      // Bairro do CEP com o nome igual ao da lista da loja (a taxa vem dele).
+      const doCep = partes.bairro ? (listaDeBairros.find((b) => mesmoBairro(b.bairro, partes.bairro!))?.bairro ?? partes.bairro) : "";
+      return { ...d, endereco: rua, bairro: doCep || d.bairro, cidadeUf: partes.cidadeUf };
     });
     setAvisoCep("Endereço preenchido. Confira e ponha o número da casa.");
   }
@@ -271,8 +287,12 @@ function Pedir({ empresaId }: { empresaId: number }) {
 
   async function enviar() {
     if (!cardapio) return;
+    if (!aberta && !enviado) return setErro(`A loja está fechada agora.${cardapio.quandoAbre ? ` ${cardapio.quandoAbre}` : ""}`);
     const falta = oQueFalta(dados, total.unidades, cardapio.temPix, mesaDoQr);
     if (falta) return setErro(falta);
+    if (naEntrega && taxa === null) return setErro("A loja não entrega nesse bairro. Escolha retirar ou fale com a loja.");
+    if (faltaMinimo > 0) return setErro(`O pedido mínimo para entrega é ${brl(regras?.pedidoMinimo ?? 0)}. Falta ${brl(faltaMinimo)}.`);
+    if (cardapio.confirmarIdade && !maiorDeIdade) return setErro("Confirme que você tem 18 anos ou mais para pedir.");
     // Depósito: o troco vai junto da observação, para a loja e o motoboy verem.
     const trocoLimpo = troco.replace(/[^\d,.]/g, "").slice(0, 10);
     const dadosParaMandar =
@@ -283,7 +303,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
     setErro(null);
     setNaoMuda(null);
     if (!chaveDoEnvio.current) chaveDoEnvio.current = novaChave();
-    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current }));
+    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current, confirmouIdade: maiorDeIdade }));
     if (!r.ok) {
       setEnviando(false);
       if (r.pedidoQueNaoMuda) setNaoMuda(r.pedidoQueNaoMuda);
@@ -322,6 +342,12 @@ function Pedir({ empresaId }: { empresaId: number }) {
         {slogan && <p className={`mt-1 ${E.suave}`}>{slogan}</p>}
         {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
         {mesaDoQr && <p className={`mt-3 ${E.ok}`}>Mesa {mesaDoQr}: o que você pedir entra na conta desta mesa.</p>}
+        {!aberta && (
+          <p className={`mt-3 ${E.erro}`} role="status">
+            Fechado agora.{cardapio.quandoAbre ? ` ${cardapio.quandoAbre}` : ""} Dá para olhar o cardápio.
+          </p>
+        )}
+        {regras?.pedidoMinimo ? <p className={`mt-2 text-sm ${E.suave}`}>Pedido mínimo para entrega: {brl(regras.pedidoMinimo)}</p> : null}
       </header>
 
       {enviado ? (
@@ -489,9 +515,46 @@ function Pedir({ empresaId }: { empresaId: number }) {
                 </div>
                 <div className="flex-1">
                   <label className={E.rotulo} htmlFor="bairro">Bairro</label>
-                  <input id="bairro" className={E.campo} value={dados.bairro} maxLength={80} placeholder="Seu bairro" onChange={(e) => mudar("bairro", e.target.value)} />
+                  {listaDeBairros.length > 0 ? (
+                    <select
+                      id="bairro"
+                      className={E.campo}
+                      value={bairroDaLista ? bairroDaLista.bairro : outroBairro || dados.bairro.trim() ? "__outro" : ""}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setOutroBairro(v === "__outro");
+                        mudar("bairro", v === "__outro" || v === "" ? "" : v);
+                      }}
+                    >
+                      <option value="">Escolha o bairro</option>
+                      {listaDeBairros.map((b) => (
+                        <option key={b.bairro} value={b.bairro}>
+                          {b.bairro} · {b.taxa > 0 ? brl(b.taxa) : "grátis"}
+                        </option>
+                      ))}
+                      {regras?.taxaOutrosBairros != null && <option value="__outro">Outro bairro · {brl(regras.taxaOutrosBairros)}</option>}
+                    </select>
+                  ) : (
+                    <input id="bairro" className={E.campo} value={dados.bairro} maxLength={80} placeholder="Seu bairro" onChange={(e) => mudar("bairro", e.target.value)} />
+                  )}
                 </div>
               </div>
+              {listaDeBairros.length > 0 && !bairroDaLista && (outroBairro || dados.bairro.trim() !== "") && (
+                <div>
+                  <label className={E.rotulo} htmlFor="outro-bairro">Qual bairro?</label>
+                  <input id="outro-bairro" className={E.campo} value={dados.bairro} maxLength={60} placeholder="Nome do bairro" onChange={(e) => mudar("bairro", e.target.value)} />
+                </div>
+              )}
+              <p className={`text-sm ${taxa === null ? E.erro : E.suave}`} aria-live="polite">
+                {taxa === null
+                  ? "A loja não entrega nesse bairro. Dá para escolher retirar."
+                  : taxa === undefined
+                    ? "Escolha o bairro para ver a taxa de entrega."
+                    : taxa > 0
+                      ? `Taxa de entrega: ${brl(taxa)}`
+                      : "Entrega sem taxa."}
+                {faltaMinimo > 0 && ` Pedido mínimo para entrega: ${brl(regras?.pedidoMinimo ?? 0)} (faltam ${brl(faltaMinimo)}).`}
+              </p>
             </>
           )}
           <div>
@@ -526,6 +589,12 @@ function Pedir({ empresaId }: { empresaId: number }) {
           ) : (
             <p className={`text-sm ${E.suave}`}>O pagamento é feito direto com a loja ({pagamento.naHora.rotulo.toLowerCase()}).</p>
           )}
+          {cardapio.confirmarIdade && (
+            <label className={`flex items-start gap-3 ${E.texto}`}>
+              <input type="checkbox" className="mt-1 h-5 w-5" checked={maiorDeIdade} onChange={(e) => setMaiorDeIdade(e.target.checked)} />
+              <span>Tenho 18 anos ou mais. A venda de bebida alcoólica para menores de 18 anos é proibida.</span>
+            </label>
+          )}
         </section>
       )}
 
@@ -545,7 +614,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
         <div className="fixed inset-x-0 bottom-0 border-t border-[#EADFD6] bg-[#FAF7F4]/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
           <div className="mx-auto max-w-lg">
             <p className={`mb-2 text-center text-sm ${E.suave}`}>
-              {total.unidades} {total.unidades === 1 ? "item" : "itens"} · <strong className={E.texto}>{brl(total.valor)}</strong>
+              {total.unidades} {total.unidades === 1 ? "item" : "itens"} · <strong className={E.texto}>{brl(total.valor + taxaConhecida)}</strong>
+              {taxaConhecida > 0 && <span> (com {brl(taxaConhecida)} de entrega)</span>}
             </p>
             {abrirForm ? (
               <button type="button" className={E.botaoEscuro} style={{ backgroundColor: corCardapio, color: textoNaCor }} disabled={enviando} onClick={enviar}>

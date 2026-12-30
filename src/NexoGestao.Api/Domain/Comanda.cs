@@ -60,6 +60,9 @@ public class Comanda
     public ModoPedido? Modo { get; set; }
     public string? Mesa { get; set; }
     public string? Endereco { get; set; }
+    public string? Bairro { get; set; } // bairro escolhido na lista da loja (a taxa vem dele)
+    public decimal TaxaEntrega { get; set; } // entra no total da comanda e da venda
+    public bool ConfirmouIdade { get; set; } // o cliente marcou "tenho 18 anos ou mais" ao pedir
     public string? Observacao { get; set; }
     public bool PagarPorPix { get; set; }
     public bool ClienteAvisouPix { get; set; } // o cliente tocou em "Já paguei": a loja ainda confere no banco

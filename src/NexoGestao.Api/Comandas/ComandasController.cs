@@ -107,6 +107,8 @@ public class ComandasController : TenantControllerBase
                 c.Modo,
                 c.Mesa,
                 c.Endereco,
+                c.Bairro,
+                c.TaxaEntrega,
                 c.Observacao,
                 c.PagarPorPix,
                 c.ClienteAvisouPix,
@@ -139,6 +141,8 @@ public class ComandasController : TenantControllerBase
             c.Modo,
             c.Mesa,
             c.Endereco,
+            c.Bairro,
+            c.TaxaEntrega,
             c.Observacao,
             c.PagarPorPix,
             c.ClienteAvisouPix,
@@ -411,6 +415,13 @@ public class ComandasController : TenantControllerBase
                 venda.Itens.Add(new ItemVenda { ProdutoId = produto.Id, Quantidade = qtd, PrecoUnitario = unitario });
                 total += unitario * qtd;
             }
+        }
+        // Taxa de entrega do pedido pelo site entra no total (e aparece como "Taxa de entrega" na venda).
+        if (comanda.TaxaEntrega > 0)
+        {
+            total += comanda.TaxaEntrega;
+            venda.ServicoNome = "Taxa de entrega";
+            venda.ValorServico = comanda.TaxaEntrega;
         }
         // Desconto no total, depois do preço por quantidade.
         var desconto = Math.Round(request.Desconto ?? 0, 2);
