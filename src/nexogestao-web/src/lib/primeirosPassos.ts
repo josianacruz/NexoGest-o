@@ -35,7 +35,8 @@ export function passosIniciais(loja: Loja): PassoInicial[] {
     const comida = tem("Comandas") && loja.comandasHabilitadas !== false && !tem("Interesses");
     const vender = tem("Vendas")
       ? { id: "venda" as const, texto: comida ? "Faça a primeira venda (ou abra uma comanda)" : "Faça a primeira venda", botao: "Fazer uma venda", href: "/vendas?nova=1", tutorial: "/vendas" }
-      : { id: "venda" as const, texto: "Abra a primeira comanda", botao: "Abrir comanda", href: "/comandas", tutorial: "/comandas" };
+      : // App Entrega (sem Vendas): o passo é ligar o pedido pelo site e mandar o link.
+        { id: "venda" as const, texto: "Ligue o pedido pelo site e mande o link da loja para os clientes", botao: "Pedidos pelo site", href: "/pedidos-online", tutorial: "/pedidos-online" };
     return [
       { id: "produto", texto: comida ? "Cadastre um item do cardápio (nome e preço)" : "Cadastre um produto (nome e preço)", botao: comida ? "Cadastrar item" : "Cadastrar produto", href: "/produtos", tutorial: "/produtos" },
       ...(!comida && tem("Clientes") ? [{ id: "cliente" as const, texto: `Cadastre ${uma} (nome e celular)`, botao: "Cadastrar cliente", href: "/clientes", tutorial: "/clientes" }] : []),

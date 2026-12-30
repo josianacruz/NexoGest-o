@@ -7,7 +7,7 @@
 // Regra para quem mexer aqui: só anunciar o que o sistema faz hoje. Nada de depoimento, número de clientes ou preço
 // inventado. Mensagem de WhatsApp é sempre "pronta para enviar": o sistema abre o WhatsApp e quem envia é a dona.
 
-export type PerfilDaLanding = "Salao" | "Alimentacao" | "Loja" | "ServicosGerais";
+export type PerfilDaLanding = "Salao" | "Alimentacao" | "Loja" | "ServicosGerais" | "Deposito" | "Entrega";
 
 export interface RecursoDaLanding {
   icone: string;
@@ -336,6 +336,11 @@ export function perfilDoParametro(valor: string | null | undefined): PerfilDaLan
     loja: "Loja",
     servicos: "ServicosGerais",
     servicosgerais: "ServicosGerais",
+    deposito: "Deposito",
+    entrega: "Entrega",
+    appentrega: "Entrega",
+    "app-entrega": "Entrega",
+    delivery: "Entrega",
   };
   return apelidos[limpo] ?? null;
 }

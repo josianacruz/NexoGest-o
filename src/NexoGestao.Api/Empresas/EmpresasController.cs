@@ -90,6 +90,11 @@ public class EmpresasController : ControllerBase
         var modulosDoPerfil = request.Perfil is not null
             && PerfisDeAcesso.EscolhiveisPelaDona.Contains(request.Perfil, StringComparer.OrdinalIgnoreCase)
             && PerfisDeAcesso.Modulos.TryGetValue(request.Perfil, out var doPerfil) ? doPerfil : null;
+        if (string.Equals(request.Perfil, "Entrega", StringComparison.OrdinalIgnoreCase))
+        {
+            empresa.TipoNegocio = TipoNegocio.Comercio;
+            empresa.ExigirCaixaAberto = false; // App Entrega não tem caixa
+        }
         if (modulosDoPerfil is not null || (request.TipoNegocio is not null && ModulosPadrao.PorTipoNegocio.TryGetValue(request.TipoNegocio.Value, out modulosDoPerfil)))
         {
             var modulos = modulosDoPerfil!;
@@ -307,7 +312,7 @@ public class EmpresasController : ControllerBase
 
         var perfil = PerfisDeAcesso.EscolhiveisPelaDona.FirstOrDefault(p => string.Equals(p, request.Perfil, StringComparison.OrdinalIgnoreCase));
         if (perfil is null)
-            return BadRequest(new { mensagem = "Tipo de negócio inválido. Escolha Beleza, Alimentação, Varejo ou Serviços gerais." });
+            return BadRequest(new { mensagem = "Tipo de negócio inválido. Escolha Beleza, Alimentação, Varejo, Depósito, Serviços gerais ou App Entrega." });
 
         var empresa = await _context.Empresas.FirstOrDefaultAsync(e => e.Id == empresaId);
         if (empresa is null)
