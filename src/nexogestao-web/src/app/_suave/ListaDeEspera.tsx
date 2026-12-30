@@ -225,8 +225,8 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
       </button>
 
       {aberto && (
-        <Folha titulo="Lista de espera" subtitulo="Quando alguém cancela, a vaga vai para a primeira da lista, uma por vez" aoFechar={fechar}>
-          <div className="grid gap-4 overflow-y-auto px-5 pb-5 pt-3">
+        <Folha titulo="Lista de espera" subtitulo="A vaga vai para uma pessoa por vez" aoFechar={fechar}>
+          <div className="grid gap-4">
             {erro && (
               <p role="alert" className={`${SUAVE.selo} ${SUAVE.seloErro} justify-center py-2`}>
                 {erro}

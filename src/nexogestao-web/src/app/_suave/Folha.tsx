@@ -6,6 +6,7 @@ import { BotaoAjudaDaJanela } from "./AjudaDaTela";
 
 // Janela do visual suave: sobe de baixo no celular e fica centralizada no computador.
 // Fecha com o X, com Esc ou tocando fora; devolve o foco para quem abriu.
+// A coluna da grade é minmax(0, 1fr): um subtítulo longo (cortado com reticências) não alarga a janela além da tela.
 export default function Folha({
   titulo,
   subtitulo,
@@ -31,7 +32,7 @@ export default function Folha({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-slate-900/40 sm:place-items-center sm:p-4" role="dialog" aria-modal="true" aria-label={titulo} onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
+    <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-end bg-slate-900/40 sm:place-items-center sm:p-4" role="dialog" aria-modal="true" aria-label={titulo} onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
       <div className={`${SUAVE.cartao} flex max-h-[94vh] w-full max-w-lg flex-col rounded-b-none sm:rounded-b-2xl`}>
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0">
