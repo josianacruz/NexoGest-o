@@ -60,3 +60,35 @@ export function minutosRestantes(expiraEm: string | null, agora = new Date()) {
   const brasilia = agora.getTime() - 3 * 3600_000;
   return Math.max(0, Math.round((new Date(expiraEm).getTime() - brasilia) / 60_000));
 }
+
+// ---- escolhas do "Pôr na lista" (pastilhas em vez do seletor de data e hora do celular, que no iPhone não deixa ficar vazio) ----
+
+// Hoje e os próximos dias, no calendário do celular: chave "AAAA-MM-DD" e um rótulo curto ("Hoje", "Amanhã", "sex 1/1").
+export function diasParaEscolher(n = 14, hoje = new Date()) {
+  const pad2 = (x: number) => String(x).padStart(2, "0");
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i);
+    const chave = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const semana = d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+    const rotulo = i === 0 ? "Hoje" : i === 1 ? "Amanhã" : `${semana} ${d.getDate()}/${d.getMonth() + 1}`;
+    return { chave, rotulo };
+  });
+}
+
+// Faixas prontas de horário (as mesmas do link de agendar).
+export const PERIODOS_DA_ESPERA = [
+  { id: "qualquer", rotulo: "Qualquer horário", de: "", ate: "" },
+  { id: "manha", rotulo: "Manhã", de: "08:00", ate: "12:00" },
+  { id: "tarde", rotulo: "Tarde", de: "12:00", ate: "18:00" },
+  { id: "noite", rotulo: "Noite", de: "18:00", ate: "23:00" },
+] as const;
+
+// Horários de meia em meia hora para escolher a faixa na mão ("06:00" a "23:00").
+export function horariosDeMeiaEmMeiaHora(de = 6, ate = 23) {
+  const lista: string[] = [];
+  for (let h = de; h <= ate; h++) {
+    lista.push(`${String(h).padStart(2, "0")}:00`);
+    if (h < ate) lista.push(`${String(h).padStart(2, "0")}:30`);
+  }
+  return lista;
+}

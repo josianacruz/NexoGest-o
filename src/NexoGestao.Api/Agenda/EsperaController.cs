@@ -64,6 +64,7 @@ public class EsperaController : TenantControllerBase
             {
                 o.Id,
                 o.EsperaId,
+                o.Espera.ClienteId,
                 ClienteNome = o.Espera.Cliente.Nome,
                 ClienteTelefone = o.Espera.Cliente.Telefone,
                 o.Espera.ServicoNome,

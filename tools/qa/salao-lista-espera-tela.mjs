@@ -57,6 +57,8 @@ try {
   await folha.getByLabel("Cliente", { exact: true }).fill("Carla");
   await folha.getByRole("button", { name: "Carla Souza" }).click();
   await folha.getByLabel("Serviço", { exact: true }).selectOption({ label: "Escova" });
+  check("dia começa em Qualquer dia, sem o seletor do celular", (await folha.getByRole("radio", { name: "Qualquer dia" }).getAttribute("aria-checked")) === "true" && (await folha.locator('input[type="date"], input[type="time"]').count()) === 0, null);
+  await folha.getByRole("radio", { name: "Tarde" }).click();
   await print(page, "1-por-na-lista");
   await folha.getByRole("button", { name: "Pôr na lista", exact: true }).click();
   await page.waitForTimeout(1500);
@@ -78,7 +80,7 @@ try {
   const zap = page.getByRole("dialog", { name: "Lista de espera" }).getByRole("link", { name: "Enviar no WhatsApp" });
   const href = (await zap.getAttribute("href").catch(() => "")) ?? "";
   const msg = decodeURIComponent(href.split("text=")[1] ?? "");
-  check("botão do WhatsApp com a mensagem automática e o link da vaga", href.includes("wa.me/5516977770102") && msg.startsWith("Mensagem automática") && /\/espera\/[0-9a-f]{48}/.test(msg), msg.slice(0, 200));
+  check("botão do WhatsApp com a mensagem automática e o link da vaga", href.includes("phone=5516977770102") && msg.startsWith("Mensagem automática") && /\/espera\/[0-9a-f]{48}/.test(msg), msg.slice(0, 200));
   check("a mensagem não leva sobrenome nem o serviço", !msg.includes("Souza") && !msg.includes("Escova"), msg);
   await print(page, "4-enviar-vaga");
   const link = msg.match(/\/espera\/[0-9a-f]{48}/)?.[0];

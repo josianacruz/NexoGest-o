@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { criarLinkWhatsApp } from "../../lib/whatsapp";
+import { criarLinkWhatsAppComTexto, normalizarTelefone } from "../../lib/whatsapp";
+import { mascaraTelefone } from "../../lib/campos";
 import { separarNomeEslogan } from "../../lib/modulos";
-import { copiarTexto } from "../../lib/copiar";
-import { mensagemDaVaga, minutosRestantes, quandoAceita, textoDaOferta } from "../../lib/listaDeEspera";
+import { PERIODOS_DA_ESPERA, diasParaEscolher, horariosDeMeiaEmMeiaHora, mensagemDaVaga, minutosRestantes, quandoAceita, textoDaOferta } from "../../lib/listaDeEspera";
 import { diaEHoraDoLembrete } from "../../lib/lembreteDoDiaAnterior";
 import { useEmpresa } from "./EmpresaContext";
 import Folha from "./Folha";
@@ -27,6 +27,7 @@ export interface Espera {
 export interface OfertaDaVaga {
   id: number;
   esperaId: number;
+  clienteId: number;
   clienteNome: string;
   clienteTelefone: string | null;
   servicoNome: string;
@@ -67,7 +68,8 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
   const [incluindo, setIncluindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const [copiado, setCopiado] = useState<number | null>(null);
+  // Cliente sem celular no cadastro: a dona digita aqui e o botão do WhatsApp aparece já no número dela.
+  const [celulares, setCelulares] = useState<Record<number, string>>({});
   const [clientes, setClientes] = useState<Opcao[]>([]);
   const [servicos, setServicos] = useState<Opcao[]>([]);
   const [busca, setBusca] = useState("");
@@ -78,6 +80,8 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
   const [dia, setDia] = useState("");
   const [horaDe, setHoraDe] = useState("");
   const [horaAte, setHoraAte] = useState("");
+  // Faixa de horário: uma das prontas ou "escolher" (de/até na mão).
+  const [periodo, setPeriodo] = useState<string>("qualquer");
   const temAgenda = empresa?.modulos.includes("Agenda");
 
   const carregar = () =>
@@ -122,11 +126,14 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
     carregar();
   }
 
-  async function copiar(o: OfertaDaVaga) {
-    if (await copiarTexto(mensagem(o))) {
-      setCopiado(o.id);
-      marcarEnviada(o);
+  async function salvarCelular(o: OfertaDaVaga) {
+    const numero = (celulares[o.clienteId] ?? "").trim();
+    if (!normalizarTelefone(numero)) {
+      setErro("Confira o celular: use o DDD e o número, por exemplo (16) 91234-5678.");
+      return;
     }
+    const ok = await acao(`/clientes/${o.clienteId}/telefone`, { method: "PUT", body: JSON.stringify({ telefone: numero }) }, "Não foi possível salvar o celular.");
+    if (ok) setCelulares((c) => ({ ...c, [o.clienteId]: "" }));
   }
 
   async function acao(caminho: string, init: RequestInit, padrao: string) {
@@ -197,6 +204,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
       setDia("");
       setHoraDe("");
       setHoraAte("");
+      setPeriodo("qualquer");
     }
   }
 
@@ -226,7 +234,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
 
       {aberto && (
         <Folha titulo="Lista de espera" subtitulo="A vaga vai para uma pessoa por vez" aoFechar={fechar}>
-          <div className="grid gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             {erro && (
               <p role="alert" className={`${SUAVE.selo} ${SUAVE.seloErro} justify-center py-2`}>
                 {erro}
@@ -234,10 +242,10 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
             )}
 
             {abertas.length > 0 && (
-              <div className="grid gap-2">
+              <div className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-bold">Vagas para oferecer</h3>
                 {abertas.map((o) => {
-                  const zap = o.token ? criarLinkWhatsApp(o.clienteTelefone, mensagem(o)) : null;
+                  const zap = o.token ? criarLinkWhatsAppComTexto(o.clienteTelefone, mensagem(o)) : null;
                   const resta = minutosRestantes(o.expiraEm);
                   return (
                     <div key={o.id} className="rounded-2xl bg-amber-50 p-3 dark:bg-amber-400/10">
@@ -254,9 +262,28 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
                             {o.enviadaEm ? "Enviar de novo" : "Enviar no WhatsApp"}
                           </a>
                         ) : (
-                          <button type="button" onClick={() => copiar(o)} className={`${SUAVE.botaoPequeno} ${SUAVE.seloAviso}`} title="Cliente sem WhatsApp válido: copie a mensagem com o link">
-                            {copiado === o.id ? "Copiado ✓" : "Copiar mensagem"}
-                          </button>
+                          <div className="flex w-full flex-col gap-2">
+                            <p className={`text-xs ${SUAVE.textoFraco}`}>{o.clienteNome.split(" ")[0]} está sem celular no cadastro. Digite e o botão do WhatsApp abre direto no número dela:</p>
+                            <div className="flex gap-2">
+                              <input
+                                className={`${SUAVE.campo} min-w-0 flex-1`}
+                                type="tel"
+                                inputMode="tel"
+                                placeholder="(16) 99999-9999"
+                                aria-label={`Celular de ${o.clienteNome}`}
+                                value={celulares[o.clienteId] ?? ""}
+                                onChange={(e) => setCelulares((c) => ({ ...c, [o.clienteId]: mascaraTelefone(e.target.value) }))}
+                              />
+                              <button type="button" disabled={salvando} onClick={() => salvarCelular(o)} className={`${SUAVE.botaoPequeno} ${SUAVE.seloOk} shrink-0`}>
+                                Salvar
+                              </button>
+                            </div>
+                            {o.token && (
+                              <a href={`https://api.whatsapp.com/send?text=${encodeURIComponent(mensagem(o))}`} target="_blank" rel="noopener noreferrer" onClick={() => marcarEnviada(o)} className={`text-xs font-semibold underline underline-offset-2 ${SUAVE.textoSuave}`}>
+                                Ou abrir o WhatsApp e escolher o contato
+                              </a>
+                            )}
+                          </div>
                         )}
                         <button type="button" disabled={salvando} onClick={() => acao(`/agenda/espera/ofertas/${o.id}/pular`, { method: "POST" }, "Não foi possível passar para a próxima.")} className={`${SUAVE.botaoPequeno} ${SUAVE.seloNeutro}`}>
                           Passar para a próxima
@@ -268,7 +295,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
               </div>
             )}
 
-            <div className="grid gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold">Esperando um horário</h3>
                 {!incluindo && (
@@ -279,7 +306,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
               </div>
 
               {incluindo && (
-                <div className="grid gap-3 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+                <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
                   <div>
                     <label className={SUAVE.rotulo} htmlFor="espera-cliente">
                       Cliente
@@ -326,24 +353,75 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
                     </select>
                   </div>
                   <div>
-                    <label className={SUAVE.rotulo} htmlFor="espera-dia">
-                      Dia (deixe vazio para qualquer dia)
-                    </label>
-                    <input id="espera-dia" type="date" className={SUAVE.campo} value={dia} onChange={(e) => setDia(e.target.value)} />
+                    <p className={SUAVE.rotulo} id="espera-dia">
+                      Dia
+                    </p>
+                    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-labelledby="espera-dia">
+                      <button type="button" role="radio" aria-checked={dia === ""} onClick={() => setDia("")} className={`${dia === "" ? SUAVE.chipAtivo : SUAVE.chip} shrink-0`}>
+                        Qualquer dia
+                      </button>
+                      {diasParaEscolher().map((d) => (
+                        <button key={d.chave} type="button" role="radio" aria-checked={dia === d.chave} onClick={() => setDia(d.chave)} className={`${dia === d.chave ? SUAVE.chipAtivo : SUAVE.chip} shrink-0`}>
+                          {d.rotulo}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className={SUAVE.rotulo} htmlFor="espera-de">
-                        Pode a partir das
-                      </label>
-                      <input id="espera-de" type="time" className={SUAVE.campo} value={horaDe} onChange={(e) => setHoraDe(e.target.value)} />
+                  <div>
+                    <p className={SUAVE.rotulo} id="espera-horario">
+                      Horário que ela pode
+                    </p>
+                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="espera-horario">
+                      {PERIODOS_DA_ESPERA.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={periodo === p.id}
+                          onClick={() => {
+                            setPeriodo(p.id);
+                            setHoraDe(p.de);
+                            setHoraAte(p.ate);
+                          }}
+                          className={periodo === p.id ? SUAVE.chipAtivo : SUAVE.chip}
+                        >
+                          {p.rotulo}
+                        </button>
+                      ))}
+                      <button type="button" role="radio" aria-checked={periodo === "escolher"} onClick={() => setPeriodo("escolher")} className={periodo === "escolher" ? SUAVE.chipAtivo : SUAVE.chip}>
+                        Escolher
+                      </button>
                     </div>
-                    <div>
-                      <label className={SUAVE.rotulo} htmlFor="espera-ate">
-                        Até as
-                      </label>
-                      <input id="espera-ate" type="time" className={SUAVE.campo} value={horaAte} onChange={(e) => setHoraAte(e.target.value)} />
-                    </div>
+                    {periodo === "escolher" && (
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <div className="min-w-0">
+                          <label className={SUAVE.rotulo} htmlFor="espera-de">
+                            A partir das
+                          </label>
+                          <select id="espera-de" className={SUAVE.campo} value={horaDe} onChange={(e) => setHoraDe(e.target.value)}>
+                            <option value="">Qualquer</option>
+                            {horariosDeMeiaEmMeiaHora().map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="min-w-0">
+                          <label className={SUAVE.rotulo} htmlFor="espera-ate">
+                            Até as
+                          </label>
+                          <select id="espera-ate" className={SUAVE.campo} value={horaAte} onChange={(e) => setHoraAte(e.target.value)}>
+                            <option value="">Qualquer</option>
+                            {horariosDeMeiaEmMeiaHora().map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <button type="button" disabled={salvando} onClick={incluir} className={SUAVE.botaoPrimario}>
@@ -359,7 +437,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
               {dados.esperando.length === 0 && !incluindo ? (
                 <p className={`text-sm ${SUAVE.textoSuave}`}>Ninguém esperando. Quando uma cliente quiser um horário que está cheio, ponha ela aqui.</p>
               ) : (
-                <ol className="grid gap-2">
+                <ol className="flex min-w-0 flex-col gap-2">
                   {dados.esperando.map((e, i) => (
                     <li key={e.id} className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-slate-700/40">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-100 text-sm font-bold text-violet-900 dark:bg-violet-300/20 dark:text-violet-50">{i + 1}º</span>
@@ -380,7 +458,7 @@ export default function ListaDeEspera({ aoMudar, soQuandoTiver = false }: { aoMu
             </div>
 
             {recentes.length > 0 && (
-              <div className="grid gap-1">
+              <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="text-sm font-bold">Entraram no lugar (últimos 7 dias)</h3>
                 {recentes.map((o) => (
                   <p key={o.id} className={`text-sm ${SUAVE.textoSuave}`}>
