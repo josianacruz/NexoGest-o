@@ -14,6 +14,7 @@ export function mensagemDoLembrete(a: { clienteNome: string; servicoNome: string
   const primeiro = a.clienteNome.trim().split(/\s+/)[0] ?? "";
   const { semana, data, hora } = diaEHoraDoLembrete(a.dataHora);
   return (
+    `Mensagem automática do ${nomeLoja}.\n\n` +
     `Oi, ${primeiro}! Passando para lembrar do seu horário amanhã, ${semana} (${data}), às ${hora}: ${a.servicoNome} no ${nomeLoja}. 💖\n\n` +
     `Por este link você confirma, remarca ou cancela, é rapidinho:\n${link}`
   );

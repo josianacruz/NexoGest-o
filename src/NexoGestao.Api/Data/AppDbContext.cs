@@ -38,6 +38,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<ConfiguracaoAgenda> ConfiguracoesAgenda => Set<ConfiguracaoAgenda>();
     public DbSet<CobrancaAgendamento> CobrancasAgendamento => Set<CobrancaAgendamento>();
     public DbSet<VagaDivulgada> VagasDivulgadas => Set<VagaDivulgada>();
+    public DbSet<EsperaAgenda> EsperasAgenda => Set<EsperaAgenda>();
+    public DbSet<OfertaDeVaga> OfertasDeVaga => Set<OfertaDeVaga>();
     public DbSet<Notificacao> Notificacoes => Set<Notificacao>();
     public DbSet<ConfiguracaoDiaSemana> ConfiguracoesDiaSemana => Set<ConfiguracaoDiaSemana>();
     public DbSet<Interesse> Interesses => Set<Interesse>();
@@ -149,6 +151,18 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<CobrancaAgendamento>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);
         builder.Entity<VagaDivulgada>().HasQueryFilter(v => EmpresaAtualId != null && v.EmpresaId == EmpresaAtualId);
         builder.Entity<VagaDivulgada>().HasIndex(v => v.Token).IsUnique();
+        // Lista de espera e a vaga oferecida (uma pessoa por vez): cada loja só vê as suas.
+        builder.Entity<EsperaAgenda>().HasQueryFilter(e => EmpresaAtualId != null && e.EmpresaId == EmpresaAtualId);
+        builder.Entity<EsperaAgenda>().Property(e => e.ServicoNome).HasMaxLength(EsperaAgenda.MaxServicoNome);
+        builder.Entity<EsperaAgenda>().Property(e => e.HoraDe).HasMaxLength(5);
+        builder.Entity<EsperaAgenda>().Property(e => e.HoraAte).HasMaxLength(5);
+        builder.Entity<EsperaAgenda>().Property(e => e.Valor).HasPrecision(18, 2);
+        builder.Entity<EsperaAgenda>().HasIndex(e => new { e.EmpresaId, e.Status, e.DataCriacao });
+        builder.Entity<OfertaDeVaga>().HasQueryFilter(o => EmpresaAtualId != null && o.EmpresaId == EmpresaAtualId);
+        builder.Entity<OfertaDeVaga>().Property(o => o.Token).HasMaxLength(64);
+        builder.Entity<OfertaDeVaga>().HasIndex(o => o.Token).IsUnique();
+        builder.Entity<OfertaDeVaga>().HasIndex(o => new { o.EmpresaId, o.Status, o.DataHora });
+        builder.Entity<OfertaDeVaga>().HasOne(o => o.Espera).WithMany().HasForeignKey(o => o.EsperaId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<Notificacao>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
         builder.Entity<Notificacao>().Property(n => n.Tipo).HasMaxLength(20).HasDefaultValue(TiposNotificacao.Agenda);
         builder.Entity<Notificacao>().Property(n => n.Texto).HasMaxLength(Notificacao.MaxTexto);

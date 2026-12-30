@@ -16,6 +16,8 @@ import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import PixNaHora from "../../_suave/pix/PixNaHora";
 import PixPeloWhatsApp from "../../_suave/pix/PixPeloWhatsApp";
 import LembretesDeAmanha from "../../_suave/LembretesDeAmanha";
+import ListaDeEspera, { type OfertaDaVaga } from "../../_suave/ListaDeEspera";
+import { respostaDaCliente } from "../../../lib/lembreteDoDiaAnterior";
 import { useEmpresaOpcional } from "../../_suave/EmpresaContext";
 import { telefoneDoCadastro } from "../../../lib/telefone";
 import { mascaraTelefone } from "../../../lib/campos";
@@ -47,6 +49,9 @@ interface Agendamento {
   valor: number;
   observacao?: string | null;
   status: StatusAgendamento;
+  origem?: string;
+  entrouNoLugarDeId?: number | null;
+  respostaCliente?: string | null;
 }
 
 interface Conflito {
@@ -209,6 +214,9 @@ export default function AgendaPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [agendamentos, setAgendamentos] = useState<Agendamento[]>([]);
+  // Vagas oferecidas à lista de espera (para o horário cancelado mostrar para quem foi e quem entrou no lugar).
+  const [ofertasEspera, setOfertasEspera] = useState<OfertaDaVaga[]>([]);
+  const [chaveEspera, setChaveEspera] = useState(0);
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [visualizacao, setVisualizacao] = useState<Visualizacao>("dia");
   const [dataSelecionada, setDataSelecionada] = useState(() => {
@@ -359,6 +367,34 @@ export default function AgendaPage() {
 
     if (resLista.ok) setAgendamentos(await resLista.json());
     if (resResumo.ok) setResumo(await resResumo.json());
+    fetch(`${API_URL}/api/empresas/${idEmpresa}/agenda/espera`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && Array.isArray(d.ofertas) && setOfertasEspera(d.ofertas))
+      .catch(() => {});
+  }
+
+  // Botão no horário cancelado: oferece a vaga para a próxima da lista de espera.
+  async function oferecerParaEspera(a: Agendamento) {
+    if (salvando || !empresaId) return;
+    const token = getToken();
+    if (!token) return;
+    setErro(null);
+    setSalvando(true);
+    try {
+      const res = await fetch(`${API_URL}/api/empresas/${empresaId}/agenda/espera/oferecer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ agendamentoId: a.id }),
+      });
+      if (!res.ok) {
+        setErro(await mensagemDeErro(res, "Não foi possível oferecer à lista de espera."));
+        return;
+      }
+      setChaveEspera((k) => k + 1);
+      await carregarAgendamentos(empresaId, inicioRange, fimRange);
+    } finally {
+      setSalvando(false);
+    }
   }
 
   useEffect(() => {
@@ -727,9 +763,37 @@ export default function AgendaPage() {
           </div>
         </div>
         <div className="text-sm">
-          <span className="font-medium">{a.clienteNome}</span>
+          <span className={`font-medium ${a.status === "Cancelado" ? "line-through opacity-70" : ""}`}>{a.clienteNome}</span>
           <span className="text-black/60 dark:text-white/60"> — {a.servicoNome}</span>
         </div>
+        {(() => {
+          // Marcas da confirmação e da lista de espera: quem confirmou, quem cancelou e quem entrou no lugar.
+          const resposta = respostaDaCliente(a.respostaCliente);
+          const substituta = a.status === "Cancelado" ? agendamentos.find((x) => x.entrouNoLugarDeId === a.id && x.status !== "Cancelado") : undefined;
+          const deQuem = a.origem === "ListaDeEspera" && a.entrouNoLugarDeId ? agendamentos.find((x) => x.id === a.entrouNoLugarDeId) : undefined;
+          const oferta = a.status === "Cancelado" && !substituta ? ofertasEspera.find((o) => o.agendamentoCanceladoId === a.id && o.status === "Aguardando") : undefined;
+          if (!resposta && !substituta && a.origem !== "ListaDeEspera" && !oferta) return null;
+          return (
+            <div className="flex flex-wrap gap-1.5">
+              {resposta && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 dark:bg-sky-400/20 dark:text-sky-100">{resposta}</span>}
+              {a.origem === "ListaDeEspera" && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
+                  Entrou no lugar{deQuem ? ` de ${deQuem.clienteNome.split(" ")[0]}` : ""} (lista de espera)
+                </span>
+              )}
+              {substituta && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 dark:bg-emerald-400/20 dark:text-emerald-100">
+                  {substituta.clienteNome.split(" ")[0]} entrou no lugar ✓
+                </span>
+              )}
+              {oferta && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
+                  Vaga oferecida para {oferta.clienteNome.split(" ")[0]} · {oferta.enviadaEm ? "esperando resposta" : "falta enviar"}
+                </span>
+              )}
+            </div>
+          );
+        })()}
         <div className="flex items-center justify-between text-sm">
           <span className="text-black/60 dark:text-white/60">{reais(a.valor)}</span>
           {a.observacao && <span className="text-black/60 dark:text-white/55 truncate max-w-[60%]">{a.observacao}</span>}
@@ -783,6 +847,14 @@ export default function AgendaPage() {
             >
               Divulgar horário
             </a>
+            {a.status === "Cancelado" &&
+              new Date(a.dataHora).getTime() > agora - 3 * 3600000 &&
+              !agendamentos.some((x) => x.entrouNoLugarDeId === a.id && x.status !== "Cancelado") &&
+              !ofertasEspera.some((o) => o.agendamentoCanceladoId === a.id && o.status === "Aguardando") && (
+                <button onClick={() => oferecerParaEspera(a)} disabled={salvando} className={botaoTexto}>
+                  Oferecer à lista de espera
+                </button>
+              )}
           </div>
         )}
 
@@ -922,6 +994,10 @@ export default function AgendaPage() {
 
         <div className="mb-4">
           <LembretesDeAmanha aoMudar={() => empresaId && carregarAgendamentos(empresaId, inicioRange, fimRange)} />
+        </div>
+
+        <div className="mb-4">
+          <ListaDeEspera key={chaveEspera} aoMudar={() => empresaId && carregarAgendamentos(empresaId, inicioRange, fimRange)} />
         </div>
 
         {resumo && resumo.totalHoje > 0 && (
