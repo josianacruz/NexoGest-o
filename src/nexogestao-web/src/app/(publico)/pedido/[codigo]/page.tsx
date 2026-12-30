@@ -9,7 +9,7 @@ import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDaMensagem,
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
-import { E } from "../../_estilo";
+import { A as E, FONTE_DO_CARDAPIO } from "../../_estiloCardapio";
 import SetaVoltar from "../../_SetaVoltar";
 import { acompanharPedido, avisarQuePagou, chamarNaMesa, type PedidoAcompanhado } from "../../_pedidoOnline";
 
@@ -67,7 +67,7 @@ export default function PedidoPage() {
 
   if (!pedido)
     return (
-      <main className="mx-auto max-w-lg px-5 py-12">
+      <main className="mx-auto min-h-dvh max-w-lg bg-white px-5 py-12" style={{ fontFamily: FONTE_DO_CARDAPIO }}>
         <p className={erro ? E.erro : `text-center ${E.suave}`}>{erro ?? "Abrindo o seu pedido…"}</p>
       </main>
     );
@@ -168,6 +168,7 @@ export default function PedidoPage() {
   }
 
   return (
+    <div className="min-h-dvh bg-neutral-50" style={{ fontFamily: FONTE_DO_CARDAPIO }}>
     <main className="mx-auto max-w-lg space-y-4 px-5 py-8">
       {empresaId ? <SetaVoltar texto={podeMudar ? "Mudar o pedido" : "Voltar ao cardápio"} aoVoltar={voltar} /> : null}
       <header className="text-center">
@@ -220,7 +221,7 @@ export default function PedidoPage() {
               <li key={e} className="flex flex-col items-center gap-1.5 text-center" aria-current={atual ? "step" : undefined}>
                 <span
                   className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
-                    feita ? "bg-[#1F6B4A] text-white" : "border border-[#DCCDBF] bg-white text-[#8a8a92]"
+                    feita ? "bg-[#1F6B4A] text-white" : "border border-neutral-300 bg-white text-neutral-400"
                   } ${atual ? "ring-4 ring-[#BFD9CB]" : ""}`}
                 >
                   {feita ? "✓" : ORDEM_DAS_ETAPAS.indexOf(e) + 1}
@@ -250,7 +251,7 @@ export default function PedidoPage() {
             </li>
           )}
         </ul>
-        <p className={`mt-3 flex justify-between border-t border-[#EADFD6] pt-3 text-lg font-semibold ${E.texto}`}>
+        <p className={`mt-3 flex justify-between border-t border-neutral-200 pt-3 text-lg font-semibold ${E.texto}`}>
           <span>Total</span>
           <span>{brl(pedido.total)}</span>
         </p>
@@ -295,5 +296,6 @@ export default function PedidoPage() {
       )}
       <p className={`text-center text-xs ${E.suave}`}>Guarde este link para ver o seu pedido de novo.</p>
     </main>
+    </div>
   );
 }

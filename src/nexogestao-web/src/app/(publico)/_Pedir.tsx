@@ -35,7 +35,7 @@ import {
 } from "../../lib/pedidoOnline";
 import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../lib/campos";
 import { COR_PADRAO_CARDAPIO, corSugeridaPelasFotos, corValida, textoSobre } from "../../lib/corCardapio";
-import { E } from "./_estilo";
+import { A as E, FONTE_DO_CARDAPIO } from "./_estiloCardapio";
 import SetaVoltar from "./_SetaVoltar";
 import { buscarCardapioOnline, enviarPedidoOnline } from "./_pedidoOnline";
 
@@ -106,6 +106,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
   const [troco, setTroco] = useState(""); // depósito: troco para quanto, quando paga em dinheiro na entrega
   const [maiorDeIdade, setMaiorDeIdade] = useState(false); // marcou "tenho 18 anos ou mais" (quando a loja pede)
   const [outroBairro, setOutroBairro] = useState(false); // escolheu "Outro bairro" na lista da loja
+  const [categoriaAtiva, setCategoriaAtiva] = useState(0);
   const [naoMuda, setNaoMuda] = useState<{ numero: number; codigo: string } | null>(null);
   // Mesa que veio no QR Code colado na mesa: fica travada e o pedido entra na conta da mesa.
   const [mesaDoQr, setMesaDoQr] = useState("");
@@ -202,7 +203,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
 
   if (fechada)
     return (
-      <main className="mx-auto max-w-lg px-5 py-12">
+      <main className="mx-auto min-h-dvh max-w-lg bg-white px-5 py-12" style={{ fontFamily: FONTE_DO_CARDAPIO }}>
         <div className={`${E.cartao} p-6 text-center`}>
           <p className={`${E.titulo} text-2xl ${E.texto}`}>Pedidos fechados</p>
           <p className={`mt-2 ${E.suave}`}>{fechada}</p>
@@ -212,7 +213,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
 
   if (!cardapio)
     return (
-      <main className="mx-auto max-w-lg px-5 py-12">
+      <main className="mx-auto min-h-dvh max-w-lg bg-white px-5 py-12" style={{ fontFamily: FONTE_DO_CARDAPIO }}>
         <p className={`text-center ${E.suave}`}>Abrindo o cardápio…</p>
       </main>
     );
@@ -336,18 +337,38 @@ function Pedir({ empresaId }: { empresaId: number }) {
   }
 
   return (
-    <main className="mx-auto max-w-lg px-5 pb-40 pt-8">
-      <header className="mb-6 text-center">
-        <h1 className={`${E.titulo} text-3xl`} style={{ color: corCardapio }}>{nomeLoja}</h1>
-        {slogan && <p className={`mt-1 ${E.suave}`}>{slogan}</p>}
-        {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
-        {mesaDoQr && <p className={`mt-3 ${E.ok}`}>Mesa {mesaDoQr}: o que você pedir entra na conta desta mesa.</p>}
-        {!aberta && (
-          <p className={`mt-3 ${E.erro}`} role="status">
-            Fechado agora.{cardapio.quandoAbre ? ` ${cardapio.quandoAbre}` : ""} Dá para olhar o cardápio.
-          </p>
-        )}
-        {regras?.pedidoMinimo ? <p className={`mt-2 text-sm ${E.suave}`}>Pedido mínimo para entrega: {brl(regras.pedidoMinimo)}</p> : null}
+    <div className="min-h-dvh bg-white" style={{ fontFamily: FONTE_DO_CARDAPIO }}>
+    <main className="mx-auto max-w-lg px-5 pb-40">
+      <header className="-mx-5 mb-5">
+        {/* Faixa com a cor da loja e o "logo" com a inicial, como a capa da loja nos apps de delivery. */}
+        <div className="h-24 w-full" style={{ background: `linear-gradient(135deg, ${corCardapio}, ${corCardapio}cc)` }} aria-hidden />
+        <div className="-mt-10 px-5">
+          <div
+            className="flex h-20 w-20 items-center justify-center rounded-2xl border-4 border-white text-3xl font-extrabold shadow-md"
+            style={{ backgroundColor: corCardapio, color: textoNaCor }}
+            aria-hidden
+          >
+            {nomeLoja.trim().charAt(0).toUpperCase() || "🛍️"}
+          </div>
+          <h1 className={`${E.titulo} mt-3 text-[1.7rem] leading-tight ${E.texto}`}>{nomeLoja}</h1>
+          {slogan && <p className={`mt-0.5 ${E.suave}`}>{slogan}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold ${aberta ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+              <span className={`h-2 w-2 rounded-full ${aberta ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
+              {aberta ? "Aberto agora" : "Fechado"}
+            </span>
+            {cardapio.modos.entrega && <span className={E.selo}>🛵 Entrega</span>}
+            {cardapio.modos.retirar && <span className={E.selo}>🏪 Retirada</span>}
+            {regras?.pedidoMinimo ? <span className={E.selo}>Pedido mín. {brl(regras.pedidoMinimo)}</span> : null}
+          </div>
+          {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
+          {mesaDoQr && <p className={`mt-3 ${E.ok}`}>Mesa {mesaDoQr}: o que você pedir entra na conta desta mesa.</p>}
+          {!aberta && (
+            <p className={`mt-3 ${E.erro}`} role="status">
+              Fechado agora.{cardapio.quandoAbre ? ` ${cardapio.quandoAbre}` : ""} Dá para olhar o cardápio.
+            </p>
+          )}
+        </div>
       </header>
 
       {enviado ? (
@@ -379,10 +400,10 @@ function Pedir({ empresaId }: { empresaId: number }) {
       {cardapio.itens.length === 0 && <p className={`text-center ${E.suave}`}>O cardápio está vazio agora.</p>}
 
       {cardapio.itens.length > 0 && !abrirForm && (
-        <div className="sticky top-0 z-10 -mx-5 mb-5 space-y-3 bg-[#FAF7F4]/95 px-5 pb-3 pt-2 backdrop-blur">
+        <div className="sticky top-0 z-10 -mx-5 mb-2 space-y-3 border-b border-neutral-100 bg-white/95 px-5 pb-3 pt-3 backdrop-blur">
           <input
             type="search"
-            className={E.campo}
+            className="h-11 w-full rounded-full border-0 bg-neutral-100 px-5 text-base text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-900/15"
             value={procura}
             maxLength={60}
             placeholder="🔎 Quer pedir o quê?"
@@ -395,8 +416,12 @@ function Pedir({ empresaId }: { empresaId: number }) {
                 <button
                   key={grupo}
                   type="button"
-                  className={`${E.chip} shrink-0 whitespace-nowrap text-sm font-semibold`}
-                  onClick={() => document.getElementById(`categoria-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  aria-pressed={categoriaAtiva === n}
+                  className={`${categoriaAtiva === n ? E.chipAtivo : E.chip} min-h-10 shrink-0 whitespace-nowrap text-sm`}
+                  onClick={() => {
+                    setCategoriaAtiva(n);
+                    document.getElementById(`categoria-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
                 >
                   {grupo}
                 </button>
@@ -409,39 +434,51 @@ function Pedir({ empresaId }: { empresaId: number }) {
       {procura.trim() && filtrados.length === 0 && <p className={`mb-6 text-center ${E.suave}`}>Não achamos “{procura.trim()}” no cardápio.</p>}
 
       {(procura.trim() ? porCategoria(filtrados) : grupos).map(([grupo, itens], n) => (
-        <section key={grupo} id={procura.trim() ? undefined : `categoria-${n}`} className="mb-6 scroll-mt-32">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide" style={{ color: corCardapio }}>{grupo}</h2>
-          <ul className="space-y-3">
+        <section key={grupo} id={procura.trim() ? undefined : `categoria-${n}`} className="mb-4 scroll-mt-32">
+          <h2 className={`${E.titulo} pt-4 text-xl ${E.texto}`}>{grupo}</h2>
+          <ul className="divide-y divide-neutral-100">
             {itens.map((i) => {
               const q = qtd[i.id] ?? 0;
+              const por = () => setQtd((a) => mudarQuantidade(a, i.id, 1));
+              const tirar = () => setQtd((a) => mudarQuantidade(a, i.id, -1));
+              // Igual aos apps de delivery: texto à esquerda, foto à direita com o "+" em cima da foto.
+              const botoes =
+                q > 0 ? (
+                  <div className="flex items-center gap-1 rounded-full bg-white p-1 shadow-[0_2px_10px_rgba(0,0,0,0.18)]">
+                    <button type="button" aria-label={`Tirar um ${i.nome}`} className="flex h-9 w-9 items-center justify-center rounded-full text-xl font-bold text-neutral-900 hover:bg-neutral-100" onClick={tirar}>
+                      −
+                    </button>
+                    <span className="w-5 text-center text-sm font-bold text-neutral-900">{q}</span>
+                    <button type="button" aria-label={`Pôr um ${i.nome}`} className="flex h-9 w-9 items-center justify-center rounded-full text-xl font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={por}>
+                      +
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Pôr um ${i.nome}`}
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-2xl font-bold text-neutral-900 shadow-[0_2px_10px_rgba(0,0,0,0.18)] transition active:scale-95"
+                    onClick={por}
+                  >
+                    +
+                  </button>
+                );
               return (
-                <li key={i.id} className={`${E.cartao} flex gap-3 p-3`}>
-                  {i.fotoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={i.fotoUrl} alt="" className="h-20 w-20 shrink-0 rounded-2xl object-cover" loading="lazy" />
-                  ) : null}
+                <li key={i.id} className="flex gap-4 py-4">
                   <div className="flex min-w-0 flex-1 flex-col">
                     <p className={`font-semibold leading-snug ${E.texto}`}>{i.nome}</p>
-                    {i.descricao && <p className={`mt-0.5 line-clamp-2 text-sm ${E.suave}`}>{i.descricao}</p>}
-                    <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                      <p className="font-semibold" style={{ color: corCardapio }}>{i.faixasPreco?.length ? textoDasFaixas(i.preco, i.faixasPreco) : brl(i.preco)}</p>
-                      {q > 0 ? (
-                        <div className="flex items-center gap-2">
-                          <button type="button" aria-label={`Tirar um ${i.nome}`} className={`${E.chip} w-11`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, -1))}>
-                            −
-                          </button>
-                          <span className={`w-6 text-center font-semibold ${E.texto}`}>{q}</span>
-                          <button type="button" aria-label={`Pôr um ${i.nome}`} className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
-                            +
-                          </button>
-                        </div>
-                      ) : (
-                        <button type="button" aria-label={`Pôr um ${i.nome}`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl px-4 text-sm font-bold" style={{ backgroundColor: corCardapio, color: textoNaCor }} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, 1))}>
-                          + Adicionar
-                        </button>
-                      )}
-                    </div>
+                    {i.descricao && <p className={`mt-1 line-clamp-2 text-sm leading-snug ${E.suave}`}>{i.descricao}</p>}
+                    <p className={`mt-2 text-[0.95rem] font-semibold ${E.texto}`}>{i.faixasPreco?.length ? textoDasFaixas(i.preco, i.faixasPreco) : brl(i.preco)}</p>
                   </div>
+                  {i.fotoUrl ? (
+                    <div className="relative h-28 w-28 shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={i.fotoUrl} alt="" className="h-28 w-28 rounded-xl bg-neutral-100 object-cover" loading="lazy" />
+                      <div className="absolute -bottom-2 -right-2">{botoes}</div>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 items-end">{botoes}</div>
+                  )}
                 </li>
               );
             })}
@@ -452,7 +489,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
       {abrirForm && (
         <section ref={formRef} className={`${E.cartao} scroll-mt-4 space-y-4 p-5`}>
           <SetaVoltar texto="Voltar ao cardápio" aoVoltar={voltarAoCardapio} />
-          <h2 className={`${E.titulo} text-xl ${E.texto}`}>Quase lá</h2>
+          <h2 className={`${E.titulo} text-2xl ${E.texto}`}>Quase lá</h2>
           <div>
             <span className={E.rotulo}>Seu pedido</span>
             <ul className="space-y-2">
@@ -611,7 +648,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
       )}
 
       {total.unidades > 0 && (
-        <div className="fixed inset-x-0 bottom-0 border-t border-[#EADFD6] bg-[#FAF7F4]/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 border-t border-neutral-200 bg-white/95 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
           <div className="mx-auto max-w-lg">
             <p className={`mb-2 text-center text-sm ${E.suave}`}>
               {total.unidades} {total.unidades === 1 ? "item" : "itens"} · <strong className={E.texto}>{brl(total.valor + taxaConhecida)}</strong>
@@ -630,5 +667,6 @@ function Pedir({ empresaId }: { empresaId: number }) {
         </div>
       )}
     </main>
+    </div>
   );
 }
