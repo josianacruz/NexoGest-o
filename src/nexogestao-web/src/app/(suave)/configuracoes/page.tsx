@@ -333,7 +333,7 @@ function Configuracoes() {
 
         <FiscalDaLojaForm />
 
-        {empresaId && !demonstracao && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} ehDono={ehDono} />}
+        {empresaId && !demonstracao && <RamoDoNegocio empresaId={empresaId} tipoNegocio={tipoNegocio} modulos={modulosDaLoja} ehDono={ehDono} />}
 
         {!demonstracao && (
           <section className={`${cardStyle} p-5`}>

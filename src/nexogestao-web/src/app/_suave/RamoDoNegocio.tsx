@@ -9,8 +9,8 @@ import { SUAVE } from "./tokens";
 
 // Configurações > Ramo do negócio: quem escolheu errado no cadastro (ex.: vende produtos e marcou salão) troca aqui.
 // Só muda quais telas aparecem no menu; nada do que já foi cadastrado é apagado.
-export default function RamoDoNegocio({ empresaId, tipoNegocio, ehDono }: { empresaId: number; tipoNegocio: string | number | null | undefined; ehDono: boolean }) {
-  const atual = tipoDaEmpresa(tipoNegocio);
+export default function RamoDoNegocio({ empresaId, tipoNegocio, modulos = [], ehDono }: { empresaId: number; tipoNegocio: string | number | null | undefined; modulos?: readonly string[]; ehDono: boolean }) {
+  const atual = tipoDaEmpresa(tipoNegocio, modulos);
   const [novo, setNovo] = useState<TipoDeNegocio | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);

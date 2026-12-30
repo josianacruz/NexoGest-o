@@ -31,7 +31,14 @@ export function tipoPorNumero(valor: number | null | undefined): TipoDeNegocio |
 }
 
 // O servidor manda o TipoNegocio pelo nome ("Comercio") ou pelo número; "Saude" usa as telas do salão.
-export function tipoDaEmpresa(tipo: string | number | null | undefined): TipoDeNegocio | undefined {
+// Loja e Depósito são os dois "Comercio": o que separa é o módulo Comandas (entregas com motoboy), que só o depósito tem.
+export function tipoDaEmpresa(tipo: string | number | null | undefined, modulos: readonly string[] = []): TipoDeNegocio | undefined {
+  const achado = tipoPeloServidor(tipo);
+  if (achado?.perfil === "Loja" && modulos.includes("Comandas")) return tipoPorPerfil("Deposito");
+  return achado;
+}
+
+function tipoPeloServidor(tipo: string | number | null | undefined): TipoDeNegocio | undefined {
   if (typeof tipo === "number") return tipo === 3 ? tipoPorPerfil("Salao") : tipoPorNumero(tipo);
   if (!tipo) return undefined;
   if (tipo.toLowerCase() === "saude") return tipoPorPerfil("Salao");
