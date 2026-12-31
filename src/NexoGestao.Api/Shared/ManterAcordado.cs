@@ -1,14 +1,27 @@
 namespace NexoGestao.Api.Shared;
 
-// Mantém a API acordada no Render grátis, que desliga o servidor depois de ~15 minutos sem visita.
-// A cada 5 minutos a própria API visita o seu endereço público (/health). O pedido sai pela internet e volta pela
-// porta da frente do Render, então conta como visita de verdade. /health não toca o banco: o Neon continua
-// dormindo quando ninguém usa. Só liga no Render (variável RENDER_EXTERNAL_URL, que o próprio Render cria);
-// nos testes e no computador não faz nada. O robô .github/workflows/manter-acordado.yml é a reserva: se o servidor
-// cair por algum motivo, ele acorda de novo.
+// Mantém a API acordada no Render grátis SÓ DE DIA, das 8h às 18h de Brasília: o plano grátis desliga o
+// servidor depois de ~15 minutos sem visita, mas dá só 750 horas por mês para a conta inteira. Acordada 24 h,
+// a API sozinha gastaria umas 744 horas num mês de 31 dias e não sobraria nada para a Evolution (WhatsApp)
+// quando ela entrar no mesmo Render. De dia, a cada 5 minutos a própria API visita o seu endereço público
+// (/health). O pedido sai pela internet e volta pela porta da frente do Render, então conta como visita de
+// verdade. /health não toca o banco: o Neon continua dormindo quando ninguém usa. De noite ela não se visita,
+// dorme, e quem abrir de noite espera ela acordar. Só liga no Render (variável RENDER_EXTERNAL_URL, que o
+// próprio Render cria); nos testes e no computador não faz nada. O robô .github/workflows/manter-acordado.yml
+// é a reserva no mesmo horário: se o servidor cair de dia, ele acorda de novo.
 public static class ManterAcordado
 {
     public static readonly TimeSpan Intervalo = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeZoneInfo Brasilia =
+        TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    // Acordada só das 8h às 18h de Brasília; fora disso, deixa o Render dormir e economiza as horas grátis.
+    public static bool DentroDoHorario(DateTimeOffset agora)
+    {
+        var hora = TimeZoneInfo.ConvertTime(agora, Brasilia).Hour;
+        return hora >= 8 && hora < 18;
+    }
 
     public static Uri? EnderecoDaVisita(string? enderecoPublico)
     {
@@ -43,6 +56,8 @@ public class ManterAcordadoService : BackgroundService
             using var relogio = new PeriodicTimer(ManterAcordado.Intervalo);
             do
             {
+                if (!ManterAcordado.DentroDoHorario(DateTimeOffset.UtcNow))
+                    continue;
                 try
                 {
                     using var resposta = await _http.GetAsync(_endereco, parar);
