@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { separarNomeEslogan } from "../../../../lib/modulos";
 import { E } from "../../_estilo";
 import { diaLongo, diaSemanaCurto, proximosDias } from "../../_dados";
-import { cancelarHorario, confirmarHorario, horariosParaRemarcar, obterLembrete, remarcarHorario, type LembretePublico } from "../../_lembrete";
+import { cancelarHorario, confirmarHorario, enviarDuvida, horariosParaRemarcar, obterLembrete, remarcarHorario, type LembretePublico } from "../../_lembrete";
 
 // A agenda guarda o horário "de relógio" como UTC: lê do mesmo jeito para não andar 3 horas.
 const quando = (iso: string) => {
@@ -15,7 +15,7 @@ const quando = (iso: string) => {
   return `${dia} às ${hora}`;
 };
 
-type Tela = "inicio" | "remarcar" | "cancelar";
+type Tela = "inicio" | "remarcar" | "cancelar" | "duvida";
 
 // Link do lembrete do dia anterior: a cliente vê o horário dela e escolhe Confirmar, Remarcar ou Cancelar.
 // Sem login. Só aparece o primeiro nome, o serviço e o horário (nunca o celular nem horários de outras pessoas).
@@ -31,6 +31,7 @@ export default function LembretePage() {
   const [dia, setDia] = useState(dias[0]);
   const [horarios, setHorarios] = useState<string[] | null>(null);
   const [hora, setHora] = useState<string | null>(null);
+  const [duvida, setDuvida] = useState("");
 
   const carregar = useCallback(() => {
     obterLembrete(token)
@@ -57,7 +58,7 @@ export default function LembretePage() {
   }, [tela, dia, token]);
 
   async function agir(acao: () => Promise<{ ok: true } | { ok: false; status: number; mensagem: string }>, mensagemOk: string) {
-    if (enviando) return;
+    if (enviando) return false;
     setEnviando(true);
     setErroAcao(null);
     const r = await acao();
@@ -66,11 +67,12 @@ export default function LembretePage() {
       setErroAcao(r.mensagem);
       if (r.status === 409) setHora(null);
       carregar();
-      return;
+      return false;
     }
     setFeito(mensagemOk);
     setTela("inicio");
     carregar();
+    return true;
   }
 
   if (erro) return <main className="mx-auto max-w-md px-5 py-12"><p className={E.erro}>{erro}</p></main>;
@@ -131,6 +133,9 @@ export default function LembretePage() {
               </button>
             </>
           )}
+          <button type="button" disabled={enviando} onClick={() => { setFeito(null); setErroAcao(null); setTela("duvida"); }} className={E.botaoContorno}>
+            Tenho uma dúvida
+          </button>
           {l.falarComALoja && (
             <p className={`text-center text-sm ${E.suave}`}>
               Para remarcar ou cancelar com menos de {l.horasMinimasCancelamento} horas, fale com a {loja} pelo WhatsApp.
@@ -145,6 +150,31 @@ export default function LembretePage() {
           <p className={`text-sm ${E.suave}`}>O horário fica livre para outra pessoa. Se quiser, você pode marcar de novo depois.</p>
           <button type="button" disabled={enviando} onClick={() => agir(() => cancelarHorario(token), "Seu horário foi cancelado. Quando quiser, é só marcar de novo.")} className={E.botaoEscuro}>
             {enviando ? "Cancelando…" : "Sim, cancelar"}
+          </button>
+          <button type="button" disabled={enviando} onClick={() => setTela("inicio")} className={E.botaoContorno}>
+            Voltar
+          </button>
+        </section>
+      )}
+
+      {tela === "duvida" && (
+        <section aria-label="Tenho uma dúvida" className={`${E.cartao} mt-6 grid gap-3 p-5`}>
+          <p className={`${E.titulo} text-xl font-semibold`}>Qual é a sua dúvida?</p>
+          <p className={`text-sm ${E.suave}`}>A {loja} recebe na hora e te responde pelo WhatsApp. Não escreva dados de saúde nem documentos.</p>
+          <label htmlFor="duvida" className="sr-only">
+            Sua dúvida
+          </label>
+          <textarea id="duvida" className={`${E.campo} min-h-28`} value={duvida} onChange={(e) => setDuvida(e.target.value.slice(0, 400))} maxLength={400} placeholder="Ex.: posso chegar 10 minutos antes?" />
+          <p className={`text-right text-xs ${E.suave}`}>{duvida.length}/400</p>
+          <button
+            type="button"
+            disabled={enviando || duvida.trim().length < 3}
+            onClick={async () => {
+              if (await agir(() => enviarDuvida(token, duvida.trim()), `Pronto! A ${loja} recebeu a sua dúvida e vai te responder pelo WhatsApp.`)) setDuvida("");
+            }}
+            className={E.botao}
+          >
+            {enviando ? "Enviando…" : "Enviar dúvida"}
           </button>
           <button type="button" disabled={enviando} onClick={() => setTela("inicio")} className={E.botaoContorno}>
             Voltar

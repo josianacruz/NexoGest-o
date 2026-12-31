@@ -52,3 +52,7 @@ export async function horariosParaRemarcar(token: string, data: string): Promise
 
 export const remarcarHorario = (token: string, data: string, hora: string) =>
   enviar<{ dataHora: string; status: string }>(`${base(token)}/remarcar`, { data, hora }, "Não foi possível remarcar. Tente de novo.");
+
+// "Tenho uma dúvida": a pergunta vai para o sininho da loja, que responde pelo WhatsApp.
+export const enviarDuvida = (token: string, texto: string) =>
+  enviar<{ enviada: boolean }>(`${base(token)}/duvida`, { texto }, "Não foi possível enviar a dúvida. Tente de novo.");

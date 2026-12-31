@@ -27,3 +27,10 @@ const RESPOSTA: Record<string, string> = {
 };
 
 export const respostaDaCliente = (r: string | null | undefined) => (r ? RESPOSTA[r] ?? null : null);
+
+// Resposta da dona para a dúvida que a cliente mandou pelo link (ela completa e envia pelo WhatsApp dela).
+export function respostaDaDuvida(a: { clienteNome: string; dataHoraAgendamento: string }, nomeLoja: string) {
+  const primeiro = a.clienteNome.trim().split(/\s+/)[0] ?? "";
+  const { data, hora } = diaEHoraDoLembrete(a.dataHoraAgendamento);
+  return `Oi, ${primeiro}! Aqui é do ${nomeLoja}, sobre a sua dúvida do horário de ${data} às ${hora}: `;
+}

@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Nav from "../../_components/Nav";
 import PageHeader from "../../_components/PageHeader";
-import { cardStyle } from "../../_components/ui";
+import { botaoPrimario, botaoTexto, cardStyle } from "../../_components/ui";
 import { API_URL } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
+import { respostaDaDuvida } from "../../../lib/lembreteDoDiaAnterior";
+import { separarNomeEslogan } from "../../../lib/modulos";
 import { amanhaNaLoja, conferirNovaData, diaDoVencimento, hojeNaLoja, mensagemDeCobranca } from "../../../lib/avisoDeFiado";
 
 interface Notificacao {
@@ -27,7 +29,12 @@ interface Notificacao {
   // Aviso de fiado: a conta como está agora (pode ter sido paga ou prorrogada depois do aviso).
   contaReceberId?: number | null;
   fiado?: { valorPendente: number; dataVencimento: string; pago: boolean; clienteTelefone: string | null } | null;
+  // Avisos da agenda: o celular da cliente do horário (dúvida pelo link do lembrete).
+  clienteTelefone?: string | null;
 }
+
+// Mesmo texto que o servidor grava (LembretePublicoController.TituloDuvida): a cliente mandou uma dúvida pelo link.
+const TITULO_DUVIDA = "Cliente tem uma dúvida";
 
 // Mesmo texto que o servidor grava (AvaliacaoPublicoController.TituloNotificacaoNova).
 const TITULO_AVALIACAO_NOVA = "Nova avaliação por foto";
@@ -261,6 +268,36 @@ export default function NotificacoesPage() {
                   <p className="text-xs text-black/60 dark:text-white/60">
                     Fiado · aviso de {new Date(n.dataCriacao).toLocaleDateString("pt-BR")}
                   </p>
+                </div>
+              );
+            }
+            if (n.titulo === TITULO_DUVIDA) {
+              const quando = new Date(n.dataHoraAgendamento);
+              const zap = criarLinkWhatsAppComTexto(n.clienteTelefone, respostaDaDuvida(n, separarNomeEslogan(empresaNome).nome || empresaNome));
+              return (
+                <div key={n.id} className={`${cardStyle} p-4 flex flex-col gap-2 ${!n.lida ? "border-indigo-400 dark:border-indigo-500" : ""}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">💬 {n.clienteNome} tem uma dúvida</span>
+                    {!n.lida && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />}
+                  </div>
+                  {n.texto && <p className="whitespace-pre-wrap break-words rounded-xl bg-black/5 p-3 text-sm dark:bg-white/10">“{n.texto}”</p>}
+                  <p className="text-xs text-black/60 dark:text-white/60">
+                    {n.servicoNome} · {quando.toLocaleDateString("pt-BR", { timeZone: "UTC" })} às {quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {zap ? (
+                      <a href={zap} target="_blank" rel="noopener noreferrer" onClick={() => void marcarLida(n)} className={botaoPrimario}>
+                        Responder no WhatsApp
+                      </a>
+                    ) : (
+                      <p className="text-xs text-amber-800 dark:text-amber-200">Ela está sem celular no cadastro. Ponha o número em Clientes para responder.</p>
+                    )}
+                    {!n.lida && (
+                      <button onClick={() => void marcarLida(n)} className={botaoTexto}>
+                        Já respondi
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             }

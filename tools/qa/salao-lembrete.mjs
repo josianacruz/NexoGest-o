@@ -52,6 +52,17 @@ check("agenda da dona mostra Confirmado", ag?.status === "Confirmado", ag);
 let avisos = (await req("GET", P + "/notificacoes", undefined, t)).j;
 check("sininho avisa que confirmou", Array.isArray(avisos) && avisos.some((n) => n.titulo === "Cliente confirmou pelo lembrete" && n.agendamentoId === agId), avisos);
 
+// Tenho uma dúvida: vai para o sininho da dona com o celular da cliente; outra loja não vê.
+r = await req("POST", L + "/duvida", { texto: "Posso chegar 10 minutos antes?" }, null, novoIp());
+check("cliente manda uma dúvida pelo link", r.s === 200 && r.j?.enviada === true, r);
+r = await req("POST", L + "/duvida", { texto: " " }, null, novoIp());
+check("dúvida vazia -> 400", r.s === 400, r.s);
+avisos = (await req("GET", P + "/notificacoes", undefined, t)).j;
+const duv = Array.isArray(avisos) ? avisos.find((n) => n.titulo === "Cliente tem uma dúvida" && n.agendamentoId === agId) : null;
+check("sininho mostra a dúvida com o celular para responder", duv?.texto === "Posso chegar 10 minutos antes?" && /97777/.test(duv?.clienteTelefone ?? ""), duv);
+r = await req("GET", `/api/empresas/${B.empresaId}/notificacoes`, undefined, B.token);
+check("outra loja não vê a dúvida", Array.isArray(r.j) && !r.j.some((n) => n.titulo === "Cliente tem uma dúvida"), r.j);
+
 // Remarcar: disputa pelo mesmo horário com uma cliente nova pela página de agendar
 r = await req("GET", `${L}/horarios?data=${depois}`);
 const livres = Array.isArray(r.j) ? r.j : [];

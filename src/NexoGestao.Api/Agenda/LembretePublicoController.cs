@@ -8,6 +8,7 @@ using NexoGestao.Api.Shared;
 namespace NexoGestao.Api.Agenda;
 
 public record RemarcarPeloLembreteRequest(DateTime Data, string Hora);
+public record DuvidaPeloLembreteRequest(string? Texto);
 
 // O link do lembrete do dia anterior, sem login: a cliente confirma, remarca ou cancela o PRÓPRIO horário.
 // Só o código secreto do link abre o horário. A página mostra o primeiro nome, o serviço, o dia e a hora, e mais nada:
@@ -23,6 +24,10 @@ public class LembretePublicoController : ControllerBase
     public const string TituloConfirmou = "Cliente confirmou pelo lembrete";
     public const string TituloCancelou = "Cliente cancelou pelo lembrete";
     public const string TituloRemarcou = "Cliente remarcou pelo lembrete";
+    public const string TituloDuvida = "Cliente tem uma dúvida";
+    public const int MinDuvida = 3;
+    // Dúvidas por horário a cada 24 horas: o sininho da dona não vira caixa de spam.
+    public const int MaxDuvidasPorDia = 5;
     public const int DiasParaRemarcar = 60;
 
     private readonly AppDbContext Context;
@@ -266,5 +271,41 @@ public class LembretePublicoController : ControllerBase
         await ListaDeEspera.AoVagarAsync(Context, a, horarioAntigo, Agora());
 
         return Ok(new { dataHora = a.DataHora, status = a.Status.ToString() });
+    }
+    // "Tenho uma dúvida": a pergunta vai para o sininho da loja, que responde pelo WhatsApp com um toque.
+    // Vale enquanto o horário não passou, mesmo cancelado (a dúvida pode ser sobre isso).
+    [HttpPost("duvida")]
+    public async Task<IActionResult> Duvida(string token, DuvidaPeloLembreteRequest request)
+    {
+        var a = await BuscarAsync(token);
+        if (a is null)
+            return NotFound(new { mensagem = "Link inválido." });
+
+        var texto = (request.Texto ?? "").Trim();
+        if (texto.Length < MinDuvida)
+            return BadRequest(new { mensagem = "Escreva a sua dúvida." });
+        if (texto.Length > Notificacao.MaxTexto)
+            return BadRequest(new { mensagem = $"A dúvida pode ter até {Notificacao.MaxTexto} letras." });
+        if (a.DataHora.AddHours(12) < Agora())
+            return Conflict(new { mensagem = "Esse horário já passou. Fale com a loja pelo WhatsApp." });
+
+        var desde = DateTime.UtcNow.AddDays(-1);
+        var enviadas = await Context.Notificacoes.CountAsync(n => n.AgendamentoId == a.Id && n.Titulo == TituloDuvida && n.DataCriacao >= desde);
+        if (enviadas >= MaxDuvidasPorDia)
+            return Conflict(new { mensagem = "Você já mandou várias dúvidas hoje. A loja vai te responder pelo WhatsApp." });
+
+        var nome = await Context.Clientes.Where(c => c.Id == a.ClienteId).Select(c => c.Nome).FirstOrDefaultAsync() ?? "";
+        Context.Notificacoes.Add(new Notificacao
+        {
+            EmpresaId = a.EmpresaId,
+            Titulo = TituloDuvida,
+            ClienteNome = nome,
+            ServicoNome = a.ServicoNome,
+            DataHoraAgendamento = a.DataHora,
+            AgendamentoId = a.Id,
+            Texto = texto,
+        });
+        await Context.SaveChangesAsync();
+        return Ok(new { enviada = true });
     }
 }
