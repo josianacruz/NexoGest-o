@@ -283,4 +283,34 @@ public class LembreteDoDiaAnteriorTests
         // O horário da outra loja no mesmo dia continua onde estava.
         Assert.Equal(Em(Amanha, 10), (await c.Db.Agendamentos.IgnoreQueryFilters().SingleAsync(x => x.Id == c.DeOutraLoja)).DataHora);
     }
+    [Fact]
+    public async Task Duvida_pelo_link_vai_para_o_sininho_da_loja_com_o_celular_da_cliente()
+    {
+        var c = await Montar();
+        var token = await TokenDe(c.Db, c.Corte);
+
+        Assert.IsType<BadRequestObjectResult>(await Link(c.Db).Duvida(token, new DuvidaPeloLembreteRequest("  ")));
+        Assert.IsType<BadRequestObjectResult>(await Link(c.Db).Duvida(token, new DuvidaPeloLembreteRequest(new string('a', Notificacao.MaxTexto + 1))));
+        Assert.IsType<OkObjectResult>(await Link(c.Db).Duvida(token, new DuvidaPeloLembreteRequest("Posso levar minha filha junto?")));
+
+        var aviso = await c.Db.Notificacoes.IgnoreQueryFilters().SingleAsync(n => n.Titulo == LembretePublicoController.TituloDuvida);
+        Assert.Equal(1, aviso.EmpresaId);
+        Assert.Equal(c.Corte, aviso.AgendamentoId);
+        Assert.Equal("Maria Souza", aviso.ClienteNome);
+        Assert.Equal("Posso levar minha filha junto?", aviso.Texto);
+
+        // O sininho da dona traz o celular da cliente para responder no WhatsApp; outra loja não vê.
+        var sininho = new NotificacoesController(c.Db) { ControllerContext = Logada("dona") };
+        var lista = Json(await sininho.Listar(1));
+        var item = lista.EnumerateArray().Single(x => x.GetProperty("Titulo").GetString() == LembretePublicoController.TituloDuvida);
+        Assert.Equal("(16) 99123-4567", item.GetProperty("ClienteTelefone").GetString());
+        var outra = new NotificacoesController(c.Db) { ControllerContext = Logada("dona2") };
+        Assert.DoesNotContain(Json(await outra.Listar(2)).EnumerateArray(), x => x.GetProperty("Titulo").GetString() == LembretePublicoController.TituloDuvida);
+
+        // Limite por dia, para o sininho não virar spam.
+        for (var i = 1; i < LembretePublicoController.MaxDuvidasPorDia; i++)
+            Assert.IsType<OkObjectResult>(await Link(c.Db).Duvida(token, new DuvidaPeloLembreteRequest($"Dúvida {i}")));
+        Assert.IsType<ConflictObjectResult>(await Link(c.Db).Duvida(token, new DuvidaPeloLembreteRequest("Mais uma")));
+        Assert.IsType<NotFoundObjectResult>(await Link(c.Db).Duvida(new string('0', 48), new DuvidaPeloLembreteRequest("Oi")));
+    }
 }

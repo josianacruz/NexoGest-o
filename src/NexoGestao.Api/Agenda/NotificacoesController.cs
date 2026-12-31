@@ -40,6 +40,11 @@ public class NotificacoesController : TenantControllerBase
                 n.ProdutoId,
                 n.Texto,
                 n.ContaReceberId,
+                // Avisos da agenda (dúvida da cliente, lista de espera): o celular dela, para o botão Responder no WhatsApp.
+                ClienteTelefone = n.AgendamentoId == null ? null : Context.Agendamentos
+                    .Where(a => a.Id == n.AgendamentoId)
+                    .Select(a => a.Cliente.Telefone)
+                    .FirstOrDefault(),
                 // Aviso de fiado: como a conta está agora (pode ter sido paga ou prorrogada depois do aviso)
                 // e o telefone da cliente, para o botão Enviar cobrança abrir o WhatsApp da dona.
                 Fiado = n.ContaReceberId == null ? null : Context.ContasReceber
