@@ -27,8 +27,8 @@ public class DeliveryDoDepositoTests
         db.Produtos.AddRange(cerveja, gelo, whisky);
         await db.SaveChangesAsync();
         var kit = new Produto { EmpresaId = 1, Nome = "Kit whisky", Preco = 120, Ativo = true, EhCombo = true };
-        kit.ItensCombo.Add(new ItemCombo { ProdutoId = whisky.Id, Quantidade = 1 });
-        kit.ItensCombo.Add(new ItemCombo { ProdutoId = gelo.Id, Quantidade = 1 });
+        kit.ItensCombo.Add(new ItemCombo { EmpresaId = 1, ProdutoId = whisky.Id, Quantidade = 1 });
+        kit.ItensCombo.Add(new ItemCombo { EmpresaId = 1, ProdutoId = gelo.Id, Quantidade = 1 });
         db.Produtos.Add(kit);
         db.ConfiguracoesPedidoOnline.Add(new ConfiguracaoPedidoOnline { EmpresaId = 1, Ativo = true, AceitaRetirar = true, AceitaEntrega = true, TempoEntregaMin = 30, TempoEntregaMax = 45 });
         await db.SaveChangesAsync();
