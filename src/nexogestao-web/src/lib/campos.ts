@@ -67,18 +67,57 @@ export function montarEnderecoDoCep(dados: unknown): string | null {
   return [p.rua, p.bairro, p.cidadeUf, p.cep ? `CEP ${p.cep}` : ""].filter(Boolean).join(", ");
 }
 
-// Busca o endereço pelo CEP no ViaCEP (grátis, sem chave). Null = não achou ou sem internet:
-// quem chamou deixa a pessoa escrever o endereço à mão, sem travar.
-export async function buscarPartesDoCep(cep: string): Promise<PartesDoCep | null> {
-  const d = soDigitos(cep);
-  if (d.length !== 8) return null;
+// Resposta da BrasilAPI (a reserva quando o ViaCEP não acha ou não responde), no mesmo formato.
+export function partesDoCepBrasilApi(dados: unknown): PartesDoCep | null {
+  if (!dados || typeof dados !== "object") return null;
+  const d = dados as Record<string, unknown>;
+  const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  return partesDoCep({ logradouro: texto(d.street), bairro: texto(d.neighborhood), localidade: texto(d.city), uf: texto(d.state), cep: texto(d.cep) });
+}
+
+// "nao-existe": os serviços responderam que esse CEP não existe (número errado, quase sempre).
+// "sem-resposta": nenhum serviço respondeu (internet fraca ou serviço fora do ar).
+export type ResultadoDoCep = PartesDoCep | "nao-existe" | "sem-resposta";
+
+async function perguntar(url: string, ler: (d: unknown) => PartesDoCep | null, ms: number): Promise<PartesDoCep | "nao-existe" | null> {
+  const parar = new AbortController();
+  const relogio = setTimeout(() => parar.abort(), ms);
   try {
-    const r = await fetch(`https://viacep.com.br/ws/${d}/json/`);
+    const r = await fetch(url, { signal: parar.signal });
+    if (r.status === 404 || r.status === 400) return "nao-existe";
     if (!r.ok) return null;
-    return partesDoCep(await r.json());
+    return ler(await r.json()) ?? "nao-existe";
   } catch {
     return null;
+  } finally {
+    clearTimeout(relogio);
   }
+}
+
+// Busca o endereço pelo CEP (grátis, sem chave): primeiro no ViaCEP; se ele não achar ou não responder,
+// tenta a BrasilAPI (que olha outras bases, inclusive a dos Correios). Quem chama deixa a pessoa escrever à mão.
+export async function buscarCep(cep: string): Promise<ResultadoDoCep> {
+  const d = soDigitos(cep);
+  if (d.length !== 8) return "nao-existe";
+  const via = await perguntar(`https://viacep.com.br/ws/${d}/json/`, partesDoCep, 6000);
+  if (via && via !== "nao-existe") return via;
+  const reserva = await perguntar(`https://brasilapi.com.br/api/cep/v1/${d}`, partesDoCepBrasilApi, 6000);
+  if (reserva && reserva !== "nao-existe") return reserva;
+  return via === "nao-existe" || reserva === "nao-existe" ? "nao-existe" : "sem-resposta";
+}
+
+// Mesmo que buscarCep, só que devolve null quando não achou (para quem não precisa saber o motivo).
+export async function buscarPartesDoCep(cep: string): Promise<PartesDoCep | null> {
+  const r = await buscarCep(cep);
+  return typeof r === "string" ? null : r;
+}
+
+// Aviso para a pessoa quando o CEP não preencheu.
+export function avisoDoCepQueFalhou(cep: string, motivo: "nao-existe" | "sem-resposta", temListaDeBairros: boolean): string {
+  const depois = temListaDeBairros ? "escreva a rua e escolha o bairro abaixo." : "escreva a rua e o bairro abaixo.";
+  return motivo === "nao-existe"
+    ? `Não achei o CEP ${mascaraCEP(cep)}. Confira os números ou ${depois}`
+    : `Não consegui buscar o CEP agora. Tente de novo ou ${depois}`;
 }
 
 export async function buscarEnderecoPorCep(cep: string): Promise<string | null> {
