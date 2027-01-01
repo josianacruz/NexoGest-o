@@ -67,3 +67,32 @@ test("CPF ou CNPJ no mesmo campo do cliente", () => {
   assert.equal(erroDocumento("529.982.247-24"), "Confira o CPF: algum número está errado.");
   assert.equal(erroDocumento("529.982"), "O CPF tem 11 números e o CNPJ tem 14. Confira o que foi digitado.");
 });
+
+test("CEP: se o ViaCEP não acha, tenta a BrasilAPI; sem nenhum, diz se o CEP não existe ou se faltou resposta", async () => {
+  const { buscarCep, avisoDoCepQueFalhou } = await import("../src/lib/campos.ts");
+  const original = globalThis.fetch;
+  const responder = (mapa) => (globalThis.fetch = async (url) => {
+    const r = mapa(String(url));
+    if (r instanceof Error) throw r;
+    return { ok: r.status === 200, status: r.status, json: async () => r.body };
+  });
+  try {
+    responder((u) => (u.includes("viacep") ? { status: 200, body: { erro: "true" } }
+      : { status: 200, body: { cep: "14060280", state: "SP", city: "Ribeirão Preto", neighborhood: "Vila Albertina", street: "Rua Rio Paramirim" } }));
+    assert.deepEqual(await buscarCep("14060-280"), { rua: "Rua Rio Paramirim", bairro: "Vila Albertina", cidadeUf: "Ribeirão Preto/SP", cep: "14060-280" });
+
+    responder((u) => (u.includes("viacep") ? { status: 200, body: { erro: "true" } } : { status: 404, body: {} }));
+    assert.equal(await buscarCep("14062-280"), "nao-existe");
+
+    responder(() => new Error("sem internet"));
+    assert.equal(await buscarCep("14062-280"), "sem-resposta");
+
+    responder((u) => (u.includes("viacep") ? new Error("fora do ar")
+      : { status: 200, body: { cep: "14010000", state: "SP", city: "Ribeirão Preto", neighborhood: "Centro", street: "Rua General Osório" } }));
+    assert.equal((await buscarCep("14010000")).bairro, "Centro");
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.equal(avisoDoCepQueFalhou("14062280", "nao-existe", true), "Não achei o CEP 14062-280. Confira os números ou escreva a rua e escolha o bairro abaixo.");
+  assert.equal(avisoDoCepQueFalhou("14062280", "sem-resposta", false), "Não consegui buscar o CEP agora. Tente de novo ou escreva a rua e o bairro abaixo.");
+});
