@@ -138,6 +138,8 @@ public class PedidoOnlinePublicoController : ControllerBase
             quandoAbre = RegrasDaEntrega.QuandoAbre(horarios, DateTime.UtcNow),
             horarios,
             confirmarIdade = config.ConfirmarIdade,
+            // Fidelidade: "a cada 10 pedidos, ganhe R$ 10" (o cardápio mostra a regra; o desconto entra sozinho no pedido).
+            fidelidade = Fidelidade.Ligada(config) ? new { pedidos = config.FidelidadePedidos, desconto = config.FidelidadeDesconto } : null,
             entrega = config.AceitaEntrega ? new
             {
                 pedidoMinimo = config.PedidoMinimo,
@@ -366,11 +368,13 @@ public class PedidoOnlinePublicoController : ControllerBase
                     antigo.PedidosNaMesa = 1;
                     antigo.AguardandoAceite = config.ConfirmarPrimeiroPedidoDaMesa;
                 }
+                // O desconto da fidelidade que o pedido já tinha continua (nunca mais do que os itens novos).
+                antigo.DescontoFidelidade = contaDaMesa ? 0 : Math.Min(antigo.DescontoFidelidade, total);
                 Context.ItensComanda.RemoveRange(antigo.Itens);
                 foreach (var l in linhas)
                     Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade, Gelada = l.Gelada });
                 await Context.SaveChangesAsync();
-                return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = false, mudado = true });
+                return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total = totalComTaxa - antigo.DescontoFidelidade, taxaEntrega, descontoFidelidade = antigo.DescontoFidelidade, repetido = false, mudado = true });
             }
             // Pedido já fechado ou cancelado pela loja: segue como pedido novo.
         }
@@ -437,6 +441,9 @@ public class PedidoOnlinePublicoController : ControllerBase
             return Ok(new { numero = igual.Numero, codigo = igual.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = true });
         }
 
+        // Fidelidade: o cliente juntou os pedidos (pelo celular) e este ganha o desconto. Na conta da mesa não entra.
+        var descontoFidelidade = contaDaMesa ? 0 : Fidelidade.DescontoPara(config, await Fidelidade.SituacaoAsync(Context, config, celular), total);
+
         var ultimoNumero = await Context.Comandas.MaxAsync(c => (int?)c.Numero) ?? 0;
         var comanda = new Comanda
         {
@@ -454,6 +461,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             ConfirmouIdade = request.ConfirmouIdade,
             Observacao = observacao,
             PagarPorPix = pagarPorPix,
+            DescontoFidelidade = descontoFidelidade,
             PedidosNaMesa = contaDaMesa ? 1 : 0,
             AguardandoAceite = contaDaMesa && config.ConfirmarPrimeiroPedidoDaMesa,
             UltimaChaveDoPedido = chave,
@@ -463,7 +471,14 @@ public class PedidoOnlinePublicoController : ControllerBase
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
 
-        return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = false, mesa, aguardandoAceite = comanda.AguardandoAceite });
+        return Ok(new { numero = comanda.Numero, codigo = comanda.CodigoPublico, total = totalComTaxa - descontoFidelidade, taxaEntrega, descontoFidelidade, repetido = false, mesa, aguardandoAceite = comanda.AguardandoAceite });
+    }
+
+    private async Task<object?> CartaoAsync(ConfiguracaoPedidoOnline config, Comanda comanda)
+    {
+        var s = await Fidelidade.SituacaoAsync(Context, config, comanda.Celular);
+        if (s is null) return null;
+        return new { pedidos = config.FidelidadePedidos, desconto = config.FidelidadeDesconto, noCartao = Math.Min(s.NoCartao, s.Meta), faltam = s.Faltam };
     }
 
     internal static string Reais(decimal v) => v.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")).Replace('\u00a0', ' ');
@@ -490,7 +505,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             i.Produto.Preco,
             subtotal = PrecoPorQuantidade.Total(i.Produto.Preco, PrecoPorQuantidade.Ler(i.Produto.FaixasPrecoJson), i.Quantidade),
         }).ToList();
-        var total = itens.Sum(i => i.subtotal) + comanda.TaxaEntrega;
+        var total = itens.Sum(i => i.subtotal) + comanda.TaxaEntrega - comanda.DescontoFidelidade;
         var aberta = comanda.Status == StatusComanda.Aberta;
         var contaDaMesa = MesaDaComanda.EhContaDaMesa(comanda);
 
@@ -525,6 +540,11 @@ public class PedidoOnlinePublicoController : ControllerBase
             comanda.ClienteAvisouPix,
             itens,
             taxaEntrega = comanda.TaxaEntrega,
+            descontoFidelidade = comanda.DescontoFidelidade, // já tirado do total
+            // Cartão fidelidade do cliente (só pelo link secreto do pedido): quantos faltam para o próximo desconto.
+            fidelidade = configDaLoja is not null && Fidelidade.Ligada(configDaLoja) && !contaDaMesa
+                ? await CartaoAsync(configDaLoja, comanda)
+                : null,
             comanda.Bairro,
             total,
             pix,

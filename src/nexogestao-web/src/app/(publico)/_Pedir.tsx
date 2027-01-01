@@ -378,6 +378,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
             {cardapio.modos.entrega && <span className={E.selo}>🛵 Entrega{cardapio.tempoEntrega ? ` em ${textoDoTempo(cardapio.tempoEntrega)}` : ""}</span>}
             {cardapio.modos.retirar && <span className={E.selo}>🏪 Retirada</span>}
             {regras?.pedidoMinimo ? <span className={E.selo}>Pedido mín. {brl(regras.pedidoMinimo)}</span> : null}
+            {cardapio.fidelidade ? <span className={E.selo}>🎁 A cada {cardapio.fidelidade.pedidos} pedidos, ganhe {brl(cardapio.fidelidade.desconto)}</span> : null}
           </div>
           {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
           {mesaDoQr && <p className={`mt-3 ${E.ok}`}>Mesa {mesaDoQr}: o que você pedir entra na conta desta mesa.</p>}

@@ -17,7 +17,11 @@ public record ConfigPedidoOnlineRequest(
     string? CorCardapio = null,
     bool? ConfirmarPrimeiroPedidoDaMesa = null, // sem valor (tela antiga): fica como estava
     string? LinkDaLoja = null, // sem valor: fica como estava (ou é gerado pelo nome da loja)
-    RegrasEntregaRequest? Entrega = null); // sem valor (tela antiga): fica como estava
+    RegrasEntregaRequest? Entrega = null, // sem valor (tela antiga): fica como estava
+    FidelidadeRequest? Fidelidade = null); // sem valor (tela antiga): fica como estava
+
+// A cada Pedidos pedidos pelo site do mesmo celular, o próximo ganha Desconto reais.
+public record FidelidadeRequest(bool Ativa, int Pedidos, decimal Desconto);
 
 // Pedido mínimo, bairros com taxa, taxa dos outros bairros, horário (null = a qualquer hora) e confirmação de 18 anos.
 public record RegrasEntregaRequest(decimal? PedidoMinimo, List<TaxaDoBairro>? Bairros, decimal? TaxaOutrosBairros,
@@ -117,6 +121,18 @@ public class PedidoOnlineController : TenantControllerBase
             config.TempoEntregaMin = tMin;
             config.TempoEntregaMax = tMax;
         }
+        if (request.Fidelidade is { } fid)
+        {
+            if (fid.Ativa && (fid.Pedidos < PedidoOnline.Fidelidade.PedidosMinimos || fid.Pedidos > PedidoOnline.Fidelidade.PedidosMaximos))
+                return BadRequest(new { mensagem = $"Na fidelidade, escolha de {PedidoOnline.Fidelidade.PedidosMinimos} a {PedidoOnline.Fidelidade.PedidosMaximos} pedidos." });
+            if (fid.Ativa && (fid.Desconto <= 0 || fid.Desconto > PedidoOnline.Fidelidade.DescontoMaximo))
+                return BadRequest(new { mensagem = $"Na fidelidade, o desconto precisa ficar entre R$ 0,01 e R$ {PedidoOnline.Fidelidade.DescontoMaximo:0}." });
+            config.FidelidadeAtiva = fid.Ativa;
+            if (fid.Pedidos >= PedidoOnline.Fidelidade.PedidosMinimos && fid.Pedidos <= PedidoOnline.Fidelidade.PedidosMaximos)
+                config.FidelidadePedidos = fid.Pedidos;
+            if (fid.Desconto > 0 && fid.Desconto <= PedidoOnline.Fidelidade.DescontoMaximo)
+                config.FidelidadeDesconto = Math.Round(fid.Desconto, 2);
+        }
         await PedidoOnline.LinkDaLoja.GarantirAsync(Context, config, empresa.Nome);
         await Context.SaveChangesAsync();
         return Ok(Resposta(config, await PixDaLoja.ObterAsync(Context, autorizada.Value) is not null, deposito));
@@ -134,6 +150,7 @@ public class PedidoOnlineController : TenantControllerBase
         c.ConfirmarPrimeiroPedidoDaMesa,
         c.LinkDaLoja,
         TemPix = temPix,
+        Fidelidade = new { Ativa = c.FidelidadeAtiva, Pedidos = c.FidelidadePedidos, Desconto = c.FidelidadeDesconto },
         Entrega = new
         {
             c.PedidoMinimo,

@@ -109,6 +109,7 @@ public class ComandasController : TenantControllerBase
                 c.Endereco,
                 c.Bairro,
                 c.TaxaEntrega,
+                c.DescontoFidelidade,
                 c.Observacao,
                 c.PagarPorPix,
                 c.ClienteAvisouPix,
@@ -143,6 +144,7 @@ public class ComandasController : TenantControllerBase
             c.Endereco,
             c.Bairro,
             c.TaxaEntrega,
+            c.DescontoFidelidade, // a tela já abre o fechamento com este desconto
             c.Observacao,
             c.PagarPorPix,
             c.ClienteAvisouPix,
@@ -424,7 +426,8 @@ public class ComandasController : TenantControllerBase
             venda.ValorServico = comanda.TaxaEntrega;
         }
         // Desconto no total, depois do preço por quantidade.
-        var desconto = Math.Round(request.Desconto ?? 0, 2);
+        // Sem desconto mandado (tela antiga), vale o da fidelidade que o pedido pelo site já trouxe.
+        var desconto = Math.Round(request.Desconto ?? comanda.DescontoFidelidade, 2);
         if (desconto > total)
             return BadRequest(new { mensagem = "O desconto ficou maior que o valor da comanda." });
         total -= desconto;

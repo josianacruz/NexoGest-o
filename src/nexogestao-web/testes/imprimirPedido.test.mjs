@@ -41,3 +41,7 @@ test("sem taxa e sem observação, não imprime linhas vazias", () => {
   assert.doesNotMatch(h, /Obs\./);
   assert.doesNotMatch(h, /Endereço/);
 });
+
+test("desconto da comanda sai na folha", () => {
+  assert.match(htmlDoPedido({ ...pedido, desconto: 10, total: 67 }), /Desconto<\/td><td class="v">-R\$\s?10,00/);
+});

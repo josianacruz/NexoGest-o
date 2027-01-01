@@ -11,6 +11,7 @@ export interface PedidoParaImprimir {
   endereco?: string | null;
   itens: { nome: string; quantidade: number; subtotal: number }[];
   taxaEntrega?: number | null;
+  desconto?: number | null; // desconto da comanda (fidelidade ou o que a loja deu), já tirado do total
   total: number;
   pagamento?: string | null; // "COBRAR R$ 45,00 no Pix"
   observacao?: string | null;
@@ -31,6 +32,7 @@ export function htmlDoPedido(p: PedidoParaImprimir): string {
     .map((i) => `<tr><td class="q">${i.quantidade}x</td><td>${e(i.nome)}</td><td class="v">${reais(i.subtotal)}</td></tr>`)
     .join("");
   const taxa = p.taxaEntrega && p.taxaEntrega > 0 ? `<tr><td></td><td>Taxa de entrega</td><td class="v">${reais(p.taxaEntrega)}</td></tr>` : "";
+  const desconto = p.desconto && p.desconto > 0 ? `<tr><td></td><td>Desconto</td><td class="v">-${reais(p.desconto)}</td></tr>` : "";
   const campo = (rotulo: string, valor: string | null | undefined) => (valor?.trim() ? `<p><b>${rotulo}:</b> ${e(valor)}</p>` : "");
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pedido ${p.numero}</title>
 <style>
@@ -55,7 +57,7 @@ td.v { text-align: right; white-space: nowrap; padding-left: 6px; }
 <hr>
 ${campo("Cliente", p.nomeCliente)}${campo("Celular", p.celular)}${campo("Receber", p.comoRecebe)}${campo("Endereço", p.endereco)}
 <hr>
-<table>${linhas}${taxa}</table>
+<table>${linhas}${taxa}${desconto}</table>
 <hr>
 <div class="total"><span>TOTAL</span><span>${reais(p.total)}</span></div>
 ${p.pagamento?.trim() ? `<p class="c"><b>${e(p.pagamento)}</b></p>` : ""}

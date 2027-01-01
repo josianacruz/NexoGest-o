@@ -62,6 +62,8 @@ public class Comanda
     public string? Endereco { get; set; }
     public string? Bairro { get; set; } // bairro escolhido na lista da loja (a taxa vem dele)
     public decimal TaxaEntrega { get; set; } // entra no total da comanda e da venda
+    // Fidelidade: desconto que o cliente ganhou por juntar pedidos (sai do total; a loja confirma ao fechar).
+    public decimal DescontoFidelidade { get; set; }
     public bool ConfirmouIdade { get; set; } // o cliente marcou "tenho 18 anos ou mais" ao pedir
     public string? Observacao { get; set; }
     public bool PagarPorPix { get; set; }

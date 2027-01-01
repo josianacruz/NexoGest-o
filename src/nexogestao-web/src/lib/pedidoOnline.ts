@@ -42,6 +42,7 @@ export interface CardapioOnline {
   confirmarIdade?: boolean;
   entrega?: RegrasDaEntrega | null;
   tempoEntrega?: TempoDeEntrega | null; // "30 a 45 min" (versão antiga da API não manda)
+  fidelidade?: { pedidos: number; desconto: number } | null; // "a cada 10 pedidos, ganhe R$ 10"
 }
 
 export interface TempoDeEntrega {
@@ -341,6 +342,7 @@ export interface ResumoParaALoja {
   observacao?: string | null;
   itens: { nome: string; quantidade: number; subtotal: number }[];
   taxaEntrega?: number | null;
+  descontoFidelidade?: number | null;
   total: number;
   pagamento: string; // frase pronta, ex.: "Pix agora"
   link?: string | null; // página do pedido, para a loja e o cliente acompanharem
@@ -354,6 +356,7 @@ export function mensagemDoPedidoParaALoja(p: ResumoParaALoja): string {
   linhas.push("");
   for (const i of p.itens) linhas.push(`${i.quantidade}x ${i.nome} — ${reais(i.subtotal)}`);
   if (p.taxaEntrega && p.taxaEntrega > 0) linhas.push(`Taxa de entrega — ${reais(p.taxaEntrega)}`);
+  if (p.descontoFidelidade && p.descontoFidelidade > 0) linhas.push(`Desconto da fidelidade — -${reais(p.descontoFidelidade)}`);
   linhas.push("", `*Total: ${reais(p.total)}*`);
   if (p.modo) linhas.push(`${NOMES_DOS_MODOS[p.modo]}${p.modo === "NoLocal" && p.mesa?.trim() ? `, mesa ${p.mesa.trim()}` : ""}`);
   if (p.modo === "Entrega" && p.endereco?.trim()) linhas.push(`Endereço: ${p.endereco.trim()}`);
