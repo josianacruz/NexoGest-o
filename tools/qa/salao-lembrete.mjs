@@ -24,6 +24,17 @@ const token = item?.token;
 r = await req("GET", P + "/agendamentos/lembretes/amanha", undefined, t);
 check("abrir de novo mantém o mesmo link", Array.isArray(r.j) && r.j.find((x) => x.id === agId)?.token === token, r.j);
 
+// Confirmar pela agenda (qualquer dia): o horário já nasce com o link da cliente e a agenda entrega o link.
+r = await req("POST", P + "/agendamentos", { clienteId: cli.id, servicoId: serv.id, servicoNome: "Escova", data: depois, hora: "15:00", duracaoMinutos: 60, valor: 50, forcarComConflito: true }, t);
+check("horário novo já vem com o link da cliente", r.s === 200 && r.j?.tokenLembrete?.length === 48, r);
+const tokDepois = r.j?.tokenLembrete, idDepois = r.j?.id;
+r = await req("GET", P + `/agendamentos?inicio=${depois}&fim=${depois}`, undefined, t);
+check("agenda entrega o link para o botão Confirmar", Array.isArray(r.j) && r.j.some((x) => x.tokenLembrete === tokDepois), r.j);
+r = await req("GET", `/api/publico/lembretes/${tokDepois}`);
+check("esse link abre para a cliente", r.s === 200 && r.j?.primeiroNome === "Carla", r);
+r = await req("PUT", P + `/agendamentos/${idDepois}/status`, { status: "Cancelado" }, t);
+check("dona desmarca esse horário de teste", r.s === 200, r);
+
 // Travas entre lojas e por ramo
 const B = await contaComEmpresa(2, "Outro Salão QA");
 r = await req("GET", P + "/agendamentos/lembretes/amanha", undefined, B.token);

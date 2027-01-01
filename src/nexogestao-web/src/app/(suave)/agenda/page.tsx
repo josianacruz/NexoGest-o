@@ -10,7 +10,9 @@ import PageHeader from "../../_components/PageHeader";
 import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, botaoTexto, cardStyle } from "../../_components/ui";
 import { avisarPagamento } from "../../../lib/pagamentoOk";
 import { API_URL, MODULO_INDISPONIVEL_MSG, moduloIndisponivel } from "../../../lib/api";
-import { abrirWhatsApp, mensagemAgendamentoConfirmacao } from "../../../lib/whatsapp";
+import { criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
+import { hojeNaLojaIso, linkDoLembrete, mensagemParaConfirmar } from "../../../lib/lembreteDoDiaAnterior";
+import { separarNomeEslogan } from "../../../lib/modulos";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
 import PixNaHora from "../../_suave/pix/PixNaHora";
@@ -81,6 +83,8 @@ interface AgendamentoHoje {
   valor: number;
   status: StatusAgendamento;
   chegou: boolean;
+  // Link da cliente (confirma, remarca ou cancela), que vai junto na mensagem de confirmar.
+  tokenLembrete?: string | null;
 }
 
 interface Resumo {
@@ -614,15 +618,15 @@ export default function AgendaPage() {
   }
 
   function enviarConfirmacao(a: AgendamentoHoje) {
-    const mensagem = mensagemAgendamentoConfirmacao(
-      a.clienteNome,
-      formatarDataLonga(a.dataHora.slice(0, 10)),
-      formatarHora(a.dataHora),
-      a.servicoNome
-    );
-    const abriu = abrirWhatsApp(a.clienteTelefone, mensagem);
-    if (!abriu) setErro(`${a.clienteNome} não tem telefone cadastrado.`);
-    return abriu;
+    const loja = separarNomeEslogan(empresaNome).nome || empresaNome;
+    const mensagem = mensagemParaConfirmar(a, loja, linkDoLembrete(window.location.origin, a.tokenLembrete), hojeNaLojaIso());
+    const link = criarLinkWhatsAppComTexto(a.clienteTelefone, mensagem);
+    if (!link) {
+      setErro(`${a.clienteNome} não tem telefone cadastrado.`);
+      return false;
+    }
+    window.open(link, "_blank", "noopener,noreferrer");
+    return true;
   }
 
   // "Começar confirmações": abre o WhatsApp de cada pendente, um de cada vez,
