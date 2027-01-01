@@ -45,6 +45,7 @@ import { avisoDoCepQueFalhou, buscarCep, mascaraCEP, mascaraTelefone, soDigitos 
 import { COR_PADRAO_CARDAPIO, corSugeridaPelasFotos, corValida, textoSobre } from "../../lib/corCardapio";
 import { A as E, FONTE_DO_CARDAPIO } from "./_estiloCardapio";
 import SetaVoltar from "./_SetaVoltar";
+import InstalarApp from "./_InstalarApp";
 import { buscarCardapioOnline, enviarPedidoOnline } from "./_pedidoOnline";
 
 const CHAVE_CLIENTE = "nexo_cliente_pedido"; // nome, celular e endereço ficam só neste aparelho
@@ -381,6 +382,10 @@ function Pedir({ empresaId }: { empresaId: number }) {
           </div>
           {cardapio.aviso && <p className={`mt-3 ${E.ok}`}>{cardapio.aviso}</p>}
           {mesaDoQr && <p className={`mt-3 ${E.ok}`}>Mesa {mesaDoQr}: o que você pedir entra na conta desta mesa.</p>}
+          {/* Só no link com o nome da loja (ele tem o manifesto do app); na mesa do QR Code, não atrapalha. */}
+          {!mesaDoQr && cardapio.linkDaLoja && typeof window !== "undefined" && window.location.pathname.toLowerCase() === `/${cardapio.linkDaLoja}` && (
+            <InstalarApp nomeLoja={nomeLoja} cor={corCardapio} textoNaCor={textoNaCor} />
+          )}
           {!aberta && (
             <p className={`mt-3 ${E.erro}`} role="status">
               Fechado agora.{cardapio.quandoAbre ? ` ${cardapio.quandoAbre}` : ""} Dá para olhar o cardápio.
