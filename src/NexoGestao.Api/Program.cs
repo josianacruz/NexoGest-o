@@ -88,6 +88,12 @@ builder.Services.AddDataProtection();
 // Só chama o provedor quando a loja liga a nota e completa a configuração.
 builder.Services.AddSingleton<NexoGestao.Api.Fiscal.SegredoFiscal>();
 builder.Services.AddHttpClient<NexoGestao.Api.Fiscal.IProvedorFiscal, NexoGestao.Api.Fiscal.BrasilNFeProvedor>(c => c.Timeout = TimeSpan.FromSeconds(30));
+// Reforma tributária e NCM: tabelas oficiais (iguais para todas as lojas) em memória, conferência do cadastro
+// fiscal e o robô que baixa a tabela do NCM do Siscomex uma vez por semana.
+builder.Services.AddSingleton<NexoGestao.Api.Fiscal.Reforma.CatalogoNcm>();
+builder.Services.AddScoped<NexoGestao.Api.Fiscal.Reforma.ConferenciaFiscal>();
+builder.Services.AddHttpClient<NexoGestao.Api.Fiscal.Reforma.AtualizadorNcm>(c => { c.Timeout = TimeSpan.FromMinutes(3); c.DefaultRequestHeaders.UserAgent.ParseAdd("NexoGestao/1.0"); });
+builder.Services.AddHostedService<NexoGestao.Api.Fiscal.Reforma.AtualizadorNcmService>();
 
 // Aviso no celular (ntfy.sh, grátis) de novas contas e de banco enchendo; só funciona se Alertas__NtfyTopico existir.
 builder.Services.AddHttpClient<NexoGestao.Api.Shared.AlertaAdmin>();

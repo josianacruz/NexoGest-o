@@ -28,6 +28,9 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<ConfiguracaoPedidoOnline> ConfiguracoesPedidoOnline => Set<ConfiguracaoPedidoOnline>();
     public DbSet<ConfiguracaoPix> ConfiguracoesPix => Set<ConfiguracaoPix>();
     public DbSet<ConfiguracaoFiscal> ConfiguracoesFiscais => Set<ConfiguracaoFiscal>();
+    // Tabelas oficiais (iguais para todas as lojas, só leitura pelas lojas): sem EmpresaId e sem filtro de loja.
+    public DbSet<NcmOficial> NcmsOficiais => Set<NcmOficial>();
+    public DbSet<TabelaNcmVersao> TabelasNcmVersao => Set<TabelaNcmVersao>();
     public DbSet<NotaFiscalVenda> NotasFiscaisVenda => Set<NotaFiscalVenda>();
     public DbSet<Entregador> Entregadores => Set<Entregador>();
     public DbSet<ContaReceber> ContasReceber => Set<ContaReceber>();
@@ -356,6 +359,19 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ConfiguracaoFiscal>().Property(c => c.RegimeTributario).HasMaxLength(30);
         builder.Entity<ConfiguracaoFiscal>().Property(c => c.CscId).HasMaxLength(20);
         builder.Entity<ConfiguracaoFiscal>().Property(c => c.CertificadoNome).HasMaxLength(80);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.CstIbsCbsPadrao).HasMaxLength(3);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.CClassTribPadrao).HasMaxLength(6);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.CAtivSN).HasMaxLength(2);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.AliquotaIbsSimples).HasPrecision(7, 4);
+        builder.Entity<ConfiguracaoFiscal>().Property(c => c.AliquotaCbsSimples).HasPrecision(7, 4);
+        builder.Entity<Produto>().Property(p => p.Cest).HasMaxLength(7);
+        builder.Entity<NcmOficial>().HasKey(n => n.Codigo);
+        builder.Entity<NcmOficial>().Property(n => n.Codigo).HasMaxLength(8);
+        builder.Entity<NcmOficial>().Property(n => n.Descricao).HasMaxLength(1000);
+        builder.Entity<NcmOficial>().Property(n => n.DescricaoItem).HasMaxLength(300);
+        builder.Entity<TabelaNcmVersao>().Property(t => t.Vigencia).HasMaxLength(60);
+        builder.Entity<TabelaNcmVersao>().Property(t => t.Ato).HasMaxLength(120);
+        builder.Entity<TabelaNcmVersao>().Property(t => t.UltimoErro).HasMaxLength(300);
         builder.Entity<NotaFiscalVenda>().HasQueryFilter(n => EmpresaAtualId != null && n.EmpresaId == EmpresaAtualId);
         builder.Entity<NotaFiscalVenda>().HasIndex(n => n.EmpresaId);
         builder.Entity<NotaFiscalVenda>().HasIndex(n => n.VendaId).IsUnique();
