@@ -335,8 +335,9 @@ public class ReformaTributariaTests
     }
 
     [Fact]
-    public async Task Nota_segura_erro_fiscal_e_depois_sai_com_ibs_e_cbs()
+    public async Task Nota_nao_e_segurada_e_leva_ibs_e_cbs_quando_o_produto_tem_codigo()
     {
+        // O NexoGestão não emite nota hoje: a conferência da reforma não trava a emissão (ela vai para o Nexo Confere).
         var amb = await Montar();
         var cofre = new SegredoFiscal(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -360,23 +361,23 @@ public class ReformaTributariaTests
         await db.SaveChangesAsync();
 
         var provedor = new ProvedorFalso();
-        FiscalController Nota() => new(amb.NovoDb(), cofre, provedor, amb.Conferencia) { ControllerContext = Como("dona1") };
+        FiscalController Nota() => new(amb.NovoDb(), cofre, provedor) { ControllerContext = Como("dona1") };
 
-        // Lucro Presumido sem cClassTrib: segura, com o motivo.
-        var r = await Nota().Emitir(1, 1, new EmitirNotaRequest(), CancellationToken.None);
-        Assert.Equal(422, ((ObjectResult)r).StatusCode);
-        Assert.Contains("cClassTrib", Json(r).GetProperty("mensagem").GetString());
-        Assert.Null(provedor.Ultimo);
+        // Sem cClassTrib: não trava, só vai sem o grupo do IBS/CBS.
+        Assert.IsType<OkObjectResult>(await Nota().Emitir(1, 1, new EmitirNotaRequest(), CancellationToken.None));
+        Assert.Null(Assert.Single(provedor.Ultimo!.Itens).Tributos);
 
-        // Com o código: sai, levando CST, cClassTrib, CEST e os valores de 2027 (ou do ano da emissão).
         var produto = await amb.NovoDb().Produtos.IgnoreQueryFilters().SingleAsync(p => p.Id == 1);
         var editar = amb.NovoDb();
         editar.Produtos.Attach(produto);
         produto.CstIbsCbs = "000";
         produto.CClassTrib = "000001";
         await editar.SaveChangesAsync();
-        r = await Nota().Emitir(1, 1, new EmitirNotaRequest(), CancellationToken.None);
-        Assert.IsType<OkObjectResult>(r);
+        var semNota = amb.NovoDb();
+        semNota.NotasFiscaisVenda.RemoveRange(await semNota.NotasFiscaisVenda.IgnoreQueryFilters().ToListAsync());
+        await semNota.SaveChangesAsync();
+
+        Assert.IsType<OkObjectResult>(await Nota().Emitir(1, 1, new EmitirNotaRequest(), CancellationToken.None));
         var item = Assert.Single(provedor.Ultimo!.Itens);
         Assert.Equal("0302100", item.Cest);
         Assert.Equal("000001", item.Tributos!.CClassTrib);

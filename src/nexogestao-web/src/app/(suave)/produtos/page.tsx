@@ -4,7 +4,6 @@ import { reais } from "../../../lib/dinheiro";
 import { combina } from "../../../lib/buscaRapida";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
 import PageHeader from "../../_components/PageHeader";
@@ -1367,8 +1366,7 @@ export default function ProdutosPage() {
                     aoEscolher={(c) => setForm({ ...form, cClassTrib: c?.codigo ?? "", cstIbsCbs: c?.cst ?? form.cstIbsCbs })}
                   />
                   <span className="text-xs text-slate-600 dark:text-slate-300">
-                    Códigos novos do IBS e da CBS da reforma. Vazio usa o padrão da loja. Quem indica é o contador da loja.{" "}
-                    <Link href="/configuracoes#reforma" className="font-semibold text-violet-800 underline dark:text-violet-200">Conferir todos os produtos</Link>
+                    Códigos novos do IBS e da CBS da reforma. Quem indica é o contador da loja.
                   </span>
                 </div>
               )}
