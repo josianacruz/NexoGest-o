@@ -173,6 +173,8 @@ public class ProdutosController : TenantControllerBase
                 p.EstoqueMinimo, p.Ativo,
                 p.FotoUrl, p.LinkStoryToken, p.LinkStoryAtivo, p.CodigoBarras, p.Ncm, p.CstIbsCbs, p.CClassTrib,
                 Atributos = AtributosProdutoRegras.Ler(p.AtributosJson),
+                // Depósito: o sistema já liga "gelada ou natural" nas bebidas que costumam ir geladas (a dona muda no cadastro).
+                SugereGelada = NexoGestao.Api.PedidoOnline.BebidaGelada.Sugere(p.Nome, p.Categoria),
                 p.EhCombo,
                 ItensCombo = itens?.Select(i => new { i.ProdutoId, i.Nome, i.Quantidade, i.Ml, Unidade = porId[i.ProdutoId].UnidadeMedida == UnidadesMedida.Grama ? UnidadesMedida.Grama : UnidadesMedida.Ml }),
                 FaixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),

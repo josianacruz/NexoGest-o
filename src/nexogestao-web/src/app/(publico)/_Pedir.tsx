@@ -28,8 +28,16 @@ import {
   porCategoria,
   temAlgoParaGuardar,
   totalDoPedido,
+  estaGelada,
+  chaveDoUltimoPedido,
+  guardarUltimoPedido,
+  lerUltimoPedido,
+  repetirPedido,
+  textoDoTempo,
   type CardapioOnline,
   type DadosDoCliente,
+  type Geladas,
+  type UltimoPedido,
   type Quantidades,
   type Rascunho,
 } from "../../lib/pedidoOnline";
@@ -96,6 +104,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
   const [cardapio, setCardapio] = useState<CardapioOnline | null>(null);
   const [fechada, setFechada] = useState<string | null>(null);
   const [qtd, setQtd] = useState<Quantidades>({});
+  const [geladas, setGeladas] = useState<Geladas>({}); // depósito: bebida natural (false); sem marca, vai gelada
+  const [ultimo, setUltimo] = useState<UltimoPedido | null>(null); // o último pedido deste aparelho, para "Pedir de novo"
   const [dados, setDados] = useState<DadosDoCliente>(DADOS_VAZIOS);
   const [enviado, setEnviado] = useState<Rascunho["enviado"]>(null);
   const [recuperado, setRecuperado] = useState(false);
@@ -149,6 +159,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
       const d = rascunho?.dados;
       const modo = d?.modo && modos.includes(d.modo) ? d.modo : mesaDoQr && modos.includes("NoLocal") ? "NoLocal" : modos.length === 1 ? modos[0] : null;
       setQtd(qtdSalva);
+      setGeladas(rascunho?.geladas ?? {});
+      setUltimo(lerUltimoPedido(ler(chaveDoUltimoPedido(empresaId)), Date.now()));
       setEnviado(rascunho?.enviado ?? null);
       setRecuperado(Object.keys(qtdSalva).length > 0);
       setDados({
@@ -176,17 +188,17 @@ function Pedir({ empresaId }: { empresaId: number }) {
   useEffect(() => {
     if (!carregou) return;
     try {
-      if (temAlgoParaGuardar(qtd, dados) || enviado) localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado }, Date.now()));
+      if (temAlgoParaGuardar(qtd, dados) || enviado) localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado, geladas }, Date.now()));
       else localStorage.removeItem(chaveDoRascunho(empresaId));
     } catch {
       /* aparelho sem espaço: segue sem guardar */
     }
-  }, [carregou, qtd, dados, enviado, empresaId]);
+  }, [carregou, qtd, dados, enviado, geladas, empresaId]);
 
   // Mudou o carrinho: é outro envio, com outra chave.
   useEffect(() => {
     chaveDoEnvio.current = null;
-  }, [qtd]);
+  }, [qtd, geladas]);
 
   const total = cardapio ? totalDoPedido(qtd, cardapio.itens, (i, q) => totalComFaixas(i.preco, i.faixasPreco, q)) : { unidades: 0, valor: 0 };
   const abrirForm = naEtapaDados && total.unidades > 0;
@@ -223,6 +235,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
   const deposito = !!cardapio.deposito;
   const filtrados = filtrarItens(cardapio.itens, procura);
   const modos = modosAceitos(cardapio.modos);
+  const repetirTudo = ultimo ? repetirPedido(ultimo, cardapio.itens) : null;
+  const repetir = repetirTudo && repetirTudo.resumo.length > 0 ? repetirTudo : null;
   const pagamento = opcoesDePagamento(dados.modo);
   const daMesa = pagaNoFimDaMesa(dados, mesaDoQr);
   const mudar = (campo: keyof DadosDoCliente, valor: string | boolean) => setDados((d) => ({ ...d, [campo]: valor }));
@@ -271,6 +285,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
   // Começa do zero: tira os itens e as escolhas deste pedido (nome e celular continuam).
   function comecarDeNovo() {
     setQtd({});
+    setGeladas({});
     setEnviado(null);
     setNaoMuda(null);
     setRecuperado(false);
@@ -304,7 +319,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
     setErro(null);
     setNaoMuda(null);
     if (!chaveDoEnvio.current) chaveDoEnvio.current = novaChave();
-    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current, confirmouIdade: maiorDeIdade }));
+    const r = await enviarPedidoOnline(empresaId, corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, enviado?.codigo, { mesaDoQr, chave: chaveDoEnvio.current, confirmouIdade: maiorDeIdade, geladas }));
     if (!r.ok) {
       setEnviando(false);
       if (r.pedidoQueNaoMuda) setNaoMuda(r.pedidoQueNaoMuda);
@@ -316,13 +331,15 @@ function Pedir({ empresaId }: { empresaId: number }) {
       // Fica guardado e ligado ao pedido: se a pessoa voltar, volta tudo como estava e o pedido muda, sem virar outro.
       // Na mesa pelo QR Code, cada envio soma na conta da mesa: o carrinho esvazia para o próximo "Pedir mais".
       if (daMesa) localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd: {}, dados, enviado: null }, Date.now()));
-      else localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado: ligado }, Date.now()));
+      else localStorage.setItem(chaveDoRascunho(empresaId), guardarRascunho({ qtd, dados, enviado: ligado, geladas }, Date.now()));
+      // "Pedir de novo": o que ela pediu agora fica guardado neste aparelho para repetir com um toque.
+      localStorage.setItem(chaveDoUltimoPedido(empresaId), guardarUltimoPedido({ qtd, geladas, modo: dados.modo }, Date.now()));
     } catch {
       /* aparelho sem espaço */
     }
     try {
       // Endereço e observação ficam só nesta aba, para a mensagem do WhatsApp da loja na página do pedido.
-      const enviadoCorpo = corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, null, { mesaDoQr });
+      const enviadoCorpo = corpoDoPedido(qtd, cardapio.itens, dadosParaMandar, null, { mesaDoQr, geladas });
       sessionStorage.setItem(chaveDaMensagem(r.dados.codigo), JSON.stringify({ endereco: enviadoCorpo.endereco, observacao: enviadoCorpo.observacao }));
     } catch {
       /* aba sem armazenamento: a mensagem sai sem o endereço */
@@ -357,7 +374,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
               <span className={`h-2 w-2 rounded-full ${aberta ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
               {aberta ? "Aberto agora" : "Fechado"}
             </span>
-            {cardapio.modos.entrega && <span className={E.selo}>🛵 Entrega</span>}
+            {cardapio.modos.entrega && <span className={E.selo}>🛵 Entrega{cardapio.tempoEntrega ? ` em ${textoDoTempo(cardapio.tempoEntrega)}` : ""}</span>}
             {cardapio.modos.retirar && <span className={E.selo}>🏪 Retirada</span>}
             {regras?.pedidoMinimo ? <span className={E.selo}>Pedido mín. {brl(regras.pedidoMinimo)}</span> : null}
           </div>
@@ -395,6 +412,32 @@ function Pedir({ empresaId }: { empresaId: number }) {
             </button>
           </div>
         )
+      )}
+
+      {/* Pedir de novo: o último pedido deste aparelho volta para o carrinho com um toque (só o que ainda tem). */}
+      {repetir && !enviado && !mesaDoQr && total.unidades === 0 && !abrirForm && (
+        <div className={`${E.cartao} mb-6 space-y-3 p-4`}>
+          <div>
+            <p className={`font-semibold ${E.texto}`}>Pedir de novo</p>
+            <p className={`mt-1 text-sm ${E.suave}`}>
+              {repetir.resumo.join(", ")}
+              {repetir.faltaram > 0 ? ` · ${repetir.faltaram === 1 ? "1 item acabou" : `${repetir.faltaram} itens acabaram`} e ficou de fora` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="min-h-11 w-full rounded-full px-5 font-semibold"
+            style={{ backgroundColor: corCardapio, color: textoNaCor }}
+            onClick={() => {
+              setQtd(repetir.qtd);
+              setGeladas(ultimo?.geladas ?? {});
+              if (ultimo?.modo && modos.includes(ultimo.modo) && !dados.modo) mudar("modo", ultimo.modo);
+              irParaDados();
+            }}
+          >
+            🔁 Pedir de novo
+          </button>
+        </div>
       )}
 
       {cardapio.itens.length === 0 && <p className={`text-center ${E.suave}`}>O cardápio está vazio agora.</p>}
@@ -467,9 +510,28 @@ function Pedir({ empresaId }: { empresaId: number }) {
               return (
                 <li key={i.id} className="flex gap-4 py-4">
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className={`font-semibold leading-snug ${E.texto}`}>{i.nome}</p>
+                    <p className={`font-semibold leading-snug ${E.texto}`}>
+                      {i.kit && <span className="mr-1.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 align-middle text-xs font-bold text-amber-900">🎁 Kit</span>}
+                      {i.nome}
+                    </p>
                     {i.descricao && <p className={`mt-1 line-clamp-2 text-sm leading-snug ${E.suave}`}>{i.descricao}</p>}
                     <p className={`mt-2 text-[0.95rem] font-semibold ${E.texto}`}>{i.faixasPreco?.length ? textoDasFaixas(i.preco, i.faixasPreco) : brl(i.preco)}</p>
+                    {/* Depósito: com a bebida no carrinho, o cliente escolhe gelada ou natural (começa gelada). */}
+                    {i.escolheGelada && q > 0 && (
+                      <div className="mt-2 flex gap-2" role="group" aria-label={`${i.nome}: gelada ou natural`}>
+                        {[true, false].map((g) => (
+                          <button
+                            key={String(g)}
+                            type="button"
+                            aria-pressed={estaGelada(geladas, i.id) === g}
+                            className={`${estaGelada(geladas, i.id) === g ? E.chipAtivo : E.chip} min-h-9 text-sm`}
+                            onClick={() => setGeladas((a) => ({ ...a, [i.id]: g }))}
+                          >
+                            {g ? "❄️ Gelada" : "Natural"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   {i.fotoUrl ? (
                     <div className="relative h-28 w-28 shrink-0">
@@ -498,6 +560,7 @@ function Pedir({ empresaId }: { empresaId: number }) {
                 <li key={i.id} className="flex items-center gap-2">
                   <span className={`min-w-0 flex-1 ${E.texto}`}>
                     {qtd[i.id]}x {i.nome}
+                    {i.escolheGelada && <span className={`text-sm ${E.suave}`}> ({estaGelada(geladas, i.id) ? "gelada" : "natural"})</span>}
                   </span>
                   <span className={`text-sm font-semibold ${E.texto}`}>{brl(totalComFaixas(i.preco, i.faixasPreco, qtd[i.id]))}</span>
                   <button type="button" aria-label={`Tirar um ${i.nome} do pedido`} className={`${E.chip} w-11`} onClick={() => setQtd((a) => mudarQuantidade(a, i.id, -1))}>

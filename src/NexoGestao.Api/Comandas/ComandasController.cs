@@ -125,7 +125,7 @@ public class ComandasController : TenantControllerBase
                 c.GarcomChamadoEm,
                 c.ContaPedidaEm,
                 c.ChamadoAtendidoEm,
-                Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
+                Itens = c.Itens.Select(i => new { i.Id, i.ProdutoId, i.Produto.Nome, i.Gelada, i.Quantidade, i.Produto.Preco, i.Produto.FaixasPrecoJson })
             })
             .ToListAsync();
 
@@ -166,7 +166,7 @@ public class ComandasController : TenantControllerBase
             },
             Itens = c.Itens.Select(i => new
             {
-                i.Id, i.ProdutoId, i.Nome, i.Quantidade, i.Preco,
+                i.Id, i.ProdutoId, Nome = BebidaGelada.NomeComEscolha(i.Nome, i.Gelada), i.Gelada, i.Quantidade, i.Preco,
                 Subtotal = PrecoPorQuantidade.Total(i.Preco, PrecoPorQuantidade.Ler(i.FaixasPrecoJson), i.Quantidade),
             }),
         }));

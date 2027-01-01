@@ -21,7 +21,8 @@ public record ConfigPedidoOnlineRequest(
 
 // Pedido mínimo, bairros com taxa, taxa dos outros bairros, horário (null = a qualquer hora) e confirmação de 18 anos.
 public record RegrasEntregaRequest(decimal? PedidoMinimo, List<TaxaDoBairro>? Bairros, decimal? TaxaOutrosBairros,
-    List<HorarioDoDia>? Horarios, bool ConfirmarIdade);
+    List<HorarioDoDia>? Horarios, bool ConfirmarIdade,
+    int? TempoEntregaMin = null, int? TempoEntregaMax = null); // "30 a 45 min" que o cliente vê na página do pedido
 
 // A dona liga o pedido pelo site e escolhe como o cliente recebe. A chave Pix fica no Pix da loja (/pix), que vale para o sistema todo.
 [ApiController]
@@ -107,6 +108,14 @@ public class PedidoOnlineController : TenantControllerBase
             config.TaxaOutrosBairros = regras.TaxaOutrosBairros is { } t ? Math.Round(t, 2) : null;
             config.HorariosJson = RegrasDaEntrega.EscreverHorarios(horarios);
             config.ConfirmarIdade = regras.ConfirmarIdade;
+            if (regras.TempoEntregaMin is < 0 or > 600 || regras.TempoEntregaMax is < 0 or > 600)
+                return BadRequest(new { mensagem = "O tempo da entrega precisa ficar entre 1 e 600 minutos." });
+            var tMin = regras.TempoEntregaMin is > 0 ? regras.TempoEntregaMin : null;
+            var tMax = regras.TempoEntregaMax is > 0 ? regras.TempoEntregaMax : null;
+            if (tMin is not null && tMax is not null && tMax < tMin)
+                (tMin, tMax) = (tMax, tMin);
+            config.TempoEntregaMin = tMin;
+            config.TempoEntregaMax = tMax;
         }
         await PedidoOnline.LinkDaLoja.GarantirAsync(Context, config, empresa.Nome);
         await Context.SaveChangesAsync();
@@ -132,6 +141,8 @@ public class PedidoOnlineController : TenantControllerBase
             c.TaxaOutrosBairros,
             Horarios = RegrasDaEntrega.LerHorarios(c.HorariosJson),
             c.ConfirmarIdade,
+            c.TempoEntregaMin,
+            c.TempoEntregaMax,
         },
     };
 }
