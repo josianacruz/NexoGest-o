@@ -33,7 +33,7 @@ import {
   type Quantidades,
   type Rascunho,
 } from "../../lib/pedidoOnline";
-import { buscarPartesDoCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../lib/campos";
+import { avisoDoCepQueFalhou, buscarCep, mascaraCEP, mascaraTelefone, soDigitos } from "../../lib/campos";
 import { COR_PADRAO_CARDAPIO, corSugeridaPelasFotos, corValida, textoSobre } from "../../lib/corCardapio";
 import { A as E, FONTE_DO_CARDAPIO } from "./_estiloCardapio";
 import SetaVoltar from "./_SetaVoltar";
@@ -243,8 +243,8 @@ function Pedir({ empresaId }: { empresaId: number }) {
     mudar("cep", formatado);
     if (soDigitos(formatado).length !== 8) return setAvisoCep(null);
     setAvisoCep("Buscando o endereço…");
-    const partes = await buscarPartesDoCep(formatado);
-    if (!partes) return setAvisoCep("Não achei esse CEP. Escreva o endereço abaixo.");
+    const partes = await buscarCep(formatado);
+    if (typeof partes === "string") return setAvisoCep(avisoDoCepQueFalhou(formatado, partes, listaDeBairros.length > 0));
     setDados((d) => {
       const rua = partes.rua && (!d.endereco.trim() || d.endereco === ruaAutomatica.current) ? partes.rua : d.endereco;
       ruaAutomatica.current = partes.rua;

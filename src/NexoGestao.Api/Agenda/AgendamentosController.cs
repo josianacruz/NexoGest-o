@@ -124,6 +124,8 @@ public class AgendamentosController : TenantControllerBase
             DuracaoMinutos = request.DuracaoMinutos,
             Valor = request.Valor,
             Observacao = string.IsNullOrWhiteSpace(request.Observacao) ? null : request.Observacao.Trim(),
+            // Já nasce com o link da cliente (confirmar, remarcar, cancelar), para a mensagem de "marcado" levar o link.
+            TokenLembrete = LembretesController.GerarToken(),
         };
         Context.Agendamentos.Add(agendamento);
         await Context.SaveChangesAsync();
@@ -137,6 +139,7 @@ public class AgendamentosController : TenantControllerBase
             agendamento.ServicoNome,
             agendamento.Valor,
             Status = agendamento.Status.ToString(),
+            agendamento.TokenLembrete,
             conflitosIgnorados = conflitos.Count,
         });
     }
@@ -150,6 +153,7 @@ public class AgendamentosController : TenantControllerBase
 
         var de = DateTime.SpecifyKind((inicio ?? DateTime.UtcNow.Date).Date, DateTimeKind.Utc);
         var ate = DateTime.SpecifyKind((fim ?? de).Date.AddDays(1), DateTimeKind.Utc);
+        await LembretesController.GarantirLinksAsync(Context, de, ate);
 
         var agendamentos = await Context.Agendamentos
             .Where(a => a.DataHora >= de && a.DataHora < ate)
@@ -170,6 +174,8 @@ public class AgendamentosController : TenantControllerBase
                 Origem = a.Origem.ToString(),
                 a.EntrouNoLugarDeId,
                 RespostaCliente = a.RespostaCliente == null ? null : a.RespostaCliente.ToString(),
+                // Link da cliente para o botão Confirmar (só de quem ainda vem).
+                TokenLembrete = a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Confirmado ? a.TokenLembrete : null,
             })
             .ToListAsync();
 
@@ -186,6 +192,7 @@ public class AgendamentosController : TenantControllerBase
         var agora = DateTime.UtcNow;
         var hoje = agora.Date;
         var amanha = hoje.AddDays(1);
+        await LembretesController.GarantirLinksAsync(Context, hoje, amanha);
 
         var deHoje = await Context.Agendamentos
             .Where(a => a.DataHora >= hoje && a.DataHora < amanha && a.Status != StatusAgendamento.Cancelado)
@@ -202,6 +209,7 @@ public class AgendamentosController : TenantControllerBase
                 a.Valor,
                 Status = a.Status.ToString(),
                 Chegou = a.HoraChegada != null,
+                TokenLembrete = a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Confirmado ? a.TokenLembrete : null,
             })
             .ToListAsync();
 
