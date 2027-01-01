@@ -313,4 +313,28 @@ public class LembreteDoDiaAnteriorTests
         Assert.IsType<ConflictObjectResult>(await Link(c.Db).Duvida(token, new DuvidaPeloLembreteRequest("Mais uma")));
         Assert.IsType<NotFoundObjectResult>(await Link(c.Db).Duvida(new string('0', 48), new DuvidaPeloLembreteRequest("Oi")));
     }
+    [Fact]
+    public async Task Confirmar_pela_agenda_leva_o_link_de_qualquer_dia_nao_so_o_de_amanha()
+    {
+        var c = await Montar();
+        var agenda = new AgendamentosController(c.Db) { ControllerContext = Logada("dona") };
+
+        // Horário de depois de amanhã ainda não tinha link: a agenda já entrega um, e ele abre o link da cliente.
+        var lista = Json(await agenda.Listar(1, Amanha.AddDays(1), Amanha.AddDays(1)));
+        var item = lista.EnumerateArray().Single(x => x.GetProperty("Id").GetInt32() == c.OutroDia);
+        var token = item.GetProperty("TokenLembrete").GetString();
+        Assert.Equal(48, token!.Length);
+        Assert.IsType<OkObjectResult>(await Link(c.Db).Obter(token));
+
+        // Abrir de novo mantém o mesmo link; cancelado não ganha link.
+        var denovo = Json(await agenda.Listar(1, Amanha.AddDays(1), Amanha.AddDays(1)));
+        Assert.Equal(token, denovo.EnumerateArray().Single(x => x.GetProperty("Id").GetInt32() == c.OutroDia).GetProperty("TokenLembrete").GetString());
+        var deAmanha = Json(await agenda.Listar(1, Amanha, Amanha));
+        Assert.All(deAmanha.EnumerateArray().Where(x => x.GetProperty("Status").GetString() == "Cancelado"),
+            x => Assert.Equal(JsonValueKind.Null, x.GetProperty("TokenLembrete").ValueKind));
+
+        // Horário novo já nasce com o link.
+        var criado = Json(await agenda.Criar(1, new CriarAgendamentoRequest(c.Db.Clientes.First(x => x.EmpresaId == 1).Id, null, "Escova", Amanha.AddDays(2), "09:00", 30, 40m)));
+        Assert.Equal(48, criado.GetProperty("TokenLembrete").GetString()!.Length);
+    }
 }

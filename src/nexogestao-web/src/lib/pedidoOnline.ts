@@ -365,6 +365,14 @@ export function mensagemDoPedidoParaALoja(p: ResumoParaALoja): string {
 
 // O que só este aparelho sabe do pedido (endereço e observação), guardado na aba para a mensagem do WhatsApp.
 export const chaveDaMensagem = (codigo: string) => `nexo_pedido_whats_${codigo}`;
+
+// Marca de "já mandei este pedido no WhatsApp da loja", guardada no aparelho. Leva os itens, o jeito de receber,
+// o pagamento e o total: se o cliente mudar o pedido depois, a marca não bate e a tela pede para mandar de novo.
+export const chaveDoWhatsEnviado = (codigo: string) => `nexo_pedido_whats_enviado_${codigo}`;
+export function marcaDoPedidoEnviado(p: { modo: string | null; total: number; pagarPorPix: boolean; itens: { nome: string; quantidade: number }[] }): string {
+  const itens = p.itens.map((i) => `${i.quantidade}x${i.nome}`).sort().join(";");
+  return `${p.modo ?? ""}|${p.pagarPorPix ? "pix" : "na-hora"}|${p.total.toFixed(2)}|${itens}`;
+}
 export const linkDoPedido = (origem: string, codigo: string) => `${origem}/pedido/${codigo}`;
 
 // Nesta aba, qual pedido acabou de sair do cardápio: o "← Mudar o pedido" volta uma página do navegador em vez de abrir outra.
