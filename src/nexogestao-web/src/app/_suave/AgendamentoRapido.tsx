@@ -3,7 +3,9 @@
 import { combina } from "../../lib/buscaRapida";
 import { mascaraTelefone } from "../../lib/campos";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { criarLinkWhatsApp } from "../../lib/whatsapp";
+import { criarLinkWhatsAppComTexto } from "../../lib/whatsapp";
+import { hojeNaLojaIso, linkDoLembrete, mensagemParaConfirmar } from "../../lib/lembreteDoDiaAnterior";
+import { separarNomeEslogan } from "../../lib/modulos";
 import { janelaDoDia, type DiaTrabalho } from "../../lib/horarioTrabalho";
 import { useEmpresa } from "./EmpresaContext";
 import { SUAVE, brl, gerarHorarios, horarioOcupado, isoDoDia, minutosDe, pad, rotuloDoDia, somarDias } from "./tokens";
@@ -207,9 +209,17 @@ export default function AgendamentoRapido({
       } catch {
         /* ignora */
       }
+      const criado = await res.json().catch(() => null);
       const quando = `${rotuloDoDia(dia, hoje).toLowerCase()} às ${hora}`;
-      const msg = `Oi, ${nomeCliente.split(" ")[0]}! Seu horário de ${servico.nome} está marcado para ${quando}. Até lá! 😊`;
-      setPronto({ resumo: `${nomeCliente} · ${servico.nome} · ${quando}`, link: criarLinkWhatsApp(telefone, msg) });
+      const loja = separarNomeEslogan(empresa.nome).nome || empresa.nome;
+      const msg = mensagemParaConfirmar(
+        { clienteNome: nomeCliente, servicoNome: servico.nome, dataHora: `${dia}T${hora}:00Z` },
+        loja,
+        linkDoLembrete(window.location.origin, criado?.tokenLembrete),
+        hojeNaLojaIso(),
+        true
+      );
+      setPronto({ resumo: `${nomeCliente} · ${servico.nome} · ${quando}`, link: criarLinkWhatsAppComTexto(telefone, msg) });
       aoCriar();
     } finally {
       setSalvando(false);

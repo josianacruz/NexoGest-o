@@ -21,6 +21,23 @@ public class LembretesController : TenantControllerBase
     // 24 bytes aleatórios (192 bits), igual às vagas e à avaliação: impossível de adivinhar.
     public static string GerarToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
 
+    // Todo horário que ainda vai acontecer (Agendado/Confirmado) ganha o link da cliente, para qualquer botão
+    // "Confirmar" da agenda mandar o link junto, não só o lembrete de amanhã. Só uma vez: depois o mesmo link vale.
+    public static async Task GarantirLinksAsync(AppDbContext context, DateTime de, DateTime ate)
+    {
+        var desde = ContasDoSalao.AgoraBrasilia().AddHours(-12);
+        if (de < desde) de = desde;
+        if (ate <= de) return;
+        var semLink = await context.Agendamentos
+            .Where(a => a.DataHora >= de && a.DataHora < ate && a.TokenLembrete == null)
+            .Where(a => a.Status == StatusAgendamento.Agendado || a.Status == StatusAgendamento.Confirmado)
+            .ToListAsync();
+        foreach (var a in semLink)
+            a.TokenLembrete = GerarToken();
+        if (semLink.Count > 0)
+            await context.SaveChangesAsync();
+    }
+
     // Amanhã em Brasília, no mesmo jeito que a agenda grava os horários (hora "de parede", marcada como UTC).
     public static (DateTime Inicio, DateTime Fim) Amanha(DateTime agoraBrasilia)
     {
