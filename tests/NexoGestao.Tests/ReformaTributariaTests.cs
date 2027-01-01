@@ -267,7 +267,9 @@ public class ReformaTributariaTests
         Assert.Equal(5, painel.GetProperty("resumo").GetProperty("total").GetInt32());
         Assert.Equal(1, painel.GetProperty("resumo").GetProperty("semNcm").GetInt32());
         Assert.True(painel.GetProperty("tabelaNcm").GetProperty("carregada").GetBoolean());
-        Assert.Equal(10.4m, painel.GetProperty("aliquotas").GetProperty("cbs").GetDecimal());
+        // Alíquotas do ano de hoje em Brasília (em 31/12/2026 ainda são as de 2026).
+        var ano = painel.GetProperty("aliquotas").GetProperty("ano").GetInt32();
+        Assert.Equal(AliquotasReforma.DoAno(ano).Cbs, painel.GetProperty("aliquotas").GetProperty("cbs").GetDecimal());
 
         Assert.IsType<BadRequestObjectResult>(await Reforma(amb, "dona1").AplicarEmLote(1, new LoteReformaRequest("200", "000001", SemCodigo: true), CancellationToken.None));
         var lote = Json(await Reforma(amb, "dona1").AplicarEmLote(1, new LoteReformaRequest("000", "000001", Ncm: "22030000"), CancellationToken.None));
