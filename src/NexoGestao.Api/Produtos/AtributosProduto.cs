@@ -12,7 +12,8 @@ public record AtributosProduto(
     List<OpcaoComPreco>? Tamanhos = null,   // Alimentos: ex. "Grande R$ 32,00"
     List<string>? Cores = null,             // Moda
     List<string>? Grade = null,             // Moda: PP, P, M, G, GG, XG
-    int? DuracaoMinutos = null);            // Beleza/Serviços
+    int? DuracaoMinutos = null,             // Beleza/Serviços
+    bool? Gelada = null);                   // Depósito: cliente escolhe gelada ou natural (nulo = o sistema decide pelo nome)
 
 public static class AtributosProdutoRegras
 {
@@ -52,9 +53,10 @@ public static class AtributosProdutoRegras
             tamanhos.Count > 0 ? tamanhos : null,
             cores.Count > 0 ? cores : null,
             grade.Count > 0 ? grade : null,
-            a.DuracaoMinutos);
+            a.DuracaoMinutos,
+            a.Gelada);
 
-        var vazio = limpo.Adicionais is null && limpo.Ingredientes is null && limpo.Tamanhos is null && limpo.Cores is null && limpo.Grade is null && limpo.DuracaoMinutos is null;
+        var vazio = limpo.Adicionais is null && limpo.Ingredientes is null && limpo.Tamanhos is null && limpo.Cores is null && limpo.Grade is null && limpo.DuracaoMinutos is null && limpo.Gelada is null;
         return (null, vazio ? null : JsonSerializer.Serialize(limpo, Json));
     }
 

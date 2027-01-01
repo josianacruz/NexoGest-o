@@ -10,7 +10,8 @@ using NexoGestao.Api.Shared;
 
 namespace NexoGestao.Api.PedidoOnline;
 
-public record ItemPedidoOnline(int ProdutoId, int Quantidade);
+// Gelada: bebida do depósito que o cliente escolheu gelada (true) ou natural (false). Nos outros produtos, ignorado.
+public record ItemPedidoOnline(int ProdutoId, int Quantidade, bool? Gelada = null);
 public record PedidoOnlineRequest(
     string? NomeCliente,
     string? Celular,
@@ -26,6 +27,7 @@ public record PedidoOnlineRequest(
     string? Bairro = null, // entrega: o bairro da lista da loja (a taxa vem dele)
     bool ConfirmouIdade = false); // marcou "tenho 18 anos ou mais" (quando a loja pede)
 public record ChamarRequest(ChamadoMesa? Tipo);
+public record LinhaDoPedido(int ProdutoId, int Quantidade, bool? Gelada);
 
 // Pedido pelo site da lanchonete, restaurante ou bar: o cliente abre o cardápio pelo link (ou QR Code na mesa),
 // escolhe, manda o pedido e, se a loja cadastrou a chave Pix, paga pelo QR Code com o valor certo.
@@ -91,19 +93,34 @@ public class PedidoOnlinePublicoController : ControllerBase
                 : p.Estoque > 0))
             .OrderBy(p => p.Categoria).ThenBy(p => p.Nome)
             .Take(200)
-            .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, p.FaixasPrecoJson, p.Frase, p.AtributosJson })
+            .Select(p => new { p.Id, p.Nome, p.Preco, p.Categoria, p.FotoUrl, p.FaixasPrecoJson, p.Frase, p.AtributosJson, p.EhCombo, p.MostrarItensCombo })
             .ToListAsync();
+        var deposito = EhDeposito(empresa);
+        // Kit (combo): sem frase, a descrição mostra o que vem dentro ("1x Whisky + 2x Energético + 1x Gelo").
+        var idsDosKits = lidos.Where(p => p.EhCombo && p.MostrarItensCombo).Select(p => p.Id).ToList();
+        var dentroDosKits = idsDosKits.Count == 0 ? new Dictionary<int, string>() : (await Context.ItensCombo.AsNoTracking()
+                .Where(i => idsDosKits.Contains(i.ComboId))
+                .OrderBy(i => i.Id) // na ordem em que a dona montou o kit
+                .Select(i => new { i.ComboId, i.Quantidade, i.Ml, i.Produto.Nome })
+                .ToListAsync())
+            .GroupBy(i => i.ComboId)
+            .ToDictionary(g => g.Key, g => string.Join(" + ", g.Select(i => i.Ml > 0 ? $"{i.Nome} ({i.Ml} ml)" : $"{i.Quantidade}x {i.Nome}")));
         // Descrição curta embaixo do nome: a frase do produto ou, na comida, os ingredientes.
         var itens = lidos.Select(p => new
         {
             p.Id,
             p.Nome,
             p.Preco,
-            p.Categoria,
+            // Kit sem categoria entra em "Kits", que aparece primeiro no cardápio.
+            Categoria = p.EhCombo && string.IsNullOrWhiteSpace(p.Categoria) ? CategoriaDosKits : p.Categoria,
             p.FotoUrl,
             faixasPreco = PrecoPorQuantidade.Ler(p.FaixasPrecoJson),
-            descricao = DescricaoDoItem(p.Frase, p.AtributosJson),
-        });
+            descricao = DescricaoDoItem(p.Frase, p.AtributosJson) ?? dentroDosKits.GetValueOrDefault(p.Id),
+            kit = p.EhCombo,
+            escolheGelada = BebidaGelada.Escolhe(deposito, p.AtributosJson, p.Nome, p.Categoria),
+        })
+        .OrderBy(p => p.Categoria == CategoriaDosKits ? 0 : 1) // estável: o resto segue a ordem por categoria e nome
+        .ToList();
 
         var horarios = RegrasDaEntrega.LerHorarios(config.HorariosJson);
         Response.Headers.CacheControl = "no-store";
@@ -114,7 +131,8 @@ public class PedidoOnlinePublicoController : ControllerBase
             corCardapio = config.CorCardapio,
             linkDaLoja = config.LinkDaLoja,
             modos = new { noLocal = ComerNoLocal(empresa, config), retirar = config.AceitaRetirar, entrega = config.AceitaEntrega },
-            deposito = EhDeposito(empresa),
+            deposito,
+            tempoEntrega = TempoDeEntrega(config),
             temPix = await PixDaLoja.ObterAsync(Context, empresaId) is not null,
             aberta = RegrasDaEntrega.EstaAberta(horarios, DateTime.UtcNow),
             quandoAbre = RegrasDaEntrega.QuandoAbre(horarios, DateTime.UtcNow),
@@ -147,6 +165,14 @@ public class PedidoOnlinePublicoController : ControllerBase
         Response.Headers.CacheControl = "no-store";
         return Ok(new { empresaId = empresaId.Value });
     }
+
+    public const string CategoriaDosKits = "Kits";
+
+    // "30 a 45 min" que a dona pôs nas regras da entrega. Sem tempo: null (a página não mostra previsão).
+    internal static object? TempoDeEntrega(ConfiguracaoPedidoOnline c) =>
+        c.TempoEntregaMin is > 0 && c.TempoEntregaMax is > 0 ? new { min = c.TempoEntregaMin.Value, max = Math.Max(c.TempoEntregaMin.Value, c.TempoEntregaMax.Value) }
+        : c.TempoEntregaMin is > 0 || c.TempoEntregaMax is > 0 ? new { min = c.TempoEntregaMin ?? c.TempoEntregaMax!.Value, max = c.TempoEntregaMax ?? c.TempoEntregaMin!.Value }
+        : null;
 
     internal static string? DescricaoDoItem(string? frase, string? atributosJson)
     {
@@ -215,8 +241,8 @@ public class PedidoOnlinePublicoController : ControllerBase
 
         var linhas = (request.Itens ?? new List<ItemPedidoOnline>())
             .Where(i => i.Quantidade > 0)
-            .GroupBy(i => i.ProdutoId)
-            .Select(g => new { ProdutoId = g.Key, Quantidade = g.Sum(i => i.Quantidade) })
+            .GroupBy(i => new { i.ProdutoId, i.Gelada })
+            .Select(g => new LinhaDoPedido(g.Key.ProdutoId, g.Sum(i => i.Quantidade), g.Key.Gelada))
             .ToList();
         if (linhas.Count == 0)
             return BadRequest(new { mensagem = "Escolha pelo menos um item." });
@@ -224,17 +250,34 @@ public class PedidoOnlinePublicoController : ControllerBase
             return BadRequest(new { mensagem = $"Peça no máximo {MaximoPorItem} de cada item." });
 
         Context.EmpresaAtualId = empresaId;
-        var ids = linhas.Select(l => l.ProdutoId).ToList();
+        var ids = linhas.Select(l => l.ProdutoId).Distinct().ToList();
         var produtos = await Context.Produtos.AsNoTracking()
             .Where(p => ids.Contains(p.Id) && p.Ativo && !p.Excluido)
-            .Select(p => new { p.Id, p.Nome, p.Preco, p.Estoque, p.EhCombo, p.FaixasPrecoJson })
+            .Select(p => new { p.Id, p.Nome, p.Preco, p.Estoque, p.EhCombo, p.FaixasPrecoJson, p.AtributosJson, p.Categoria })
             .ToListAsync();
         if (produtos.Count != ids.Count)
             return BadRequest(new { mensagem = "Algum item saiu do cardápio. Atualize a página e peça de novo." });
 
+        // Gelada ou natural: só nas bebidas em que a loja oferece a escolha (sem escolha do cliente, vai gelada).
+        // Nos outros produtos a escolha é ignorada. Gelada e natural do mesmo produto viram duas linhas.
+        linhas = linhas
+            .Select(l =>
+            {
+                var p = produtos.First(x => x.Id == l.ProdutoId);
+                var escolhe = BebidaGelada.Escolhe(EhDeposito(empresaDoPedido), p.AtributosJson, p.Nome, p.Categoria);
+                return l with { Gelada = escolhe ? l.Gelada ?? true : null };
+            })
+            .GroupBy(l => new { l.ProdutoId, l.Gelada })
+            .Select(g => new LinhaDoPedido(g.Key.ProdutoId, g.Sum(l => l.Quantidade), g.Key.Gelada))
+            .ToList();
+        if (linhas.GroupBy(l => l.ProdutoId).Any(g => g.Sum(l => l.Quantidade) > MaximoPorItem))
+            return BadRequest(new { mensagem = $"Peça no máximo {MaximoPorItem} de cada item." });
+        // Estoque e preço contam o produto inteiro (gelada + natural juntas).
+        var porProduto = linhas.GroupBy(l => l.ProdutoId).Select(g => (ProdutoId: g.Key, Quantidade: g.Sum(l => l.Quantidade))).ToList();
+
         // Estoque: combo conta pelos itens de dentro (o mesmo que a comanda baixa ao fechar).
         var combos = await Combos.CarregarAsync(Context, ids);
-        var baixas = Combos.BaixasDeEstoque(linhas.Select(l => (l.ProdutoId, l.Quantidade)), combos);
+        var baixas = Combos.BaixasDeEstoque(porProduto, combos);
         var idsDoEstoque = baixas.Select(b => b.ProdutoId).ToList();
         var estoques = await Context.Produtos.AsNoTracking()
             .Where(p => idsDoEstoque.Contains(p.Id))
@@ -253,7 +296,7 @@ public class PedidoOnlinePublicoController : ControllerBase
 
         // Copão: a dose em ml (ou g) da ficha também precisa ter, senão a comanda não fecha depois.
         var combosMl = await Combos.CarregarMlAsync(Context, ids);
-        foreach (var (produtoId, ml) in Combos.BaixasMl(linhas.Select(l => (l.ProdutoId, l.Quantidade)), combosMl))
+        foreach (var (produtoId, ml) in Combos.BaixasMl(porProduto, combosMl))
         {
             var garrafa = await Context.Produtos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == produtoId);
             if (garrafa is null || Combos.MlDisponivel(garrafa) < ml)
@@ -261,7 +304,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         }
 
         // Mesma conta da comanda ao fechar: preço por quantidade, se a loja usa.
-        var total = linhas.Sum(l =>
+        var total = porProduto.Sum(l =>
         {
             var p = produtos.First(x => x.Id == l.ProdutoId);
             return PrecoPorQuantidade.Total(p.Preco, PrecoPorQuantidade.Ler(p.FaixasPrecoJson), l.Quantidade);
@@ -325,7 +368,7 @@ public class PedidoOnlinePublicoController : ControllerBase
                 }
                 Context.ItensComanda.RemoveRange(antigo.Itens);
                 foreach (var l in linhas)
-                    Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
+                    Context.ItensComanda.Add(new ItemComanda { ComandaId = antigo.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade, Gelada = l.Gelada });
                 await Context.SaveChangesAsync();
                 return Ok(new { numero = antigo.Numero, codigo = antigo.CodigoPublico, total = totalComTaxa, taxaEntrega, repetido = false, mudado = true });
             }
@@ -354,11 +397,11 @@ public class PedidoOnlinePublicoController : ControllerBase
             {
                 foreach (var l in linhas)
                 {
-                    var existente = daMesa.Itens.FirstOrDefault(i => i.ProdutoId == l.ProdutoId);
+                    var existente = daMesa.Itens.FirstOrDefault(i => i.ProdutoId == l.ProdutoId && i.Gelada == l.Gelada);
                     if (existente is not null)
                         existente.Quantidade += l.Quantidade;
                     else
-                        Context.ItensComanda.Add(new ItemComanda { ComandaId = daMesa.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
+                        Context.ItensComanda.Add(new ItemComanda { ComandaId = daMesa.Id, ProdutoId = l.ProdutoId, Quantidade = l.Quantidade, Gelada = l.Gelada });
                 }
                 daMesa.PedidosNaMesa = Math.Max(1, daMesa.PedidosNaMesa) + 1;
                 daMesa.Etapa = EtapaPedido.Recebido; // chegou coisa nova para preparar
@@ -378,7 +421,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             .Where(c => c.Origem == OrigemComanda.Site && c.Status == StatusComanda.Aberta && c.DataAbertura >= desde
                         && c.NomeCliente == nome && c.Celular == celular && c.Modo == modo)
             .ToListAsync();
-        var igual = recentes.FirstOrDefault(r => r.Itens.Count == linhas.Count && linhas.All(l => r.Itens.Any(i => i.ProdutoId == l.ProdutoId && i.Quantidade == l.Quantidade)));
+        var igual = recentes.FirstOrDefault(r => r.Itens.Count == linhas.Count && linhas.All(l => r.Itens.Any(i => i.ProdutoId == l.ProdutoId && i.Quantidade == l.Quantidade && i.Gelada == l.Gelada)));
         if (igual is not null)
         {
             if (PodeMudar(igual, DateTime.UtcNow))
@@ -416,7 +459,7 @@ public class PedidoOnlinePublicoController : ControllerBase
             UltimaChaveDoPedido = chave,
         };
         foreach (var l in linhas)
-            comanda.Itens.Add(new ItemComanda { ProdutoId = l.ProdutoId, Quantidade = l.Quantidade });
+            comanda.Itens.Add(new ItemComanda { ProdutoId = l.ProdutoId, Quantidade = l.Quantidade, Gelada = l.Gelada });
         Context.Comandas.Add(comanda);
         await Context.SaveChangesAsync();
 
@@ -436,10 +479,13 @@ public class PedidoOnlinePublicoController : ControllerBase
 
         var empresa = await Context.Empresas.AsNoTracking().FirstAsync(e => e.Id == comanda.EmpresaId);
         var pixDaLoja = await PixDaLoja.ObterAsync(Context, comanda.EmpresaId);
+        var configDaLoja = await Context.ConfiguracoesPedidoOnline.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.EmpresaId == comanda.EmpresaId);
         var itens = comanda.Itens.Select(i => new
         {
             i.ProdutoId, // para o "Mudar o pedido" montar o carrinho de novo em outro aparelho
-            i.Produto.Nome,
+            Nome = BebidaGelada.NomeComEscolha(i.Produto.Nome, i.Gelada),
+            i.Gelada,
             i.Quantidade,
             i.Produto.Preco,
             subtotal = PrecoPorQuantidade.Total(i.Produto.Preco, PrecoPorQuantidade.Ler(i.Produto.FaixasPrecoJson), i.Quantidade),
@@ -469,6 +515,9 @@ public class PedidoOnlinePublicoController : ControllerBase
             etapa = aberta ? comanda.Etapa : EtapaPedido.Entregue,
             motoboy = comanda.Modo == ModoPedido.Entrega && comanda.Etapa == EtapaPedido.Pronto ? PrimeiroNome(comanda.Entregador) : null,
             comanda.SaiuEm,
+            // Previsão da entrega: a página soma o tempo da loja ("30 a 45 min") à hora do pedido.
+            pedidoEm = comanda.DataAbertura,
+            tempoEntrega = comanda.Modo == ModoPedido.Entrega && configDaLoja is not null ? TempoDeEntrega(configDaLoja) : null,
             comanda.Modo,
             comanda.Mesa,
             comanda.NomeCliente,

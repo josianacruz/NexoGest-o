@@ -27,7 +27,7 @@ test("corpo só manda mesa para comer aqui e endereço para entrega", () => {
   assert.equal(c.mesa, "4");
   assert.equal(c.endereco, null);
   assert.equal(c.celular, null);
-  assert.deepEqual(c.itens, [{ produtoId: 1, quantidade: 1 }]);
+  assert.deepEqual(c.itens, [{ produtoId: 1, quantidade: 1, gelada: null }]);
   const e = corpoDoPedido({ 2: 1 }, itens, { ...cliente, modo: "Entrega" });
   assert.equal(e.mesa, null);
   assert.equal(e.endereco, "Rua A, 10 - Centro, Ribeirão Preto/SP - CEP 14000-000");

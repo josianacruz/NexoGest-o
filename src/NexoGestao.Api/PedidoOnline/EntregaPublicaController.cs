@@ -45,7 +45,7 @@ public class EntregaPublicaController : ControllerBase
 
         var itens = comanda.Itens.Select(i => new
         {
-            i.Produto.Nome,
+            Nome = BebidaGelada.NomeComEscolha(i.Produto.Nome, i.Gelada),
             i.Quantidade,
             subtotal = PrecoPorQuantidade.Total(i.Produto.Preco, PrecoPorQuantidade.Ler(i.Produto.FaixasPrecoJson), i.Quantidade),
         }).ToList();

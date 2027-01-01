@@ -39,5 +39,5 @@ test("tela da dona vira o que a API recebe", () => {
   f.dias = f.dias.map((d, i) => ({ ...d, aberto: i === 5, abre: "18:00", fecha: "02:00" }));
   f.confirmarIdade = true;
   const r = regrasParaSalvar(f);
-  assert.deepEqual(r, { regras: { pedidoMinimo: 30, bairros: [{ bairro: "Centro", taxa: 5 }], taxaOutrosBairros: null, horarios: [{ dia: 5, abre: "18:00", fecha: "02:00" }], confirmarIdade: true } });
+  assert.deepEqual(r, { regras: { pedidoMinimo: 30, bairros: [{ bairro: "Centro", taxa: 5 }], taxaOutrosBairros: null, horarios: [{ dia: 5, abre: "18:00", fecha: "02:00" }], confirmarIdade: true, tempoEntregaMin: null, tempoEntregaMax: null } });
 });
