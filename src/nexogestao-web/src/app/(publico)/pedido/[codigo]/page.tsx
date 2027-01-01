@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
-import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDaMensagem, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, linkDoPedido, mensagemDoPedidoParaALoja, type Quantidades } from "../../../../lib/pedidoOnline";
+import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDaMensagem, chaveDoRascunho, chaveDoWhatsEnviado, marcaDoPedidoEnviado, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, linkDoPedido, mensagemDoPedidoParaALoja, type Quantidades } from "../../../../lib/pedidoOnline";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
-import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
+import { etapaJaPassou, etapasDoModo, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
 import { A as E, FONTE_DO_CARDAPIO } from "../../_estiloCardapio";
 import SetaVoltar from "../../_SetaVoltar";
@@ -36,6 +36,16 @@ export default function PedidoPage() {
       };
     } catch {
       return {}; // nada guardado nesta aba
+    }
+  });
+
+  // Já tocou em "Mandar pedido no WhatsApp" neste aparelho: a tela não pede de novo como se fosse o último passo.
+  const [marcaGuardada, setMarcaGuardada] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return localStorage.getItem(chaveDoWhatsEnviado(codigo));
+    } catch {
+      return null;
     }
   });
 
@@ -140,6 +150,17 @@ export default function PedidoPage() {
         )
       : null;
 
+  const marcaDoPedido = marcaDoPedidoEnviado(pedido);
+  const jaMandou = marcaGuardada === marcaDoPedido;
+  function marcarQueMandou() {
+    setMarcaGuardada(marcaDoPedido);
+    try {
+      localStorage.setItem(chaveDoWhatsEnviado(codigo), marcaDoPedido);
+    } catch {
+      // sem espaço ou modo privado: vale só enquanto a tela estiver aberta
+    }
+  }
+
   async function copiar() {
     if (!copiaECola) return;
     try {
@@ -177,13 +198,24 @@ export default function PedidoPage() {
         {contaDaMesa && <p className={`mt-1 text-sm ${E.suave}`}>Conta nº {pedido.numero} · tudo o que a mesa pediu</p>}
       </header>
 
-      {mandarNoWhatsApp && (
+      {mandarNoWhatsApp && !jaMandou && (
         <section className={`${E.cartao} space-y-3 p-5 text-center`} aria-label="Mandar o pedido no WhatsApp">
           <p className={`font-semibold ${E.texto}`}>Último passo: mande o pedido no WhatsApp da loja</p>
           <p className={`text-sm ${E.suave}`}>A mensagem já vai pronta, com os itens, o total e o endereço. É só tocar em enviar.</p>
-          <a href={mandarNoWhatsApp} target="_blank" rel="noopener noreferrer" className={E.botaoVerde}>
+          <a href={mandarNoWhatsApp} target="_blank" rel="noopener noreferrer" className={E.botaoVerde} onClick={marcarQueMandou}>
             Mandar pedido no WhatsApp
           </a>
+        </section>
+      )}
+      {mandarNoWhatsApp && jaMandou && (
+        <section className={`${E.cartao} p-4 text-center`} aria-label="Pedido mandado no WhatsApp">
+          <p className={`font-semibold ${E.ok}`}>✓ Pedido mandado no WhatsApp da loja</p>
+          <p className={`mt-1 text-sm ${E.suave}`}>
+            Não chegou?{" "}
+            <a href={mandarNoWhatsApp} target="_blank" rel="noopener noreferrer" className="underline">
+              Mandar de novo
+            </a>
+          </p>
         </section>
       )}
 
@@ -214,7 +246,7 @@ export default function PedidoPage() {
 
       <section className={`${E.cartao} p-5`} aria-label="Etapas do pedido">
         <ol className="grid grid-cols-4 gap-1">
-          {ORDEM_DAS_ETAPAS.map((e) => {
+          {etapasDoModo(pedido.modo).map((e, n) => {
             const feita = etapaJaPassou(e, etapa);
             const atual = e === etapa;
             return (
@@ -224,7 +256,7 @@ export default function PedidoPage() {
                     feita ? "bg-[#1F6B4A] text-white" : "border border-neutral-300 bg-white text-neutral-400"
                   } ${atual ? "ring-4 ring-[#BFD9CB]" : ""}`}
                 >
-                  {feita ? "✓" : ORDEM_DAS_ETAPAS.indexOf(e) + 1}
+                  {feita ? "✓" : n + 1}
                 </span>
                 <span className={`text-xs leading-tight ${feita ? `font-semibold ${E.texto}` : E.suave}`}>{nomeDaEtapa(e, pedido.modo, pedido.deposito)}</span>
               </li>
