@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { criarLinkWhatsApp } from "../../lib/whatsapp";
+import { criarLinkWhatsAppComTexto } from "../../lib/whatsapp";
+import { hojeNaLojaIso, linkDoLembrete, mensagemParaConfirmar } from "../../lib/lembreteDoDiaAnterior";
+import { separarNomeEslogan } from "../../lib/modulos";
 import { janelaDoDia, type DiaTrabalho } from "../../lib/horarioTrabalho";
 import { useEmpresa } from "./EmpresaContext";
 import { SELO_STATUS, SUAVE, TEXTO_STATUS, brl, gerarHorarios, horaDoAgendamento, horarioOcupado, isoDoDia, pad, rotuloDoDia, somarDias } from "./tokens";
@@ -15,6 +17,7 @@ interface Agendamento {
   duracaoMinutos: number;
   valor: number;
   status: string;
+  tokenLembrete?: string | null;
 }
 
 // Agenda em cartões, um dia por vez: cada compromisso é um cartão com a hora em destaque, e cada horário livre
@@ -62,6 +65,18 @@ export default function AgendaDia({
     })();
   }, [empresa?.id, dia, atualizar]);
 
+  // Confirmar: o WhatsApp abre no número da cliente com a mensagem e o link dela (confirma, remarca ou cancela).
+  const zapDe = (a: Agendamento) =>
+    a.status === "Cancelado" || a.status === "Concluido"
+      ? null
+      : criarLinkWhatsAppComTexto(
+          a.clienteTelefone,
+          mensagemParaConfirmar(a, separarNomeEslogan(empresa?.nome ?? "").nome || (empresa?.nome ?? ""), linkDoLembrete(typeof window === "undefined" ? "" : window.location.origin, a.tokenLembrete), hojeNaLojaIso())
+        );
+  const marcarAvisada = (id: number) => {
+    api(`/agendamentos/lembretes/${id}/enviado`, { method: "PUT" }).catch(() => {});
+  };
+
   const itens = useMemo(() => {
     const agora = `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`;
     const ativos = lista.filter((a) => a.status !== "Cancelado");
@@ -105,9 +120,10 @@ export default function AgendaDia({
                   </p>
                   <span className={`${SUAVE.selo} mt-1 ${SELO_STATUS[it.a.status] ?? SUAVE.seloNeutro}`}>{TEXTO_STATUS[it.a.status] ?? it.a.status}</span>
                 </div>
-                {criarLinkWhatsApp(it.a.clienteTelefone, `Oi, ${it.a.clienteNome.split(" ")[0]}! Passando para confirmar seu horário de ${it.a.servicoNome} ${rotuloDoDia(dia, hoje).toLowerCase()} às ${it.hora}. Posso contar com você? 😊`) && (
+                {zapDe(it.a) && (
                   <a
-                    href={criarLinkWhatsApp(it.a.clienteTelefone, `Oi, ${it.a.clienteNome.split(" ")[0]}! Passando para confirmar seu horário de ${it.a.servicoNome} ${rotuloDoDia(dia, hoje).toLowerCase()} às ${it.hora}. Posso contar com você? 😊`)!}
+                    href={zapDe(it.a)!}
+                    onClick={() => marcarAvisada(it.a!.id)}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Confirmar com ${it.a.clienteNome} no WhatsApp`}

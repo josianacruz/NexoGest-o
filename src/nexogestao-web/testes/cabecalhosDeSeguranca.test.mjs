@@ -25,12 +25,12 @@ test("câmera e localização só para o próprio site (localização: motoboy m
 test("política completa libera só a API do sistema e o Open Food Facts para conexões", () => {
   const csp = politicaDeConteudo("https://nexogestao-api.onrender.com/");
   const conectar = csp.split("; ").find((d) => d.startsWith("connect-src"));
-  assert.equal(conectar, "connect-src 'self' https://nexogestao-api.onrender.com https://world.openfoodfacts.org https://viacep.com.br");
+  assert.equal(conectar, "connect-src 'self' https://nexogestao-api.onrender.com https://world.openfoodfacts.org https://viacep.com.br https://brasilapi.com.br");
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /frame-src https:\/\/www\.openstreetmap\.org/);
 });
 
 test("endereço da API inválido ou vazio não quebra a política", () => {
   assert.doesNotThrow(() => politicaDeConteudo("não é endereço"));
-  assert.match(politicaDeConteudo(undefined), /connect-src 'self' https:\/\/world.openfoodfacts.org https:\/\/viacep.com.br/);
+  assert.match(politicaDeConteudo(undefined), /connect-src 'self' https:\/\/world.openfoodfacts.org https:\/\/viacep.com.br https:\/\/brasilapi.com.br/);
 });

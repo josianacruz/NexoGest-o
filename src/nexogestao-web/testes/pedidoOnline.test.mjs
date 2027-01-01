@@ -56,3 +56,13 @@ test("total usa a conta de preço por quantidade que a tela passar", () => {
   assert.deepEqual(totalDoPedido({ 1: 3 }, comFaixa, conta), { unidades: 3, valor: 40 });
   assert.deepEqual(totalDoPedido({ 1: 3 }, comFaixa), { unidades: 3, valor: 45 });
 });
+
+test("pedido já mandado no WhatsApp: a marca muda se o cliente mudar o pedido", async () => {
+  const { marcaDoPedidoEnviado, chaveDoWhatsEnviado } = await import("../src/lib/pedidoOnline.ts");
+  const p = { modo: "Retirar", total: 259.8, pagarPorPix: false, itens: [{ nome: "Combo whisky", quantidade: 2 }] };
+  assert.equal(marcaDoPedidoEnviado(p), marcaDoPedidoEnviado({ ...p, itens: [{ nome: "Combo whisky", quantidade: 2 }] }));
+  assert.notEqual(marcaDoPedidoEnviado(p), marcaDoPedidoEnviado({ ...p, itens: [{ nome: "Combo whisky", quantidade: 3 }], total: 389.7 }));
+  assert.notEqual(marcaDoPedidoEnviado(p), marcaDoPedidoEnviado({ ...p, modo: "Entrega" }));
+  assert.notEqual(marcaDoPedidoEnviado(p), marcaDoPedidoEnviado({ ...p, pagarPorPix: true }));
+  assert.notEqual(chaveDoWhatsEnviado("abc"), "nexo_pedido_whats_abc");
+});

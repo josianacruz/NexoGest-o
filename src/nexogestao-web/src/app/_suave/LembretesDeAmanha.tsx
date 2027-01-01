@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { criarLinkWhatsApp } from "../../lib/whatsapp";
+import { criarLinkWhatsAppComTexto } from "../../lib/whatsapp";
 import { separarNomeEslogan } from "../../lib/modulos";
 import { mensagemDoLembrete, respostaDaCliente } from "../../lib/lembreteDoDiaAnterior";
 import { useEmpresa } from "./EmpresaContext";
@@ -96,7 +96,7 @@ export default function LembretesDeAmanha({ aoMudar }: { aoMudar?: () => void } 
           <ul className="grid gap-2 overflow-y-auto px-5 pb-5 pt-3">
             {lista.map((l) => {
               const cancelada = l.status === "Cancelado";
-              const zap = !cancelada && l.token ? criarLinkWhatsApp(l.clienteTelefone, mensagemDoLembrete(l, nomeLoja, linkDo(l))) : null;
+              const zap = !cancelada && l.token ? criarLinkWhatsAppComTexto(l.clienteTelefone, mensagemDoLembrete(l, nomeLoja, linkDo(l))) : null;
               const avisada = !!l.lembreteEnviadoEm;
               const resposta = respostaDaCliente(l.respostaCliente);
               return (
