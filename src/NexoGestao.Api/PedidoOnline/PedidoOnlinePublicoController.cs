@@ -100,6 +100,7 @@ public class PedidoOnlinePublicoController : ControllerBase
         var idsDosKits = lidos.Where(p => p.EhCombo && p.MostrarItensCombo).Select(p => p.Id).ToList();
         var dentroDosKits = idsDosKits.Count == 0 ? new Dictionary<int, string>() : (await Context.ItensCombo.AsNoTracking()
                 .Where(i => idsDosKits.Contains(i.ComboId))
+                .OrderBy(i => i.Id) // na ordem em que a dona montou o kit
                 .Select(i => new { i.ComboId, i.Quantidade, i.Ml, i.Produto.Nome })
                 .ToListAsync())
             .GroupBy(i => i.ComboId)
