@@ -39,8 +39,11 @@ public class FiscalController : TenantControllerBase
     private readonly SegredoFiscal _cofre;
     private readonly IProvedorFiscal _provedor;
 
-    public FiscalController(AppDbContext context, SegredoFiscal cofre, IProvedorFiscal provedor) : base(context)
+    private readonly Reforma.ConferenciaFiscal? _conferencia;
+
+    public FiscalController(AppDbContext context, SegredoFiscal cofre, IProvedorFiscal provedor, Reforma.ConferenciaFiscal? conferencia = null) : base(context)
     {
+        _conferencia = conferencia;
         _cofre = cofre;
         _provedor = provedor;
     }
@@ -226,6 +229,27 @@ public class FiscalController : TenantControllerBase
             return StatusCode(409, RespostaNota(nota, vendaId));
         }
 
+        // Antes de mandar: confere o cadastro fiscal de cada item (NCM na tabela oficial e vigente, CEST, códigos da
+        // reforma quando já valem para o regime da loja). Só segura a nota por erro que a Sefaz recusaria.
+        if (_conferencia is not null)
+        {
+            var hoje = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
+            var problemas = new List<string>();
+            foreach (var prod in ItensDaNota.ProdutosDoCupom(venda.Itens, produtos, itensCombo).DistinctBy(x => x.Id))
+            {
+                var c = await _conferencia.ConferirAsync(prod, cfg, hoje, ct);
+                problemas.AddRange(c.Avisos.Where(a => a.Nivel == Reforma.NivelAviso.Erro).Select(a => $"{prod.Nome}: {a.Texto}"));
+            }
+            if (problemas.Count > 0)
+            {
+                nota.Status = StatusNotaFiscal.Pendente;
+                nota.Mensagem = "Arrume antes de emitir: " + string.Join(" ", problemas.Take(5)) + (problemas.Count > 5 ? $" (e mais {problemas.Count - 5})" : "");
+                if (nota.Mensagem.Length > 500) nota.Mensagem = nota.Mensagem[..497] + "...";
+                await Context.SaveChangesAsync();
+                return StatusCode(422, RespostaNota(nota, vendaId));
+            }
+        }
+
         var token = _cofre.Revelar(cfg.TokenProvedorCriptografado);
         var csc = _cofre.Revelar(cfg.CscCriptografado);
         string? certificadoBase64 = null;
@@ -268,7 +292,8 @@ public class FiscalController : TenantControllerBase
             venda.Total,
             venda.Desconto,
             venda.FormaPagamento,
-            ItensDaNota.Montar(venda.Itens, produtos, itensCombo));
+            ItensDaNota.Montar(venda.Itens, produtos, itensCombo, cfg),
+            cfg.RegimeRegularIbsCbs);
 
         var resultado = await _provedor.EmitirAsync(token, pedido, ct);
         nota.Status = resultado.Status;

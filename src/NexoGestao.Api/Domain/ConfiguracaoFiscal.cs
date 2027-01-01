@@ -37,6 +37,16 @@ public class ConfiguracaoFiscal
     public string? RegimeTributario { get; set; }
     public int Serie { get; set; } = 1;
 
+    // Reforma tributária (IBS/CBS). Padrão da loja: vale para os produtos sem código próprio. O contador indica.
+    public string? CstIbsCbsPadrao { get; set; } // 3 números
+    public string? CClassTribPadrao { get; set; } // 6 números
+    // Simples Nacional (NT 2026.005): código de atividade (cAtivSN: 01, 02, 03, 04 ou 90), se a loja escolheu pagar
+    // o IBS/CBS por fora do DAS (regime regular) e as alíquotas efetivas do IBS e da CBS dentro do DAS, em %.
+    public string? CAtivSN { get; set; }
+    public bool RegimeRegularIbsCbs { get; set; }
+    public decimal? AliquotaIbsSimples { get; set; }
+    public decimal? AliquotaCbsSimples { get; set; }
+
     // CSC da Sefaz: o identificador pode aparecer na tela; o código em si é segredo.
     public string? CscId { get; set; }
     public string? CscCriptografado { get; set; }

@@ -1,4 +1,5 @@
 using NexoGestao.Api.Domain;
+using NexoGestao.Api.Fiscal.Reforma;
 
 namespace NexoGestao.Api.Fiscal;
 
@@ -30,15 +31,19 @@ public static class ItensDaNota
         }
     }
 
-    public static List<ItemDaNota> Montar(IEnumerable<ItemVenda> itens, IReadOnlyDictionary<int, Produto> produtos, IReadOnlyDictionary<int, List<ItemCombo>> itensCombo)
+    // cfg/dia: com a configuração da loja, cada item leva também o CEST e o IBS/CBS da reforma (ver Reforma/TributosDoItem).
+    public static List<ItemDaNota> Montar(IEnumerable<ItemVenda> itens, IReadOnlyDictionary<int, Produto> produtos, IReadOnlyDictionary<int, List<ItemCombo>> itensCombo,
+        ConfiguracaoFiscal? cfg = null, DateOnly? dia = null)
     {
+        var hoje = dia ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
         var saida = new List<ItemDaNota>();
         foreach (var item in itens)
         {
             var p = produtos[item.ProdutoId];
             if (!Desmembra(p, itensCombo))
             {
-                saida.Add(new ItemDaNota(p.Nome, Digitos(p.Ncm), p.CodigoBarras, item.Quantidade, item.PrecoUnitario));
+                saida.Add(new ItemDaNota(p.Nome, Digitos(p.Ncm), p.CodigoBarras, item.Quantidade, item.PrecoUnitario,
+                    Cest: Cest(p), Tributos: MontarTributos.Do(p, item.PrecoUnitario * item.Quantidade, cfg, hoje)));
                 continue;
             }
 
@@ -71,12 +76,17 @@ public static class ItensDaNota
                 restante -= parte;
                 // Preço unitário = valor cheio da linha / quantidade (até 4 casas, como a nota aceita).
                 var unitario = decimal.Round(cheio / qtd, 4);
+                var desconto = diferenca > 0 ? parte : 0;
+                var acrescimo = diferenca < 0 ? parte : 0;
                 saida.Add(new ItemDaNota(comp.Nome, Digitos(comp.Ncm), comp.CodigoBarras, qtd, unitario,
-                    Desconto: diferenca > 0 ? parte : 0, Acrescimo: diferenca < 0 ? parte : 0, Combo: p.Nome));
+                    Desconto: desconto, Acrescimo: acrescimo, Combo: p.Nome,
+                    Cest: Cest(comp), Tributos: MontarTributos.Do(comp, cheio - desconto + acrescimo, cfg, hoje)));
             }
         }
         return saida;
     }
+
+    private static string? Cest(Produto p) => Digitos(p.Cest) is { Length: 7 } c ? c : null;
 
     private static string Digitos(string? texto) => new((texto ?? "").Where(char.IsDigit).ToArray());
 }

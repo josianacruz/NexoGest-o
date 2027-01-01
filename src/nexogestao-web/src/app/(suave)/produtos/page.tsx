@@ -4,6 +4,7 @@ import { reais } from "../../../lib/dinheiro";
 import { combina } from "../../../lib/buscaRapida";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Nav from "../../_components/Nav";
 import Modal from "../../_components/Modal";
 import PageHeader from "../../_components/PageHeader";
@@ -27,6 +28,7 @@ import { acharPorCodigo, erroDoCodigo, normalizarCodigo, produtoComMesmoCodigo }
 import { combosDisponiveis, custoDoCombo, erroDasFaixas, erroDoCombo, precoSeparado, resumoDoCombo, textoDasFaixas, type FaixaPreco, type ItemDoCombo } from "../../../lib/combos";
 import { filtrarNomeDeItem } from "../../../lib/campos";
 import { mostraPrecificacao, resumoDaPrecificacao, textoDaVenda, textoDoMarkup } from "../../../lib/precificacao";
+import { AjudaDoNcm, EscolherClassTrib } from "../../_suave/fiscal/CamposFiscais";
 import { ehDepositoDeBebidas, nichoDoCadastroProduto, categoriaSugeridaDoProduto, preparoDoCopao, type ChaveDoPreparoCopao } from "../../../lib/cadastroProdutoDoRamo";
 
 interface Produto {
@@ -45,6 +47,7 @@ interface Produto {
   ncm?: string | null;
   cstIbsCbs?: string | null; // reforma tributária: CST do IBS/CBS (3 números)
   cClassTrib?: string | null; // reforma tributária: cClassTrib (6 números)
+  cest?: string | null; // substituição tributária: CEST (7 números)
   ehCombo?: boolean;
   itensCombo?: ItemDoCombo[] | null;
   faixasPreco?: FaixaPreco[] | null;
@@ -71,7 +74,7 @@ async function mensagemDeErro(res: Response, padrao: string) {
   return data?.mensagem ?? padrao;
 }
 
-const formVazio = { nome: "", categoria: "", preco: "", custo: "", markup: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", cstIbsCbs: "", cClassTrib: "", conteudoMl: "", unidadeMedida: "ml" };
+const formVazio = { nome: "", categoria: "", preco: "", custo: "", markup: "", estoque: "", estoqueMinimo: "", fotoUrl: "", codigoBarras: "", frase: "", ncm: "", cstIbsCbs: "", cClassTrib: "", cest: "", conteudoMl: "", unidadeMedida: "ml" };
 
 // Combo no formulário: ligado ou não, e a lista de produtos de dentro (produtoId 0 = linha ainda sem produto).
 type ComboForm = { ligado: boolean; itens: ItemDoCombo[]; mostrarItens?: boolean };
@@ -268,6 +271,7 @@ export default function ProdutosPage() {
       ncm: p.ncm ?? "",
       cstIbsCbs: p.cstIbsCbs ?? "",
       cClassTrib: p.cClassTrib ?? "",
+      cest: p.cest ?? "",
       conteudoMl: p.conteudoMl ? String(p.conteudoMl) : "",
       unidadeMedida: p.unidadeMedida === "g" ? "g" : "ml",
     });
@@ -455,6 +459,8 @@ export default function ProdutosPage() {
           // Reforma tributária: só o Comércio (varejo e depósito) manda; nos outros ramos fica como está no banco.
           cstIbsCbs: !comPrecificacao || form.cstIbsCbs === undefined ? undefined : form.cstIbsCbs.replace(/\D/g, ""),
           cClassTrib: !comPrecificacao || form.cClassTrib === undefined ? undefined : form.cClassTrib.replace(/\D/g, ""),
+          // CEST: texto vazio apaga; rascunho antigo sem o campo não manda nada.
+          cest: form.cest === undefined ? undefined : form.cest.replace(/\D/g, ""),
           conteudoMl: form.conteudoMl === undefined ? undefined : Math.trunc(Number(form.conteudoMl)) || 0,
           // Garrafa (ml) ou gelo a granel (g); nos outros tipos a API decide pela falta de conteúdo (unidade).
           unidadeMedida: tipoProduto === "garrafa" ? (form.unidadeMedida === "g" ? "g" : "ml") : undefined,
@@ -1313,6 +1319,20 @@ export default function ProdutosPage() {
                   className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
                 />
                 <span className="text-xs text-slate-600 dark:text-slate-300">Só precisa se a loja emitir cupom/nota. Quem sabe o código é o contador ou a nota de compra.</span>
+                <AjudaDoNcm ncm={form.ncm ?? ""} nomeDoProduto={form.nome} aoEscolher={(codigo) => setForm({ ...form, ncm: codigo })} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className={labelStyle} htmlFor="produto-cest">CEST (opcional)</label>
+                <input
+                  id="produto-cest"
+                  value={form.cest ?? ""}
+                  onChange={(e) => setForm({ ...form, cest: e.target.value.replace(/\D/g, "").slice(0, 7) })}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="7 números, quando tem substituição tributária"
+                  className={`${inputStyle} font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal`}
+                />
+                <span className="text-xs text-slate-600 dark:text-slate-300">Bebida, cigarro e outros produtos com substituição tributária pedem o CEST na nota. O contador confirma.</span>
               </div>
               {comPrecificacao && (
                 <div className="flex flex-col gap-2">
@@ -1342,7 +1362,14 @@ export default function ProdutosPage() {
                       />
                     </div>
                   </div>
-                  <span className="text-xs text-slate-600 dark:text-slate-300">Códigos novos do IBS e da CBS, que a nota vai pedir a partir de 2027. Quem indica é o contador da loja.</span>
+                  <EscolherClassTrib
+                    valor={form.cClassTrib ?? ""}
+                    aoEscolher={(c) => setForm({ ...form, cClassTrib: c?.codigo ?? "", cstIbsCbs: c?.cst ?? form.cstIbsCbs })}
+                  />
+                  <span className="text-xs text-slate-600 dark:text-slate-300">
+                    Códigos novos do IBS e da CBS da reforma. Vazio usa o padrão da loja. Quem indica é o contador da loja.{" "}
+                    <Link href="/configuracoes#reforma" className="font-semibold text-violet-800 underline dark:text-violet-200">Conferir todos os produtos</Link>
+                  </span>
                 </div>
               )}
               </div>

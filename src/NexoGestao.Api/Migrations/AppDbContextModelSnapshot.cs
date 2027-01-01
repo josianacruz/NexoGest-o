@@ -733,6 +733,29 @@ namespace NexoGestao.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal?>("AliquotaCbsSimples")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)");
+
+                    b.Property<decimal?>("AliquotaIbsSimples")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)");
+
+                    b.Property<string>("CAtivSN")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("CClassTribPadrao")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("CstIbsCbsPadrao")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<bool>("RegimeRegularIbsCbs")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Ambiente")
                         .HasColumnType("integer");
 
@@ -1884,6 +1907,33 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("MovimentosCasco");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.NcmOficial", b =>
+                {
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("DescricaoItem")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateOnly?>("Fim")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("Inicio")
+                        .HasColumnType("date");
+
+                    b.HasKey("Codigo");
+
+                    b.ToTable("NcmsOficiais");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.NotaFiscalVenda", b =>
                 {
                     b.Property<int>("Id")
@@ -2157,6 +2207,40 @@ namespace NexoGestao.Api.Migrations
                     b.ToTable("Pagamentos");
                 });
 
+            modelBuilder.Entity("NexoGestao.Api.Domain.TabelaNcmVersao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Ato")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("ImportadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UltimaTentativa")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UltimoErro")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Vigencia")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TabelasNcmVersao");
+                });
+
             modelBuilder.Entity("NexoGestao.Api.Domain.Produto", b =>
                 {
                     b.Property<int>("Id")
@@ -2184,6 +2268,10 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<string>("Categoria")
                         .HasColumnType("text");
+
+                    b.Property<string>("Cest")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
 
                     b.Property<string>("CodigoBarras")
                         .HasMaxLength(32)
