@@ -141,6 +141,7 @@ export default function PedidoPage() {
             observacao: extras.observacao,
             itens: pedido.itens,
             taxaEntrega: pedido.taxaEntrega,
+            descontoFidelidade: pedido.descontoFidelidade,
             total: pedido.total,
             pagamento: fraseDoPagamento(pedido.pagarPorPix, pedido.modo).replace(/^Pagamento: /, ""),
             link: typeof window !== "undefined" ? linkDoPedido(window.location.origin, codigo) : null,
@@ -264,6 +265,12 @@ export default function PedidoPage() {
               <span>{brl(pedido.taxaEntrega)}</span>
             </li>
           )}
+          {!!pedido.descontoFidelidade && pedido.descontoFidelidade > 0 && (
+            <li className={`flex justify-between gap-3 font-semibold text-emerald-700`}>
+              <span>🎁 Desconto da fidelidade</span>
+              <span>−{brl(pedido.descontoFidelidade)}</span>
+            </li>
+          )}
         </ul>
         <p className={`mt-3 flex justify-between border-t border-neutral-200 pt-3 text-lg font-semibold ${E.texto}`}>
           <span>Total</span>
@@ -276,6 +283,14 @@ export default function PedidoPage() {
           </p>
         )}
         {!concluido && <p className={`mt-1 text-sm ${E.suave}`}>{fraseDoPagamento(pedido.pagarPorPix, pedido.modo, contaDaMesa)}</p>}
+        {pedido.fidelidade && !pedido.descontoFidelidade && (
+          <p className={`mt-3 text-sm ${E.texto}`}>
+            🎁 Cartão fidelidade: {pedido.fidelidade.noCartao} de {pedido.fidelidade.pedidos}.{" "}
+            {pedido.fidelidade.faltam === 0
+              ? `O seu próximo pedido ganha ${brl(pedido.fidelidade.desconto)} de desconto.`
+              : `Faltam ${pedido.fidelidade.faltam} ${pedido.fidelidade.faltam === 1 ? "pedido" : "pedidos"} para ganhar ${brl(pedido.fidelidade.desconto)} de desconto.`}
+          </p>
+        )}
         {podeMudar && <p className={`mt-3 text-sm ${E.suave}`}>Quer trocar alguma coisa, até a forma de pagar? Toque em Mudar o pedido enquanto a loja não começa a preparar.</p>}
       </section>
 

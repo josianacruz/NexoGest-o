@@ -57,6 +57,8 @@ export interface PedidoAcompanhado {
   pedidoEm?: string; // hora do pedido (para a previsão da entrega)
   tempoEntrega?: TempoDeEntrega | null; // "30 a 45 min" da loja; só na entrega
   taxaEntrega?: number; // já somada no total
+  descontoFidelidade?: number; // já tirado do total
+  fidelidade?: { pedidos: number; desconto: number; noCartao: number; faltam: number } | null; // cartão fidelidade do cliente
   bairro?: string | null;
   total: number;
   pix: { copiaECola: string; recebedor: string } | null;

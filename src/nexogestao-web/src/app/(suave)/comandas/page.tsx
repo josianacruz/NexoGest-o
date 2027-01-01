@@ -70,6 +70,7 @@ interface Comanda {
   dataAbertura: string;
   itens: ItemComanda[];
   taxaEntrega?: number; // pedido do site com entrega: entra no total
+  descontoFidelidade?: number; // fidelidade do pedido pelo site: o fechamento já abre com este desconto
   bairro?: string | null;
   // Pedido feito pelo cliente no site (Origem "Site"). Na comanda do balcão vêm vazios.
   origem?: "Balcao" | "Site";
@@ -363,7 +364,8 @@ export default function ComandasPage() {
     setValorRecebido("");
     setParcelas("1");
     setClienteSelecionado("");
-    setDescontoTexto("");
+    // Pedido pelo site que ganhou a fidelidade: o desconto já vem preenchido (a loja pode mudar).
+    setDescontoTexto(comanda.descontoFidelidade && comanda.descontoFidelidade > 0 ? comanda.descontoFidelidade.toFixed(2).replace(".", ",") : "");
     setTipoDesconto("R$");
   }
 
@@ -870,7 +872,7 @@ export default function ComandasPage() {
                 <p className="font-medium">🌐 Pedido feito pelo cliente no site</p>
                 {resumoDoSite(comandaAberta) && <p>{resumoDoSite(comandaAberta)}</p>}
                 {comandaAberta.endereco && <p>Entregar em: {comandaAberta.endereco}</p>}
-                <p className="font-bold">{seloDePagamento({ pagarPorPix: comandaAberta.pagarPorPix, clienteAvisouPix: comandaAberta.clienteAvisouPix, total: subtotalAberta }).texto}</p>
+                <p className="font-bold">{seloDePagamento({ pagarPorPix: comandaAberta.pagarPorPix, clienteAvisouPix: comandaAberta.clienteAvisouPix, total: totalAberta }).texto}</p>
                 {comandaAberta.celular && (
                   <p className="flex flex-wrap items-center gap-2">
                     <span>Cliente: {mostrarTelefone(comandaAberta.celular)}</span>
@@ -895,6 +897,9 @@ export default function ComandasPage() {
                 )}
                 {avisoEntrega && <p className="font-medium text-violet-700 dark:text-violet-400">{avisoEntrega}</p>}
                 {comandaAberta.observacao && <p>Obs.: {comandaAberta.observacao}</p>}
+                {(comandaAberta.descontoFidelidade ?? 0) > 0 && (
+                  <p className="font-medium">🎁 Fidelidade: o cliente ganhou {reais(comandaAberta.descontoFidelidade!)} de desconto (já está no fechamento).</p>
+                )}
                 {comandaAberta.pagarPorPix && (
                   <p className="text-black/70 dark:text-white/70">Confira no app do banco se o Pix caiu antes de fechar a comanda como Pix.</p>
                 )}

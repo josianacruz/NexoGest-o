@@ -11,7 +11,7 @@ import { inputStyle, labelStyle, botaoPrimario, botaoSecundario, cardStyle } fro
 import { API_URL, MODULO_INDISPONIVEL_MSG } from "../../../lib/api";
 import { escolherEmpresa } from "../../../lib/empresaAtiva";
 import { buscarMinhasEmpresas } from "../../../lib/minhasEmpresas";
-import { linkDoCardapio } from "../../../lib/pedidoOnline";
+import { lerReais, linkDoCardapio } from "../../../lib/pedidoOnline";
 import { salvarImagem } from "../../../lib/exportarArte";
 import { copiarTexto } from "../../../lib/copiar";
 import PixDaLojaForm from "../../_suave/pix/PixDaLojaForm";
@@ -30,6 +30,7 @@ interface Config {
   linkDaLoja?: string | null; // nome da loja no link (site/deposito-mg); versão antiga da API não manda
   temPix: boolean;
   entrega?: RegrasSalvas; // versão antiga da API não manda
+  fidelidade?: { ativa: boolean; pedidos: number; desconto: number }; // versão antiga da API não manda
 }
 
 const VAZIA: Config = { ativo: false, aceitaNoLocal: true, aceitaRetirar: true, aceitaEntrega: false, aviso: "", corCardapio: null, confirmarPrimeiroPedidoDaMesa: true, temPix: false };
@@ -55,6 +56,10 @@ export default function PedidosOnlinePage() {
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
   const [linkSalvo, setLinkSalvo] = useState<string | null>(null);
   const [regras, setRegras] = useState<FormDaEntrega>(() => formDasRegras(null));
+  // Fidelidade: "a cada 10 pedidos, o próximo ganha R$ 10". Em texto, como os campos.
+  const [fid, setFid] = useState({ ativa: false, pedidos: "10", desconto: "" });
+  const lerFid = (f?: Config["fidelidade"]) =>
+    setFid({ ativa: !!f?.ativa, pedidos: String(f?.pedidos || 10), desconto: f?.desconto ? f.desconto.toFixed(2).replace(".", ",") : "" });
   const origem = typeof window !== "undefined" ? window.location.origin : "";
 
   const token = () => (typeof window !== "undefined" ? localStorage.getItem("nexo_token") : null);
@@ -79,6 +84,7 @@ export default function PedidosOnlinePage() {
           setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
           setLinkSalvo(d.linkDaLoja ?? null);
           setRegras(formDasRegras(d.entrega, d.deposito));
+          lerFid(d.fidelidade);
         }
       } finally {
         setCarregando(false);
@@ -125,6 +131,10 @@ export default function PedidosOnlinePage() {
     if (!t || !empresaId || salvando) return;
     const convertidas = regrasParaSalvar(regras);
     if ("erro" in convertidas) return setErro(convertidas.erro);
+    const pedidosFid = Math.trunc(Number(fid.pedidos.replace(/\D/g, "")));
+    const descontoFid = lerReais(fid.desconto) ?? 0;
+    if (fid.ativa && !(pedidosFid >= 2 && pedidosFid <= 50)) return setErro("Na fidelidade, escolha de 2 a 50 pedidos.");
+    if (fid.ativa && !(descontoFid > 0)) return setErro("Na fidelidade, ponha o valor do desconto.");
     setSalvando(true);
     setErro(null);
     setOk(null);
@@ -132,13 +142,16 @@ export default function PedidosOnlinePage() {
       const r = await fetch(`${API_URL}/api/empresas/${empresaId}/pedido-online`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
-        body: JSON.stringify({ ...c, linkDaLoja: c.linkDaLoja?.trim() ? c.linkDaLoja.trim() : null, entrega: c.entrega === undefined ? undefined : convertidas.regras }),
+        body: JSON.stringify({ ...c, linkDaLoja: c.linkDaLoja?.trim() ? c.linkDaLoja.trim() : null, entrega: c.entrega === undefined ? undefined : convertidas.regras,
+          fidelidade: c.fidelidade === undefined ? undefined : { ativa: fid.ativa, pedidos: pedidosFid || 10, desconto: descontoFid || 0 },
+        }),
       });
       const d = await r.json().catch(() => null);
       if (!r.ok) return setErro(d?.mensagem ?? "Não foi possível salvar.");
       setC({ ...d, aviso: d.aviso ?? "", corCardapio: d.corCardapio ?? null });
       setLinkSalvo(d.linkDaLoja ?? null);
       if (d.entrega) setRegras(formDasRegras(d.entrega, d.deposito));
+      if (d.fidelidade) lerFid(d.fidelidade);
       setOk(d.ativo ? "Salvo. Os clientes já podem pedir pelo link." : "Salvo. O pedido pelo site está desligado.");
     } finally {
       setSalvando(false);
@@ -241,6 +254,26 @@ export default function PedidosOnlinePage() {
             </section>
 
             {c.entrega !== undefined && <RegrasDaEntregaForm f={regras} mudar={setRegras} entrega={c.aceitaEntrega} />}
+            {c.fidelidade !== undefined && (
+              <section className="rounded-2xl border border-black/10 dark:border-white/10 p-4 space-y-3">
+                <h2 className="font-semibold">Fidelidade</h2>
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" checked={fid.ativa} onChange={(e) => setFid((f) => ({ ...f, ativa: e.target.checked }))} /> Dar desconto para quem pede sempre
+                </label>
+                <p className="text-xs text-black/60 dark:text-white/60">
+                  O cliente é reconhecido pelo celular. Quando ele junta os pedidos (contam os que você fechou), o próximo já vem com o desconto, e ele vê no pedido quanto falta.
+                </p>
+                {fid.ativa && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span>A cada</span>
+                    <input aria-label="Quantos pedidos" value={fid.pedidos} inputMode="numeric" onChange={(e) => setFid((f) => ({ ...f, pedidos: e.target.value.replace(/\D/g, "").slice(0, 2) }))} className={`${inputStyle} w-20`} />
+                    <span>pedidos, o próximo ganha R$</span>
+                    <input aria-label="Valor do desconto" value={fid.desconto} inputMode="decimal" placeholder="10,00" onChange={(e) => setFid((f) => ({ ...f, desconto: e.target.value.slice(0, 8) }))} className={`${inputStyle} w-24`} />
+                    <span>de desconto</span>
+                  </div>
+                )}
+              </section>
+            )}
 
             <button onClick={salvar} disabled={salvando} className={botaoPrimario}>
               {salvando ? "Salvando…" : "Salvar"}

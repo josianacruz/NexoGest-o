@@ -137,6 +137,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
         builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.HorariosJson).HasMaxLength(1000);
         builder.Entity<Comanda>().Property(c => c.Bairro).HasMaxLength(60);
         builder.Entity<Comanda>().Property(c => c.TaxaEntrega).HasPrecision(18, 2);
+        builder.Entity<Comanda>().Property(c => c.DescontoFidelidade).HasPrecision(18, 2);
+        builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.FidelidadeDesconto).HasPrecision(18, 2);
         builder.Entity<ConfiguracaoPedidoOnline>().Property(c => c.LinkDaLoja).HasMaxLength(40);
         builder.Entity<ConfiguracaoPedidoOnline>().HasIndex(c => c.LinkDaLoja).IsUnique();
         builder.Entity<ContaReceber>().HasQueryFilter(c => EmpresaAtualId != null && c.EmpresaId == EmpresaAtualId);

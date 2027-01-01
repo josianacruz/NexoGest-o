@@ -559,6 +559,10 @@ namespace NexoGestao.Api.Migrations
                     b.Property<DateTime>("DataAbertura")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("DescontoFidelidade")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<int>("EmpresaId")
                         .HasColumnType("integer");
 
@@ -828,6 +832,16 @@ namespace NexoGestao.Api.Migrations
                         .HasColumnType("character varying(7)");
 
                     b.Property<int>("EmpresaId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("FidelidadeAtiva")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("FidelidadeDesconto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("FidelidadePedidos")
                         .HasColumnType("integer");
 
                     b.Property<string>("HorariosJson")
