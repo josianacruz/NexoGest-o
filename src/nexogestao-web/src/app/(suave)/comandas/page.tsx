@@ -21,6 +21,7 @@ import { NOMES_DOS_MODOS, type Modo } from "../../../lib/pedidoOnline";
 import { entregaAtrasada, haQuantoTempo, horaCurta, mensagemDaEtapaParaOCliente, mostrarTelefone, nomeDaEtapa, seloDePagamento, type Etapa } from "../../../lib/entregas";
 import { criarLinkWhatsApp, criarLinkWhatsAppComTexto } from "../../../lib/whatsapp";
 import { separarNomeEslogan } from "../../../lib/modulos";
+import { imprimirPedido } from "../../../lib/imprimirPedido";
 import EtapasDoPedido from "../../_suave/entregas/EtapasDoPedido";
 import Link from "next/link";
 import CampoCodigoBarras, { type CampoCodigoBarrasRef } from "../../_components/CampoCodigoBarras";
@@ -909,6 +910,33 @@ export default function ComandasPage() {
                   </div>
                 )}
               </div>
+            )}
+            {comandaAberta.itens.length > 0 && (
+              // Imprimir o pedido (cozinha, balcão ou para o motoboy levar): folha da impressora térmica ou comum.
+              <button
+                type="button"
+                className={`${botaoSecundario} w-full`}
+                onClick={() => {
+                  const c = comandaAberta;
+                  const ok = imprimirPedido({
+                    loja: separarNomeEslogan(empresaNome).nome,
+                    numero: c.numero,
+                    quando: c.dataAbertura,
+                    nomeCliente: c.nomeCliente,
+                    celular: c.celular ? mostrarTelefone(c.celular) : null,
+                    comoRecebe: c.modo ? NOMES_DOS_MODOS[c.modo] + (c.mesa ? ` · mesa ${c.mesa}` : "") : c.mesa ? `Mesa ${c.mesa}` : null,
+                    endereco: c.endereco,
+                    itens: c.itens.map((i) => ({ nome: i.nome, quantidade: i.quantidade, subtotal: subtotalDoItem(i) })),
+                    taxaEntrega: c.taxaEntrega,
+                    total: subtotalAberta,
+                    pagamento: c.origem === "Site" ? seloDePagamento({ pagarPorPix: c.pagarPorPix, clienteAvisouPix: c.clienteAvisouPix, total: subtotalAberta }).texto : null,
+                    observacao: c.observacao,
+                  });
+                  if (!ok) setErro("O navegador bloqueou a janela de imprimir. Libere as janelas deste site e tente de novo.");
+                }}
+              >
+                🖨️ Imprimir pedido
+              </button>
             )}
             {comandaAberta.itens.length > 0 && (
               <div className="rounded-lg border border-black/10 dark:border-white/10 overflow-hidden">
