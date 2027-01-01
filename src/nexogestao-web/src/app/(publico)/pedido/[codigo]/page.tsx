@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { brl } from "../../../../lib/chic";
 import { separarNomeEslogan } from "../../../../lib/modulos";
-import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDaMensagem, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, linkDoPedido, mensagemDoPedidoParaALoja, type Quantidades } from "../../../../lib/pedidoOnline";
+import { CHAVE_VEIO_DO_CARDAPIO, DADOS_VAZIOS, NOMES_DOS_MODOS, chaveDaMensagem, chaveDoRascunho, fraseDoPagamento, guardarRascunho, lerRascunho, linkDoCardapioDaMesa, linkDoPedido, mensagemDoPedidoParaALoja, previsaoDeChegada, type Quantidades } from "../../../../lib/pedidoOnline";
 import { iniciarAtualizacao } from "../../../../lib/atualizarSozinho";
 import { ORDEM_DAS_ETAPAS, etapaJaPassou, fraseParaOCliente, nomeDaEtapa } from "../../../../lib/entregas";
 import { criarLinkWhatsAppComTexto } from "../../../../lib/whatsapp";
@@ -92,7 +92,12 @@ export default function PedidoPage() {
         if (atual?.enviado?.codigo === codigo) localStorage.removeItem(chave);
       } else if (atual?.enviado?.codigo !== codigo && pedido) {
         const qtd: Quantidades = {};
-        for (const i of pedido.itens) if (i.produtoId) qtd[i.produtoId] = i.quantidade;
+        const geladas: Record<number, boolean> = {};
+        for (const i of pedido.itens)
+          if (i.produtoId) {
+            qtd[i.produtoId] = (qtd[i.produtoId] ?? 0) + i.quantidade; // gelada e natural do mesmo produto somam
+            if (i.gelada === false) geladas[i.produtoId] = false;
+          }
         let cliente: { celular?: unknown; endereco?: unknown } = {};
         try {
           cliente = JSON.parse(localStorage.getItem("nexo_cliente_pedido") ?? "{}") ?? {};
@@ -108,7 +113,7 @@ export default function PedidoPage() {
           mesa: pedido.mesa ?? "",
           pagarPorPix: pedido.pagarPorPix,
         };
-        localStorage.setItem(chave, guardarRascunho({ qtd, dados, enviado: { codigo, numero: pedido.numero, em: Date.now() } }, Date.now()));
+        localStorage.setItem(chave, guardarRascunho({ qtd, dados, enviado: { codigo, numero: pedido.numero, em: Date.now() }, geladas }, Date.now()));
       }
     } catch {
       /* aparelho sem armazenamento: abre o cardápio do jeito que der */
@@ -118,6 +123,9 @@ export default function PedidoPage() {
   }
   const concluido = pedido.status === "Concluido";
   const etapa = pedido.etapa ?? (concluido ? "Entregue" : "Recebido");
+  const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const chegada = !concluido && etapa !== "Entregue" && pedido.modo === "Entrega" && pedido.tempoEntrega && pedido.pedidoEm ? previsaoDeChegada(pedido.pedidoEm, pedido.tempoEntrega) : null;
+  const previsao = chegada ? { de: hora(chegada.de), ate: hora(chegada.ate) } : null;
   const whatsapp = criarLinkWhatsAppComTexto(pedido.loja.whatsApp, `Olá! Sobre o meu pedido nº ${pedido.numero} pelo site.`);
   // Igual aos apps de delivery: logo depois de pedir, o cliente manda o pedido pronto no WhatsApp da loja.
   const mandarNoWhatsApp =
@@ -232,6 +240,12 @@ export default function PedidoPage() {
           })}
         </ol>
         <p className={`mt-4 text-center ${etapa === "Entregue" ? E.ok : E.texto}`}>{fraseParaOCliente(etapa, pedido.modo, pedido.motoboy, pedido.deposito)}</p>
+        {/* Entrega com tempo da loja: a previsão de chegada, sem o cliente precisar chamar no WhatsApp. */}
+        {previsao && (
+          <p className={`mt-2 text-center text-sm font-semibold ${E.texto}`}>
+            🕒 Previsão de chegada: {previsao.de === previsao.ate ? `até ${previsao.ate}` : `entre ${previsao.de} e ${previsao.ate}`}
+          </p>
+        )}
       </section>
 
       <section className={`${E.cartao} p-5`}>

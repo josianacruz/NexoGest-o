@@ -850,6 +850,12 @@ namespace NexoGestao.Api.Migrations
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)");
 
+                    b.Property<int?>("TempoEntregaMax")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TempoEntregaMin")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId")
@@ -1385,6 +1391,9 @@ namespace NexoGestao.Api.Migrations
 
                     b.Property<int>("ComandaId")
                         .HasColumnType("integer");
+
+                    b.Property<bool?>("Gelada")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("ProdutoId")
                         .HasColumnType("integer");

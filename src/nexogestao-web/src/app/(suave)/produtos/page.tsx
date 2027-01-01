@@ -61,7 +61,9 @@ interface Produto {
     cores?: string[] | null;
     grade?: string[] | null;
     duracaoMinutos?: number | null;
+    gelada?: boolean | null; // depósito: cliente escolhe gelada ou natural (null = o sistema decide pelo nome)
   } | null;
+  sugereGelada?: boolean; // depósito: pelo nome, o sistema já liga "gelada ou natural"
 }
 
 async function mensagemDeErro(res: Response, padrao: string) {
@@ -104,6 +106,8 @@ export default function ProdutosPage() {
   // Custo, markup e venda ligados, com margem e lucro: só no Comércio (varejo e depósito). Os outros ramos ficam como antes.
   const comPrecificacao = mostraPrecificacao(empresa?.tipoNegocio, ramo);
   const [atrib, setAtrib] = useState<AtributosForm>(atributosVazios());
+  // Depósito: "o cliente escolhe gelada ou natural" no pedido pelo site. null = a dona não mexeu (vale o que o sistema sugere).
+  const [gelada, setGelada] = useState<boolean | null>(null);
   const [empresaId, setEmpresaId] = useState<number | null>(null);
   const [empresaNome, setEmpresaNome] = useState("");
   const [comandasHabilitadas, setComandasHabilitadas] = useState(true);
@@ -199,6 +203,7 @@ export default function ProdutosPage() {
     const r = restaurar(copaoAguardando ?? lerRascunho<Rascunho>("produto-novo"));
     setForm(r?.form ?? formVazio);
     setAtrib(r?.atrib ?? atributosVazios());
+    setGelada(null);
     setCombo(r?.combo ?? comboVazio);
     setTipoProduto(tipoDoCadastro(r?.combo, r?.form.conteudoMl));
     setFaixas(r?.faixas ?? []);
@@ -214,6 +219,7 @@ export default function ProdutosPage() {
     setProdutoEditando(null);
     setForm({ ...formVazio, nome: `${p.nome} (variação)`, categoria: p.categoria ?? "", preco: String(p.preco), estoque: "0", estoqueMinimo: "0" });
     setAtrib(atributosVazios());
+    setGelada(null);
     const comboDaVariacao: ComboForm = {
       ligado: true,
       mostrarItens: p.mostrarItensCombo !== false,
@@ -266,6 +272,7 @@ export default function ProdutosPage() {
       unidadeMedida: p.unidadeMedida === "g" ? "g" : "ml",
     });
     setAtrib(r?.atrib ?? atributosDaApi(p.atributos));
+    setGelada(p.atributos?.gelada ?? null);
     setFaixas(r?.faixas ?? faixasDoProduto(p));
     const comboInicial = r?.combo ?? (p.ehCombo ? { ligado: true, mostrarItens: p.mostrarItensCombo !== false, itens: (p.itensCombo ?? []).map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ml: i.ml ?? 0 })) } : comboVazio);
     setCombo(comboInicial);
@@ -452,7 +459,8 @@ export default function ProdutosPage() {
           // Garrafa (ml) ou gelo a granel (g); nos outros tipos a API decide pela falta de conteúdo (unidade).
           unidadeMedida: tipoProduto === "garrafa" ? (form.unidadeMedida === "g" ? "g" : "ml") : undefined,
           // Em "Outros" não há campos extras: não manda nada e a API mantém o que já estava gravado.
-          atributos: ehDeposito || nichoDoForm === "Outros" ? undefined : atributosParaApi(atrib),
+          // Depósito só manda a escolha "gelada ou natural", e só se a dona mexeu nela.
+          atributos: ehDeposito ? (gelada === null ? undefined : { gelada }) : nichoDoForm === "Outros" ? undefined : atributosParaApi(atrib),
         }),
       });
 
@@ -930,6 +938,17 @@ export default function ProdutosPage() {
               )}
             </div>
             {!ehDeposito && <CamposDoNicho nicho={nichoDoForm} valor={atrib} aoMudar={setAtrib} />}
+            {ehDeposito && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5"
+                  checked={gelada ?? (modalAberto === "editar" && !!produtoEditando?.sugereGelada)}
+                  onChange={(e) => setGelada(e.target.checked)}
+                />
+                <span className={labelStyle}>No pedido pelo site, o cliente escolhe gelada ou natural</span>
+              </label>
+            )}
             {comPrecificacao ? (
               <div className="flex flex-col gap-2">
                 <div className="grid grid-cols-3 gap-2">

@@ -234,7 +234,7 @@ public class EntregasController : TenantControllerBase
                 c.Modo,
                 c.Mesa,
                 c.Observacao,
-                Itens = c.Itens.Select(i => new { i.Produto.Nome, i.Quantidade }),
+                Itens = c.Itens.Select(i => new { Nome = i.Produto.Nome + (i.Gelada == true ? " (gelada)" : i.Gelada == false ? " (natural)" : ""), i.Quantidade }),
             })
             .Take(100)
             .ToListAsync();

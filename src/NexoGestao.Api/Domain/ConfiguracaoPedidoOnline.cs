@@ -25,5 +25,8 @@ public class ConfiguracaoPedidoOnline
     public string? HorariosJson { get; set; }
     // Bebida alcoólica: o cliente confirma que tem 18 anos ou mais antes de mandar o pedido.
     public bool ConfirmarIdade { get; set; }
+    // Quanto tempo a entrega costuma levar ("30 a 45 min"): o cliente vê a previsão na página do pedido. Sem valor: não mostra.
+    public int? TempoEntregaMin { get; set; }
+    public int? TempoEntregaMax { get; set; }
     public string? CorCardapio { get; set; } // cor do cardápio escolhida pela dona, "#RRGGBB"; sem cor, o cardápio sugere pela foto do produto // ex.: "Entrega só no bairro Centro" ou "Taxa de entrega R$ 5 combinada no WhatsApp"
 }

@@ -18,8 +18,14 @@ export interface ItemCardapio {
   categoria: string | null;
   fotoUrl: string | null;
   faixasPreco?: { quantidade: number; preco: number }[]; // "2 por R$ 25" (a conta fica com quem chama, ver combos.ts)
-  descricao?: string | null; // frase curta embaixo do nome (ou os ingredientes, na comida)
+  descricao?: string | null; // frase curta embaixo do nome (ou os ingredientes, na comida; no kit, o que vem dentro)
+  kit?: boolean; // combo com preço único (ex.: whisky + energético + gelo)
+  escolheGelada?: boolean; // depósito: o cliente escolhe gelada ou natural
 }
+
+// Bebida do depósito: gelada (true) ou natural (false), por produto. Sem escolha, vai gelada.
+export type Geladas = Record<number, boolean>;
+export const estaGelada = (geladas: Geladas | undefined, produtoId: number) => geladas?.[produtoId] !== false;
 
 export interface CardapioOnline {
   loja: { nome: string; whatsApp: string | null };
@@ -35,6 +41,20 @@ export interface CardapioOnline {
   quandoAbre?: string | null; // "Abre hoje às 18:00."
   confirmarIdade?: boolean;
   entrega?: RegrasDaEntrega | null;
+  tempoEntrega?: TempoDeEntrega | null; // "30 a 45 min" (versão antiga da API não manda)
+}
+
+export interface TempoDeEntrega {
+  min: number;
+  max: number;
+}
+
+export const textoDoTempo = (t: TempoDeEntrega) => (t.min === t.max ? `${t.min} min` : `${t.min} a ${t.max} min`);
+
+// Previsão de chegada: a hora do pedido mais o tempo da loja. Ex.: "entre 20:10 e 20:25".
+export function previsaoDeChegada(pedidoEm: string | Date, t: TempoDeEntrega): { de: Date; ate: Date } {
+  const base = new Date(pedidoEm).getTime();
+  return { de: new Date(base + t.min * 60_000), ate: new Date(base + t.max * 60_000) };
 }
 
 export interface TaxaDoBairro {
@@ -184,6 +204,7 @@ export interface Rascunho {
   dados: DadosDoCliente;
   enviado: { codigo: string; numero: number; em: number } | null; // pedido que ela está mudando
   salvoEm: number;
+  geladas?: Geladas; // depósito: quais bebidas ela quer natural
 }
 
 export const chaveDoRascunho = (empresaId: number) => `nexo_pedido_rascunho_${empresaId}`;
@@ -233,7 +254,14 @@ export function lerRascunho(guardado: string | null, agora: number): Rascunho | 
     if (agora - e.em <= VALIDADE_PARA_MUDAR_MS) enviado = { codigo: e.codigo, numero: e.numero, em: e.em };
     else return null; // o pedido já foi mandado e não muda mais: começa um pedido novo, limpo
 
-  return { qtd, dados, enviado, salvoEm };
+  const geladas: Geladas = {};
+  if (o.geladas && typeof o.geladas === "object")
+    for (const [id, g] of Object.entries(o.geladas as Record<string, unknown>)) {
+      const n = Number(id);
+      if (Number.isInteger(n) && n > 0 && typeof g === "boolean") geladas[n] = g;
+    }
+
+  return { qtd, dados, enviado, salvoEm, geladas };
 }
 
 export function guardarRascunho(r: Omit<Rascunho, "salvoEm">, agora: number): string {
@@ -248,7 +276,7 @@ export function temAlgoParaGuardar(qtd: Quantidades, d: DadosDoCliente): boolean
 // Só manda o que ainda está na lista (um item que saiu do cardápio não vai junto).
 // mesaDoQr: a mesa que veio no QR Code (o pedido entra na conta da mesa). chave: a mesma em cada nova tentativa do
 // mesmo envio, para um toque duplo não somar duas vezes.
-export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[], d: DadosDoCliente, trocarCodigo?: string | null, extra: { mesaDoQr?: string | null; chave?: string | null; confirmouIdade?: boolean } = {}) {
+export function corpoDoPedido(quantidades: Quantidades, itens: { id: number; escolheGelada?: boolean }[], d: DadosDoCliente, trocarCodigo?: string | null, extra: { mesaDoQr?: string | null; chave?: string | null; confirmouIdade?: boolean; geladas?: Geladas } = {}) {
   const daMesa = pagaNoFimDaMesa(d, extra.mesaDoQr);
   return {
     nomeCliente: d.nome.trim(),
@@ -258,7 +286,9 @@ export function corpoDoPedido(quantidades: Quantidades, itens: { id: number }[],
     endereco: d.modo === "Entrega" ? `${d.endereco.trim()}, ${d.numero.trim()} - ${d.bairro.trim()}${d.cidadeUf.trim() ? `, ${d.cidadeUf.trim()}` : ""}${d.cep.trim() ? ` - CEP ${d.cep.trim()}` : ""}` : null,
     observacao: d.observacao.trim() || null,
     pagarPorPix: d.pagarPorPix === true && !daMesa,
-    itens: itens.filter((i) => (quantidades[i.id] ?? 0) > 0).map((i) => ({ produtoId: i.id, quantidade: quantidades[i.id] })),
+    itens: itens
+      .filter((i) => (quantidades[i.id] ?? 0) > 0)
+      .map((i) => ({ produtoId: i.id, quantidade: quantidades[i.id], gelada: i.escolheGelada ? estaGelada(extra.geladas, i.id) : null })),
     trocarCodigo: trocarCodigo ?? null,
     chave: extra.chave ?? null,
     mesaDoQrCode: daMesa,
@@ -339,3 +369,64 @@ export const linkDoPedido = (origem: string, codigo: string) => `${origem}/pedid
 
 // Nesta aba, qual pedido acabou de sair do cardápio: o "← Mudar o pedido" volta uma página do navegador em vez de abrir outra.
 export const CHAVE_VEIO_DO_CARDAPIO = "nexo_pedido_veio_do_cardapio";
+
+// ---------- pedir de novo ----------
+// O último pedido mandado deste aparelho, por loja: no cardápio aparece "Pedir de novo" e o carrinho enche com um toque.
+// Só quantidades e a escolha gelada/natural (nada de pagamento). Vale 90 dias.
+
+export const VALIDADE_DO_ULTIMO_PEDIDO_MS = 90 * 24 * 60 * 60 * 1000;
+export const chaveDoUltimoPedido = (empresaId: number) => `nexo_pedido_ultimo_${empresaId}`;
+
+export interface UltimoPedido {
+  qtd: Quantidades;
+  geladas: Geladas;
+  modo: Modo | null;
+  em: number;
+}
+
+export function guardarUltimoPedido(p: Omit<UltimoPedido, "em">, agora: number): string {
+  return JSON.stringify({ ...p, em: agora });
+}
+
+export function lerUltimoPedido(guardado: string | null, agora: number): UltimoPedido | null {
+  if (!guardado) return null;
+  let o: Record<string, unknown>;
+  try {
+    const r = JSON.parse(guardado);
+    if (!r || typeof r !== "object") return null;
+    o = r as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const em = typeof o.em === "number" ? o.em : 0;
+  if (!(em > 0) || agora - em > VALIDADE_DO_ULTIMO_PEDIDO_MS || em > agora + 60_000) return null;
+  const qtd: Quantidades = {};
+  if (o.qtd && typeof o.qtd === "object")
+    for (const [id, q] of Object.entries(o.qtd as Record<string, unknown>)) {
+      const n = Number(id);
+      if (Number.isInteger(n) && n > 0 && typeof q === "number" && Number.isInteger(q) && q > 0) qtd[n] = Math.min(q, MAXIMO_POR_ITEM);
+    }
+  if (Object.keys(qtd).length === 0) return null;
+  const geladas: Geladas = {};
+  if (o.geladas && typeof o.geladas === "object")
+    for (const [id, g] of Object.entries(o.geladas as Record<string, unknown>)) {
+      const n = Number(id);
+      if (Number.isInteger(n) && n > 0 && typeof g === "boolean") geladas[n] = g;
+    }
+  const modo = o.modo === "NoLocal" || o.modo === "Retirar" || o.modo === "Entrega" ? o.modo : null;
+  return { qtd, geladas, modo, em };
+}
+
+// O que ainda dá para pedir de novo (o que saiu do cardápio ou acabou fica de fora) e o nome do que ficou de fora.
+export function repetirPedido(ultimo: UltimoPedido, itens: { id: number; nome: string }[]) {
+  const noCardapio = new Map(itens.map((i) => [i.id, i]));
+  const qtd: Quantidades = {};
+  let faltaram = 0;
+  for (const [id, q] of Object.entries(ultimo.qtd)) {
+    const n = Number(id);
+    if (noCardapio.has(n)) qtd[n] = q;
+    else faltaram++;
+  }
+  const resumo = Object.entries(qtd).map(([id, q]) => `${q}x ${noCardapio.get(Number(id))!.nome}`);
+  return { qtd, faltaram, resumo };
+}

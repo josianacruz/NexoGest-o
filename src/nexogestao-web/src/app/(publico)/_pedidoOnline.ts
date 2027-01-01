@@ -1,6 +1,6 @@
 // Chamadas da página pública do pedido pelo site (separadas da lib para os testes rodarem sem a API).
 import { API_URL, FalhaDeRede, apiFetch } from "../../lib/api";
-import type { CardapioOnline, Modo, corpoDoPedido } from "../../lib/pedidoOnline";
+import type { CardapioOnline, Modo, TempoDeEntrega, corpoDoPedido } from "../../lib/pedidoOnline";
 import type { Etapa } from "../../lib/entregas";
 
 // ---------- chamadas ----------
@@ -53,7 +53,9 @@ export interface PedidoAcompanhado {
   nomeCliente: string | null;
   pagarPorPix: boolean;
   clienteAvisouPix: boolean;
-  itens: { produtoId?: number; nome: string; quantidade: number; preco: number; subtotal: number }[];
+  itens: { produtoId?: number; nome: string; gelada?: boolean | null; quantidade: number; preco: number; subtotal: number }[];
+  pedidoEm?: string; // hora do pedido (para a previsão da entrega)
+  tempoEntrega?: TempoDeEntrega | null; // "30 a 45 min" da loja; só na entrega
   taxaEntrega?: number; // já somada no total
   bairro?: string | null;
   total: number;

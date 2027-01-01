@@ -18,6 +18,17 @@ export default function RegrasDaEntregaForm({ f, mudar, entrega }: { f: FormDaEn
             <input id="pedido-minimo" value={f.pedidoMinimo} onChange={(e) => set({ pedidoMinimo: e.target.value })} inputMode="decimal" placeholder="Ex.: 30,00 (vazio = sem mínimo)" className={inputStyle} />
           </div>
 
+          <div className="flex flex-col gap-1">
+            <span className={labelStyle}>Tempo da entrega (minutos)</span>
+            <div className="flex items-center gap-2">
+              <input aria-label="Tempo da entrega: de" value={f.tempoMin} onChange={(e) => set({ tempoMin: e.target.value.replace(/\D/g, "").slice(0, 3) })} inputMode="numeric" placeholder="30" className={`${inputStyle} w-24`} />
+              <span className="text-sm">a</span>
+              <input aria-label="Tempo da entrega: até" value={f.tempoMax} onChange={(e) => set({ tempoMax: e.target.value.replace(/\D/g, "").slice(0, 3) })} inputMode="numeric" placeholder="45" className={`${inputStyle} w-24`} />
+              <span className="text-sm">min</span>
+            </div>
+            <p className="text-xs text-black/60 dark:text-white/60">O cliente vê no pedido a hora que deve chegar, sem precisar chamar no WhatsApp. Vazio = não mostra.</p>
+          </div>
+
           <div className="space-y-2">
             <p className={labelStyle}>Taxa por bairro</p>
             <p className="text-xs text-black/60 dark:text-white/60">O cliente escolhe o bairro e a taxa entra sozinha no total. Sem bairros, vale uma taxa só para todos.</p>
